@@ -17,6 +17,8 @@ async fn firmware_build(board: String, code: String, port: Option<String>, displ
    "esp32-c3-devkitm-1"=>("espressif32@6.10.0","esp32-c3-devkitm-1"),
    "nodemcuv2"=>("espressif8266@4.2.1","nodemcuv2"),
    "nanoatmega328"=>("atmelavr@5.1.0","nanoatmega328"),
+   "uno"=>("atmelavr@5.1.0","uno"),
+   "megaatmega2560"=>("atmelavr@5.1.0","megaatmega2560"),
    _=>return Err("Unsupported board".into())
   };
   let with_display=display.unwrap_or(false);
@@ -35,6 +37,8 @@ async fn firmware_build(board: String, code: String, port: Option<String>, displ
     "esp32-c3-devkitm-1"=>"esp32:esp32:esp32c3",
     "nodemcuv2"=>"esp8266:esp8266:nodemcuv2",
     "nanoatmega328"=>"arduino:avr:nano:cpu=atmega328",
+    "uno"=>"arduino:avr:uno",
+    "megaatmega2560"=>"arduino:avr:mega:cpu=atmega2560",
     _=>return Err("Unsupported Arduino CLI board".into())
    };
    let dir=tempfile::tempdir().map_err(|e|e.to_string())?;
