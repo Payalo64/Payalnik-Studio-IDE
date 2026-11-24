@@ -1,4 +1,4 @@
-export type ExtraKind="nand"|"nor"|"xnor"|"divide"|"modulo"|"absolute"|"minimum"|"maximum"|"sqrt"|"power"|"negate"|"floor"|"ceil"|"less"|"equal"|"notEqual"|"greaterEqual"|"lessEqual"|"boolToNumber"|"numberToBool"|"percent"|"adcToPwm";
+export type ExtraKind="nand"|"nor"|"xnor"|"divide"|"modulo"|"absolute"|"minimum"|"maximum"|"sqrt"|"power"|"negate"|"floor"|"ceil"|"less"|"equal"|"notEqual"|"greaterEqual"|"lessEqual"|"boolToNumber"|"numberToBool"|"percent"|"adcToPwm"|"round"|"truncate"|"sin"|"cos"|"tan"|"log"|"log10"|"exp"|"sign"|"hypot"|"average2"|"degrees"|"radians"|"limit"|"scale";
 type Signal=boolean|number;
 type Definition={label:string;arity:1|2;input:'bool'|'number';output:'bool'|'number';cpp:(a:string,b:string)=>string;evaluate:(a:Signal,b:Signal)=>Signal};
 export const extraBlocks:Record<ExtraKind,Definition>={
@@ -24,6 +24,21 @@ export const extraBlocks:Record<ExtraKind,Definition>={
  numberToBool:{label:"NUM→BOOL",arity:1,input:'number',output:'bool',cpp:(a,b)=>`${a} != 0`,evaluate:(x,y)=>{const a=Number(x),b=Number(y);return a !== 0;}},
  percent:{label:"PERCENT",arity:2,input:'number',output:'number',cpp:(a,b)=>`${b} == 0 ? 0.0 : (${a} / ${b}) * 100.0`,evaluate:(x,y)=>{const a=Number(x),b=Number(y);return b === 0 ? 0 : (a / b)*100;}},
  adcToPwm:{label:"ADC→PWM",arity:1,input:'number',output:'number',cpp:(a,b)=>`fmin(4095.0, fmax(0.0,${a})) * 255.0 / 4095.0`,evaluate:(x,y)=>{const a=Number(x),b=Number(y);return Math.min(4095,Math.max(0,a))*255/4095;}},
+ round:{label:"ROUND",arity:1,input:'number',output:'number',cpp:(a,b)=>`round(${a})`,evaluate:(x,y)=>{const a=Number(x),b=Number(y);return a<0?-Math.round(-a):Math.round(a);}},
+ truncate:{label:"TRUNC",arity:1,input:'number',output:'number',cpp:(a,b)=>`trunc(${a})`,evaluate:(x,y)=>{const a=Number(x),b=Number(y);return Math.trunc(a);}},
+ sin:{label:"SIN",arity:1,input:'number',output:'number',cpp:(a,b)=>`sin(${a})`,evaluate:(x,y)=>{const a=Number(x),b=Number(y);return Math.sin(a);}},
+ cos:{label:"COS",arity:1,input:'number',output:'number',cpp:(a,b)=>`cos(${a})`,evaluate:(x,y)=>{const a=Number(x),b=Number(y);return Math.cos(a);}},
+ tan:{label:"TAN",arity:1,input:'number',output:'number',cpp:(a,b)=>`tan(${a})`,evaluate:(x,y)=>{const a=Number(x),b=Number(y);return Math.tan(a);}},
+ log:{label:"LN",arity:1,input:'number',output:'number',cpp:(a,b)=>`${a}>0?log(${a}):0.0`,evaluate:(x,y)=>{const a=Number(x),b=Number(y);return a>0?Math.log(a):0;}},
+ log10:{label:"LOG10",arity:1,input:'number',output:'number',cpp:(a,b)=>`${a}>0?log10(${a}):0.0`,evaluate:(x,y)=>{const a=Number(x),b=Number(y);return a>0?Math.log10(a):0;}},
+ exp:{label:"EXP",arity:1,input:'number',output:'number',cpp:(a,b)=>`exp(${a})`,evaluate:(x,y)=>{const a=Number(x),b=Number(y);return Math.exp(a);}},
+ sign:{label:"SIGN",arity:1,input:'number',output:'number',cpp:(a,b)=>`(${a}>0)-(${a}<0)`,evaluate:(x,y)=>{const a=Number(x),b=Number(y);return a>0?1:a<0?-1:0;}},
+ hypot:{label:"HYPOT",arity:2,input:'number',output:'number',cpp:(a,b)=>`hypot(${a},${b})`,evaluate:(x,y)=>{const a=Number(x),b=Number(y);return Math.hypot(a,b);}},
+ average2:{label:"AVG2",arity:2,input:'number',output:'number',cpp:(a,b)=>`${a}/2.0+${b}/2.0`,evaluate:(x,y)=>{const a=Number(x),b=Number(y);return a/2+b/2;}},
+ degrees:{label:"RAD→DEG",arity:1,input:'number',output:'number',cpp:(a,b)=>`${a}*(180.0/3.141592653589793)`,evaluate:(x,y)=>{const a=Number(x),b=Number(y);return a*(180/Math.PI);}},
+ radians:{label:"DEG→RAD",arity:1,input:'number',output:'number',cpp:(a,b)=>`${a}*(3.141592653589793/180.0)`,evaluate:(x,y)=>{const a=Number(x),b=Number(y);return a*(Math.PI/180);}},
+ limit:{label:"LIMIT ±",arity:2,input:'number',output:'number',cpp:(a,b)=>`fmin(fabs(${b}),fmax(-fabs(${b}),${a}))`,evaluate:(x,y)=>{const a=Number(x),b=Number(y);return Math.min(Math.abs(b),Math.max(-Math.abs(b),a));}},
+ scale:{label:"SCALE",arity:2,input:'number',output:'number',cpp:(a,b)=>`${a}*${b}`,evaluate:(x,y)=>{const a=Number(x),b=Number(y);return a*b;}},
 };
 export const isExtra=(kind:string):kind is ExtraKind=>Object.hasOwn(extraBlocks,kind);
 export function finiteOrZero(n:number){return Number.isFinite(n)?n:0;}
