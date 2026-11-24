@@ -9,7 +9,7 @@ export type Project = {version:1; blocks:Block[]; wires:Wire[]};
 export const ports=(kind:Kind):string[]=>kind==='pid'?['a','b']:kind==='counterUD'?['a','b','reset']:isSignal(kind)?['a'].slice(0,signalBlocks[kind].arity):isStateful(kind)?['a','b'].slice(0,statefulBlocks[kind].arity):isExtra(kind)?(extraBlocks[kind].arity===2?['a','b']:['a']):['and','or','xor','add','subtract','multiply','greater'].includes(kind)?['a','b']:['not','output','pwm','timer','counter'].includes(kind)?['a']:[];
 export const usesPin=(k:Kind)=>['input','output','adc','pwm'].includes(k);
 export const outputType=(k:Kind):'bool'|'number'|null=>k==='pid'||k==='counterUD'?'number':isSignal(k)?'number':isExtra(k)?extraBlocks[k].output:['output','pwm'].includes(k)?null:['adc','number','add','subtract','multiply','counter','uiNumber'].includes(k)?'number':'bool';
-export const inputType=(k:Kind)=>isSignal(k)?'number':isExtra(k)?extraBlocks[k].input:['add','subtract','multiply','greater','pwm'].includes(k)?'number':'bool';
+export const inputType=(k:Kind)=>k==='pid'?'number':isSignal(k)?'number':isExtra(k)?extraBlocks[k].input:['add','subtract','multiply','greater','pwm'].includes(k)?'number':'bool';
 export const empty=():Project=>({version:1,blocks:[],wires:[]});
 export type GenerateHooks={includes?:string[]; globals?:string[]; setup?:string[]; loop?:string[]; uiInputs?:Record<string,string>};
 export function generate(p:Project,hooks:GenerateHooks={}):string {
