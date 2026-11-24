@@ -2,12 +2,15 @@ name: Windows desktop
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   desktop:
     runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -15,12 +18,23 @@ jobs:
           node-version: '22'
       - uses: dtolnay/rust-toolchain@stable
       - run: npm install --no-audit --no-fund
+      - run: npm run test:core
       - run: npm test
       - run: npm run desktop:installer
+      - name: Verify Windows packages
+        shell: pwsh
+        run: |
+          $exe = Get-Item src-tauri/target/release/payalnik-studio.exe -ErrorAction Stop
+          $msi = @(Get-ChildItem src-tauri/target/release/bundle/msi/*.msi -ErrorAction Stop)
+          if ($msi.Count -eq 0) { throw 'MSI missing' }
+          $files = @($exe) + $msi
+          foreach ($f in $files) { if ($f.Length -eq 0) { throw 'Empty package' } }
+          $files | Get-FileHash -Algorithm SHA256 | Format-Table -AutoSize | Out-String | Set-Content src-tauri/target/release/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: Payalnik-Studio-Windows-x64
           path: |
             src-tauri/target/release/payalnik-studio.exe
             src-tauri/target/release/bundle/msi/*.msi
+            src-tauri/target/release/SHA256SUMS.txt
           if-no-files-found: error
