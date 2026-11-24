@@ -11,3 +11,14 @@ describe('timed signal blocks',()=>{
  it('numeric memory returns previous cycle',()=>{const s=new Simulator(graph('numericDelay',true));expect(s.step({input:10}).values.out).toBe(0);expect(s.step({input:20}).values.out).toBe(10);s.reset();expect(s.step({input:30}).values.out).toBe(0);});
  it('rejects invalid period',()=>{const p=graph('sineGen');p.blocks[0].interval=0;expect(()=>generate(p)).toThrow('Invalid timer interval');});
 });
+
+describe('control and window filters',()=>{
+ it('ramp limits change in both directions',()=>{const s=new Simulator(graph('ramp',true));expect(s.step({input:20},0).values.out).toBe(0);expect(s.step({input:20},1000).values.out).toBe(1);expect(s.step({input:0},500).values.out).toBe(0.5);});
+ it('integrator accumulates with elapsed time',()=>{const s=new Simulator(graph('integrator',true));expect(s.step({input:10},0).values.out).toBe(0);expect(s.step({input:10},500).values.out).toBe(5);expect(s.step({input:10},500).values.out).toBe(10);});
+ it('derivative handles zero elapsed time',()=>{const s=new Simulator(graph('derivative',true));expect(s.step({input:10},0).values.out).toBe(0);expect(s.step({input:20},0).values.out).toBe(0);expect(s.step({input:20},500).values.out).toBe(20);});
+ it('peak hold expires',()=>{const s=new Simulator(graph('peakHold',true));expect(s.step({input:100},0).values.out).toBe(100);expect(s.step({input:10},999).values.out).toBe(100);expect(s.step({input:10},1).values.out).toBe(10);});
+ it('moving average uses last five sampled values',()=>{const s=new Simulator(graph('movingAverage',true));for(const n of [1,2,3,4,5])s.step({input:n},1000);expect(s.step({input:100},1).values.out).toBeCloseTo(3);expect(s.step({input:6},999).values.out).toBeCloseTo(4);s.reset();expect(s.step({input:100},0).values.out).toBe(100);});
+ it('median rejects an outlier',()=>{const s=new Simulator(graph('medianFilter',true));for(const n of [1,2,1000,3])s.step({input:n},1000);expect(s.step({input:4},1000).values.out).toBe(3);});
+ it('hysteresis retains state between symmetric thresholds',()=>{const s=new Simulator(graph('hysteresis',true));expect(s.step({input:1000}).values.out).toBe(1);expect(s.step({input:0}).values.out).toBe(1);});
+ it('dead band suppresses small values',()=>{const s=new Simulator(graph('deadBand',true));expect(s.step({input:999}).values.out).toBe(0);expect(s.step({input:1001}).values.out).toBe(1001);});
+});
