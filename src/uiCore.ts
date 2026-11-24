@@ -1,6 +1,6 @@
 export const widgetKinds=['label','button','switch','slider','bar','arc','chart'] as const;
 export type WidgetKind=typeof widgetKinds[number];
-export type Widget={id:string;kind:WidgetKind;x:number;y:number;w:number;h:number;text:string;value:number;color:string};
+export type Widget={id:string;kind:WidgetKind;x:number;y:number;w:number;h:number;text:string;value:number;color:string; signal?:string; navigateTo?:string};
 export type Screen={id:string;name:string;widgets:Widget[]};
 export type UIProject={version:1;width:number;height:number;screens:Screen[]};
 export const newId=()=> 'u'+crypto.randomUUID().replaceAll('-','');
@@ -21,7 +21,8 @@ function literal(s:string){return '"'+Array.from(new TextEncoder().encode(s)).ma
 export function generateLVGL(p:UIProject):string{
  validateUI(p);
  const lines=['// LVGL 9.x — call ui_init() after display initialization','#include <lvgl.h>',''];
- for(const s of p.screens){lines.push('static lv_obj_t *'+s.id+';');for(const w of s.widgets)lines.push('static lv_obj_t *'+w.id+';');}
+ for(const s of p.screens){lines.push('static lv_obj_t *'+s.id+';');for(const w of s.widgets){lines.push('static lv_obj_t *'+w.id+';');if(w.kind==='chart')lines.push('static lv_chart_series_t *series_'+w.id+';');}}
+ for(const s of p.screens)for(const w of s.widgets)if(w.navigateTo){if(w.kind!=='button'||!p.screens.some(q=>q.id===w.navigateTo))throw Error('Invalid navigation target');lines.push('static void nav_'+w.id+'(lv_event_t *) { lv_screen_load('+w.navigateTo+'); }');}
  lines.push('void ui_init() {');
  for(const s of p.screens){
   lines.push('  '+s.id+' = lv_obj_create(NULL);');
@@ -35,7 +36,8 @@ export function generateLVGL(p:UIProject):string{
    if(w.kind==='slider'||w.kind==='bar'||w.kind==='arc'){
     lines.push('  lv_'+w.kind+'_set_range('+id+', 0, 100);','  lv_'+w.kind+'_set_value('+id+', '+w.value+(w.kind==='arc'?'':', LV_ANIM_OFF')+');');
    }
-   if(w.kind==='chart')lines.push('  lv_chart_set_type('+id+', LV_CHART_TYPE_LINE);','  lv_chart_set_point_count('+id+', 10);','  lv_chart_series_t *series_'+id+' = lv_chart_add_series('+id+', '+color+', LV_CHART_AXIS_PRIMARY_Y);','  for (int i=0;i<10;++i) lv_chart_set_next_value('+id+', series_'+id+', '+w.value+');');
+   if(w.kind==='chart')lines.push('  lv_chart_set_type('+id+', LV_CHART_TYPE_LINE);','  lv_chart_set_point_count('+id+', 10);','  series_'+id+' = lv_chart_add_series('+id+', '+color+', LV_CHART_AXIS_PRIMARY_Y);','  for (int i=0;i<10;++i) lv_chart_set_next_value('+id+', series_'+id+', '+w.value+');');
+   if(w.navigateTo)lines.push('  lv_obj_add_event_cb('+id+', nav_'+id+', LV_EVENT_CLICKED, NULL);');
   }
  }
  lines.push('  lv_screen_load('+p.screens[0].id+');','}','');
