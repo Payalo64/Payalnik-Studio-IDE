@@ -1,0 +1,25 @@
+import React,{useState} from 'react';
+import {createRoot} from 'react-dom/client';
+import {ReactFlow,Background,Controls,Handle,Position,applyNodeChanges,type NodeChange,type Node,type Connection} from '@xyflow/react';
+import '@xyflow/react/dist/style.css';
+import './style.css';
+import {empty,generate,ports,type Kind,type Project,type Block} from './core';
+const names:Record<Kind,string>={input:'GPIO IN',output:'GPIO OUT',constant:'CONST',not:'NOT',and:'AND'};
+function BlockView({data}:{data:Record<string,unknown>}){
+ const b=data.block as Block;
+ return <div className="block"><strong>{names[b.kind]}</strong><small>{b.id} {b.kind==='input'||b.kind==='output'?'GPIO '+b.pin:b.kind==='constant'?String(b.value):''}</small>{ports(b.kind).map((p,i)=><Handle key={p} id={p} type="target" position={Position.Left} style={{top:25+i*19}}/>)}{b.kind!=='output'&&<Handle id="out" type="source" position={Position.Right}/>}</div>;
+}
+const nodeTypes={block:BlockView};
+function download(name:string,data:string){const u=URL.createObjectURL(new Blob([data],{type:'text/plain'}));const a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}
+function App(){
+ const [p,setP]=useState<Project>(empty);const [selected,setSelected]=useState('');const [error,setError]=useState('');const [code,setCode]=useState('');
+ const active=p.blocks.find(b=>b.id===selected);
+ function patch(v:Partial<Block>){setP(old=>({...old,blocks:old.blocks.map(b=>b.id===selected?{...b,...v}:b)}));}
+ function add(kind:Kind){const id='n'+crypto.randomUUID().replaceAll('-','');setP(old=>({...old,blocks:[...old.blocks,{id,kind,pin:4,value:false,x:80+old.blocks.length*25,y:80+old.blocks.length*25}]}));setSelected(id);}
+ const nodes:Node[]=p.blocks.map(b=>({id:b.id,type:'block',position:{x:b.x,y:b.y},data:{block:b},selected:b.id===selected}));
+ function change(changes:NodeChange[]){const updated=applyNodeChanges(changes,nodes);const ids=new Set(updated.map(n=>n.id));setP(old=>({...old,blocks:old.blocks.filter(b=>ids.has(b.id)).map(b=>{const n=updated.find(n=>n.id===b.id)!;return {...b,x:n.position.x,y:n.position.y};}),wires:old.wires.filter(w=>ids.has(w.source)&&ids.has(w.target))}));}
+ function connect(c:Connection){if(!c.targetHandle||c.source===c.target||p.wires.some(w=>w.target===c.target&&w.port===c.targetHandle))return;setP(old=>({...old,wires:[...old.wires,{source:c.source,target:c.target,port:c.targetHandle!}]}));}
+ function build(){try{setCode(generate(p));setError('');}catch(e){setError(String(e));setCode('');}}
+ return <main><header><b>PAYALNIK STUDIO IDE</b><span>Alpha 0.1 · ESP32 prototype</span><button onClick={()=>{setP(empty());setSelected('');setCode('');setError('')}}>Новий</button><button onClick={()=>download('project.json',JSON.stringify(p,null,2))}>Зберегти JSON</button><label className="button">Відкрити<input hidden type="file" accept=".json" onChange={async e=>{try{const f=e.target.files?.[0];if(!f)return;const q=JSON.parse(await f.text()) as Project; if(q.version!==1||!Array.isArray(q.blocks)||!Array.isArray(q.wires)||q.blocks.some(b=>!b||!Object.hasOwn(names,b.kind)||typeof b.id!=='string'||!Number.isFinite(b.x)||!Number.isFinite(b.y))||q.wires.some(w=>!w||typeof w.source!=='string'||typeof w.target!=='string'||typeof w.port!=='string'))throw Error('Invalid project');setP(q);setSelected('');setCode('');setError('');}catch(err){setError(String(err));}finally{e.target.value='';}}}/></label><button onClick={build}>Генерувати C++</button></header><section><aside><h3>Блоки</h3>{(Object.keys(names) as Kind[]).map(k=><button key={k} onClick={()=>add(k)}>{names[k]}</button>)}</aside><article><ReactFlow nodes={nodes} nodeTypes={nodeTypes} edges={p.wires.map(w=>({id:w.target+':'+w.port,source:w.source,target:w.target,targetHandle:w.port,sourceHandle:'out'}))} onNodesChange={change} onNodeClick={(_,n)=>setSelected(n.id)} onConnect={connect} onEdgesDelete={edges=>setP(old=>({...old,wires:old.wires.filter(w=>!edges.some(e=>e.id===w.target+':'+w.port))}))} fitView><Background/><Controls/></ReactFlow></article><aside><h3>Властивості</h3>{active&&<><p>{names[active.kind]}</p>{(active.kind==='input'||active.kind==='output')&&<label>GPIO<input type="number" min="0" max="48" value={active.pin} onChange={e=>patch({pin:Number(e.target.value)})}/></label>}{active.kind==='constant'&&<label>TRUE <input type="checkbox" checked={active.value} onChange={e=>patch({value:e.target.checked})}/></label>}<button onClick={()=>{setP(old=>({...old,blocks:old.blocks.filter(b=>b.id!==selected),wires:old.wires.filter(w=>w.source!==selected&&w.target!==selected)}));setSelected('');}}>Видалити</button></>}</aside></section><footer><div>Генератор Arduino C++ {code&&<button onClick={()=>download('sketch.ino',code)}>Експорт INO</button>}</div>{error&&<p role="alert">{error}</p>}<pre>{code||'Додайте блоки та з’єднайте їх. GPIO потребують перевірки для конкретної плати.'}</pre></footer></main>;
+}
+createRoot(document.getElementById('root')!).render(<App/>);
