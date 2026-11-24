@@ -1,3 +1,4 @@
+import {extraBlocks,isExtra,finiteOrZero} from './extraBlocks';
 import {generate,ports,type Project,type Block} from './core';
 export type Signal=boolean|number;
 export type Frame={time:number;values:Record<string,Signal>};
@@ -28,7 +29,7 @@ export class Simulator {
    const external=Object.hasOwn(inputs,b.id)?inputs[b.id]:undefined;
    const analog=(max:number)=>typeof external==='number'&&Number.isFinite(external)?clamp(external,max):0;
    let v:Signal=false;
-   switch(b.kind){
+   if(isExtra(b.kind)){v=extraBlocks[b.kind].evaluate(arg('a'),arg('b'));if(typeof v==='number')v=finiteOrZero(v);}else switch(b.kind){
     case 'input':case 'uiBool':v=external===true;break;
     case 'adc':v=analog(4095);break;
     case 'uiNumber':v=analog(100);break;

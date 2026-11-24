@@ -1,18 +1,19 @@
-export type Kind = 'input'|'output'|'constant'|'not'|'and'|'or'|'xor'|'adc'|'number'|'add'|'subtract'|'multiply'|'greater'|'pwm'|'timer'|'counter'|'uiBool'|'uiNumber';
+import {extraBlocks,isExtra,type ExtraKind} from './extraBlocks';
+export type Kind = ExtraKind| 'input'|'output'|'constant'|'not'|'and'|'or'|'xor'|'adc'|'number'|'add'|'subtract'|'multiply'|'greater'|'pwm'|'timer'|'counter'|'uiBool'|'uiNumber';
 export type Block = {id:string; kind:Kind; pin:number; value:boolean; number?:number; interval?:number; widget?:string; x:number; y:number};
 export type Wire = {source:string; target:string; port:string};
 export type Project = {version:1; blocks:Block[]; wires:Wire[]};
-export const ports=(kind:Kind):string[]=>['and','or','xor','add','subtract','multiply','greater'].includes(kind)?['a','b']:['not','output','pwm','timer','counter'].includes(kind)?['a']:[];
+export const ports=(kind:Kind):string[]=>isExtra(kind)?(extraBlocks[kind].arity===2?['a','b']:['a']):['and','or','xor','add','subtract','multiply','greater'].includes(kind)?['a','b']:['not','output','pwm','timer','counter'].includes(kind)?['a']:[];
 export const usesPin=(k:Kind)=>['input','output','adc','pwm'].includes(k);
-export const outputType=(k:Kind):'bool'|'number'|null=>['output','pwm'].includes(k)?null:['adc','number','add','subtract','multiply','counter','uiNumber'].includes(k)?'number':'bool';
-export const inputType=(k:Kind)=>['add','subtract','multiply','greater','pwm'].includes(k)?'number':'bool';
+export const outputType=(k:Kind):'bool'|'number'|null=>isExtra(k)?extraBlocks[k].output:['output','pwm'].includes(k)?null:['adc','number','add','subtract','multiply','counter','uiNumber'].includes(k)?'number':'bool';
+export const inputType=(k:Kind)=>isExtra(k)?extraBlocks[k].input:['add','subtract','multiply','greater','pwm'].includes(k)?'number':'bool';
 export const empty=():Project=>({version:1,blocks:[],wires:[]});
 export type GenerateHooks={includes?:string[]; globals?:string[]; setup?:string[]; loop?:string[]; uiInputs?:Record<string,string>};
 export function generate(p:Project,hooks:GenerateHooks={}):string {
  if(p.version!==1||!Array.isArray(p.blocks)||!Array.isArray(p.wires)) throw Error('Invalid project');
  const map=new Map<string,Block>(), pins=new Set<number>();
  for(const b of p.blocks){
-  if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(b.id)||map.has(b.id)||!['input','output','constant','not','and','or','xor','adc','number','add','subtract','multiply','greater','pwm','timer','counter','uiBool','uiNumber'].includes(b.kind)||typeof b.value!=='boolean'||!Number.isFinite(b.x)||!Number.isFinite(b.y)) throw Error('Invalid block');
+  if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(b.id)||map.has(b.id)||(!isExtra(b.kind)&&!['input','output','constant','not','and','or','xor','adc','number','add','subtract','multiply','greater','pwm','timer','counter','uiBool','uiNumber'].includes(b.kind))||typeof b.value!=='boolean'||!Number.isFinite(b.x)||!Number.isFinite(b.y)) throw Error('Invalid block');
   map.set(b.id,b);
   if((b.kind==='uiBool'||b.kind==='uiNumber')&&!Object.hasOwn(hooks.uiInputs??{},b.id))throw Error('UI input requires combined firmware: '+b.id);
   if(b.kind==='number'&&!Number.isFinite(b.number)) throw Error('Invalid number');
@@ -41,7 +42,7 @@ export function generate(p:Project,hooks:GenerateHooks={}):string {
  const arg=(b:Block,port:string)=>'v_'+incoming.get(b.id+':'+port);
  const setup=p.blocks.filter(b=>usesPin(b.kind)).map(b=>'  pinMode('+b.pin+', '+(b.kind==='input'||b.kind==='adc'?'INPUT':'OUTPUT')+');');
  const state=p.blocks.flatMap(b=>b.kind==='timer'?['static uint32_t started_'+b.id+' = 0;', 'static bool running_'+b.id+' = false;']:b.kind==='counter'?['static uint32_t count_'+b.id+' = 0;', 'static bool prev_'+b.id+' = false;']:[]);
- const body=order.map(b=>{const v='  bool v_'+b.id+' = ';switch(b.kind){
+ const body=order.map(b=>{const v='  bool v_'+b.id+' = ';if(isExtra(b.kind)){const d=extraBlocks[b.kind];const expr=d.cpp(arg(b,'a'),arg(b,'b'));return d.output==='bool'?v+'('+expr+');':'  double v_'+b.id+' = studio_finite('+expr+');';}switch(b.kind){
  case 'uiBool':return v+hooks.uiInputs![b.id]+';';
  case 'uiNumber':return '  double v_'+b.id+' = '+hooks.uiInputs![b.id]+';';
  case 'input':return v+'digitalRead('+b.pin+') == HIGH;';
@@ -65,5 +66,5 @@ export function generate(p:Project,hooks:GenerateHooks={}):string {
  '  double v_'+b.id+' = count_'+b.id+';'].join('\n');
  case 'output':return '  digitalWrite('+b.pin+', '+arg(b,'a')+' ? HIGH : LOW);';
  }});
- return ['#include <Arduino.h>',...(hooks.includes??[]),...state,...(hooks.globals??[]),'void setup() {',...setup,...(hooks.setup??[]),'}','void loop() {',...body,...(hooks.loop??[]),'}',''].join('\n');
+ return ['#include <Arduino.h>','#include <math.h>','static inline double studio_finite(double n) { return isfinite(n) ? n : 0.0; }',...(hooks.includes??[]),...state,...(hooks.globals??[]),'void setup() {',...setup,...(hooks.setup??[]),'}','void loop() {',...body,...(hooks.loop??[]),'}',''].join('\n');
 }
