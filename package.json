@@ -1,14 +1,15 @@
 {
   "name": "payalnik-studio-ide",
-  "version": "0.3.3-alpha.1",
+  "version": "0.3.4-alpha.1",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "desktop:dev": "tauri dev",
-    "desktop:build": "tauri build --no-bundle"
+    "desktop:dev": "node scripts/create-icon.mjs && tauri dev",
+    "desktop:build": "node scripts/create-icon.mjs && tauri build --no-bundle",
+    "desktop:installer": "node scripts/create-icon.mjs && tauri build --bundles msi"
   },
   "dependencies": {
     "react": "^19.0.0",
