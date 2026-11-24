@@ -15,7 +15,7 @@ export const empty=():Project=>({version:1,blocks:[],wires:[]});
 export type GenerateHooks={includes?:string[]; globals?:string[]; setup?:string[]; loop?:string[]; uiInputs?:Record<string,string>};
 export function generate(p:Project,hooks:GenerateHooks={}):string {
  if(p.version!==1||!Array.isArray(p.blocks)||!Array.isArray(p.wires)) throw Error('Invalid project');
- const map=new Map<string,Block>(), pins=new Set<number>();
+ const map=new Map<string,Block>(), pins=new Map<number,Block[]>();
  for(const b of p.blocks){
   if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(b.id)||map.has(b.id)||(!isSensor(b.kind)&&b.kind!=='pid'&&b.kind!=='counterUD'&&!isSignal(b.kind)&&!isStateful(b.kind)&&!isExtra(b.kind)&&!['input','output','constant','not','and','or','xor','adc','number','add','subtract','multiply','greater','pwm','timer','counter','uiBool','uiNumber'].includes(b.kind))||typeof b.value!=='boolean'||!Number.isFinite(b.x)||!Number.isFinite(b.y)) throw Error('Invalid block');
   map.set(b.id,b);
@@ -25,8 +25,10 @@ export function generate(p:Project,hooks:GenerateHooks={}):string {
   if(b.kind==='number'&&!Number.isFinite(b.number)) throw Error('Invalid number');
   if((b.kind==='pid'||isSignal(b.kind)||b.kind==='timer'||(isStateful(b.kind)&&statefulBlocks[b.kind].timed))&&(!Number.isInteger(b.interval)||b.interval!<1||b.interval!>2147483647)) throw Error('Invalid timer interval');
   if(usesPin(b.kind)){
-   if(!Number.isInteger(b.pin)||b.pin<0||b.pin>69||pins.has(b.pin)) throw Error('Invalid or duplicate GPIO: '+b.pin);
-   pins.add(b.pin);
+   if(!Number.isInteger(b.pin)||b.pin<0||b.pin>69) throw Error('Invalid or duplicate GPIO: '+b.pin);
+   const prior=pins.get(b.pin)??[];
+   if(prior.length&&!(isSensor(b.kind)&&sensors[b.kind].driver==='dht'&&prior.every(p=>isSensor(p.kind)&&sensors[p.kind].model===sensors[b.kind as SensorKind].model&&p.kind!==b.kind&&p.interval===b.interval)))throw Error('Invalid or duplicate GPIO: '+b.pin);
+   pins.set(b.pin,[...prior,b]);
   }
  }
  const incoming=new Map<string,string>();
@@ -73,5 +75,5 @@ export function generate(p:Project,hooks:GenerateHooks={}):string {
  '  double v_'+b.id+' = count_'+b.id+';'].join('\n');
  case 'output':return '  digitalWrite('+b.pin+', '+arg(b,'a')+' ? HIGH : LOW);';
  }});
- return ['#include <Arduino.h>','#include <math.h>',...new Set(sensorCode.flatMap(s=>s.includes)),'#if defined(ESP8266) || defined(ARDUINO_ARCH_AVR)','#define STUDIO_ADC_MAX 1023.0','#else','#define STUDIO_ADC_MAX 4095.0','#endif','static inline double studio_adc(int pin) { return analogRead(pin) * (4095.0 / STUDIO_ADC_MAX); }','static inline void studio_pwm(int pin, int value) { analogWrite(pin, value); }','struct StudioState { bool prev; bool q; uint32_t start; };','struct StudioSignal { bool ready; uint32_t last; uint32_t phase; double value; uint8_t count; double samples[5]; };','static inline void studio_phase(StudioSignal &s,uint32_t now,uint32_t period){ if(s.ready) s.phase=(s.phase+(uint32_t)(now-s.last)%period)%period; else s.ready=true; s.last=now; }','static inline void studio_window_push(StudioSignal &s,double a,uint32_t now,uint32_t period){if(!s.ready||(uint32_t)(now-s.last)>=period){s.ready=true;s.last=now;if(s.count<5)s.samples[s.count++]=a;else{for(uint8_t i=1;i<5;i++)s.samples[i-1]=s.samples[i];s.samples[4]=a;}}}','static inline double studio_finite(double n) { return isfinite(n) ? n : 0.0; }',pidRuntime,...(hooks.includes??[]),...state,...sensorCode.flatMap(s=>s.globals),...(hooks.globals??[]),'void setup() {','#ifdef ESP8266','  analogWriteRange(255);','#endif',...setup,...sensorCode.flatMap(s=>s.setup),...(hooks.setup??[]),'}','void loop() {','  const uint32_t studio_now = millis();',...body,...(hooks.loop??[]),'}',''].join('\n');
+ return ['#include <Arduino.h>','#include <math.h>',...new Set(sensorCode.flatMap(s=>s.includes)),'#if defined(ESP8266) || defined(ARDUINO_ARCH_AVR)','#define STUDIO_ADC_MAX 1023.0','#else','#define STUDIO_ADC_MAX 4095.0','#endif','static inline double studio_adc(int pin) { return analogRead(pin) * (4095.0 / STUDIO_ADC_MAX); }','static inline void studio_pwm(int pin, int value) { analogWrite(pin, value); }','struct StudioState { bool prev; bool q; uint32_t start; };','struct StudioSignal { bool ready; uint32_t last; uint32_t phase; double value; uint8_t count; double samples[5]; };','static inline void studio_phase(StudioSignal &s,uint32_t now,uint32_t period){ if(s.ready) s.phase=(s.phase+(uint32_t)(now-s.last)%period)%period; else s.ready=true; s.last=now; }','static inline void studio_window_push(StudioSignal &s,double a,uint32_t now,uint32_t period){if(!s.ready||(uint32_t)(now-s.last)>=period){s.ready=true;s.last=now;if(s.count<5)s.samples[s.count++]=a;else{for(uint8_t i=1;i<5;i++)s.samples[i-1]=s.samples[i];s.samples[4]=a;}}}','static inline double studio_finite(double n) { return isfinite(n) ? n : 0.0; }',pidRuntime,...(hooks.includes??[]),...state,...new Set(sensorCode.flatMap(s=>s.globals)),...(hooks.globals??[]),'void setup() {','#ifdef ESP8266','  analogWriteRange(255);','#endif',...setup,...new Set(sensorCode.flatMap(s=>s.setup)),...(hooks.setup??[]),'}','void loop() {','  const uint32_t studio_now = millis();',...body,...(hooks.loop??[]),'}',''].join('\n');
 }
