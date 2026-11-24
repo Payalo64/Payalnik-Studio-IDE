@@ -12,7 +12,7 @@ const adc=pick([...board.adc.filter(p=>board.inputOnly.includes(p)),...board.adc
 const blocks=[],wires=[];
 const add=(id,kind,extra={})=>blocks.push({id,kind,pin:0,value:false,number:2,interval:100,x:0,y:0,...extra});
 add('dig','input',{pin:input});add('adc','adc',{pin:adc});add('truth','constant',{value:true});add('num','number');add('switchui','uiBool');add('sliderui','uiNumber');
-const kinds=['not','and','or','xor','add','subtract','multiply','greater','timer','counter',...Object.keys(extraBlocks),...Object.keys(statefulBlocks),...Object.keys(signalBlocks)];
+const kinds=['not','and','or','xor','add','subtract','multiply','greater','timer','counter',...Object.keys(extraBlocks),...Object.keys(statefulBlocks),...Object.keys(signalBlocks),'pid','counterUD'];
 for(const kind of kinds){const bid='b_'+kind;add(bid,kind);for(const port of ports(kind))wires.push({source:inputType(kind)==='bool'?(port==='a'?'dig':'truth'):(port==='a'?'adc':'num'),target:bid,port});}
 add('digitalout','output',{pin:out});wires.push({source:'b_toggle',target:'digitalout',port:'a'});
 add('pwmout','pwm',{pin:pwm});wires.push({source:'b_adcToPwm',target:'pwmout',port:'a'});
