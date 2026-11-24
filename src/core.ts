@@ -41,7 +41,7 @@ export function generate(p:Project,hooks:GenerateHooks={}):string {
  }
  for(const b of p.blocks)visit(b);
  const arg=(b:Block,port:string)=>'v_'+incoming.get(b.id+':'+port);
- const setup=p.blocks.filter(b=>usesPin(b.kind)).map(b=>'  pinMode('+b.pin+', '+(b.kind==='input'||b.kind==='adc'?'INPUT':'OUTPUT')+');');
+ const setup=p.blocks.filter(b=>usesPin(b.kind)&&b.kind!=='adc').map(b=>'  pinMode('+b.pin+', '+(b.kind==='input'?'INPUT':'OUTPUT')+');');
  const state=p.blocks.flatMap(b=>isStateful(b.kind)?['static StudioState st_'+b.id+' = {false,false,0};']:b.kind==='timer'?['static uint32_t started_'+b.id+' = 0;', 'static bool running_'+b.id+' = false;']:b.kind==='counter'?['static uint32_t count_'+b.id+' = 0;', 'static bool prev_'+b.id+' = false;']:[]);
  const body=order.map(b=>{const v='  bool v_'+b.id+' = ';if(isStateful(b.kind)){const d=statefulBlocks[b.kind];return '  bool v_'+b.id+'; { '+d.cpp(arg(b,'a'),arg(b,'b'),'st_'+b.id,b.interval??1)+' v_'+b.id+' = q; }';}if(isExtra(b.kind)){const d=extraBlocks[b.kind];const expr=d.cpp(arg(b,'a'),arg(b,'b'));return d.output==='bool'?v+'('+expr+');':'  double v_'+b.id+' = studio_finite('+expr+');';}switch(b.kind){
  case 'uiBool':return v+hooks.uiInputs![b.id]+';';
@@ -52,11 +52,11 @@ export function generate(p:Project,hooks:GenerateHooks={}):string {
  case 'and':return v+arg(b,'a')+' && '+arg(b,'b')+';';
  case 'or':return v+arg(b,'a')+' || '+arg(b,'b')+';';
  case 'xor':return v+arg(b,'a')+' != '+arg(b,'b')+';';
- case 'adc':return '  double v_'+b.id+' = analogRead('+b.pin+');';
+ case 'adc':return '  double v_'+b.id+' = studio_adc('+b.pin+');';
  case 'number':return '  double v_'+b.id+' = '+String(b.number)+';';
  case 'add':case 'subtract':case 'multiply':return '  double v_'+b.id+' = '+arg(b,'a')+({add:' + ',subtract:' - ',multiply:' * '}[b.kind])+arg(b,'b')+';';
  case 'greater':return v+arg(b,'a')+' > '+arg(b,'b')+';';
- case 'pwm':return '  analogWrite('+b.pin+', (int)constrain('+arg(b,'a')+', 0.0, 255.0));';
+ case 'pwm':return '  studio_pwm('+b.pin+', (int)constrain('+arg(b,'a')+', 0.0, 255.0));';
  case 'timer':return [
  '  if (!'+arg(b,'a')+') running_'+b.id+' = false;',
  '  else if (!running_'+b.id+') { started_'+b.id+' = millis(); running_'+b.id+' = true; }',
@@ -67,5 +67,5 @@ export function generate(p:Project,hooks:GenerateHooks={}):string {
  '  double v_'+b.id+' = count_'+b.id+';'].join('\n');
  case 'output':return '  digitalWrite('+b.pin+', '+arg(b,'a')+' ? HIGH : LOW);';
  }});
- return ['#include <Arduino.h>','#include <math.h>','struct StudioState { bool prev; bool q; uint32_t start; };','static inline double studio_finite(double n) { return isfinite(n) ? n : 0.0; }',...(hooks.includes??[]),...state,...(hooks.globals??[]),'void setup() {',...setup,...(hooks.setup??[]),'}','void loop() {','  const uint32_t studio_now = millis();',...body,...(hooks.loop??[]),'}',''].join('\n');
+ return ['#include <Arduino.h>','#include <math.h>','#if defined(ESP8266) || defined(ARDUINO_ARCH_AVR)','#define STUDIO_ADC_MAX 1023.0','#else','#define STUDIO_ADC_MAX 4095.0','#endif','static inline double studio_adc(int pin) { return analogRead(pin) * (4095.0 / STUDIO_ADC_MAX); }','static inline void studio_pwm(int pin, int value) { analogWrite(pin, value); }','struct StudioState { bool prev; bool q; uint32_t start; };','static inline double studio_finite(double n) { return isfinite(n) ? n : 0.0; }',...(hooks.includes??[]),...state,...(hooks.globals??[]),'void setup() {','#ifdef ESP8266','  analogWriteRange(255);','#endif',...setup,...(hooks.setup??[]),'}','void loop() {','  const uint32_t studio_now = millis();',...body,...(hooks.loop??[]),'}',''].join('\n');
 }
