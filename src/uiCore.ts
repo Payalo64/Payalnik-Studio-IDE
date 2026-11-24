@@ -1,0 +1,43 @@
+export const widgetKinds=['label','button','switch','slider','bar','arc','chart'] as const;
+export type WidgetKind=typeof widgetKinds[number];
+export type Widget={id:string;kind:WidgetKind;x:number;y:number;w:number;h:number;text:string;value:number;color:string};
+export type Screen={id:string;name:string;widgets:Widget[]};
+export type UIProject={version:1;width:number;height:number;screens:Screen[]};
+export const newId=()=> 'u'+crypto.randomUUID().replaceAll('-','');
+export const newScreen=():Screen=>({id:newId(),name:'Screen',widgets:[]});
+export const newUI=():UIProject=>({version:1,width:480,height:320,screens:[newScreen()]});
+export function validateUI(p: UIProject){
+ if(!p||p.version!==1||![p.width,p.height].every(v=>Number.isInteger(v)&&v>=64&&v<=2048)||!Array.isArray(p.screens)||!p.screens.length||p.screens.length>32)throw Error('Invalid UI project');
+ const ids=new Set<string>();
+ function id(v:string){if(typeof v!=='string'||!/^u[a-zA-Z0-9_]+$/.test(v)||ids.has(v))throw Error('Invalid or duplicate ID');ids.add(v);}
+ for(const s of p.screens){
+  id(s.id);if(typeof s.name!=='string'||!Array.isArray(s.widgets)||s.widgets.length>256)throw Error('Invalid screen');
+  for(const w of s.widgets){
+   id(w.id);if(!widgetKinds.includes(w.kind)||typeof w.text!=='string'||w.text.length>1024||!/^#[0-9a-fA-F]{6}$/.test(w.color)||!Number.isInteger(w.value)||w.value<0||w.value>100||![w.x,w.y,w.w,w.h].every(Number.isInteger)||w.x<0||w.y<0||w.w<8||w.h<8||w.x+w.w>p.width||w.y+w.h>p.height)throw Error('Invalid widget: '+w.id);
+  }
+ }
+}
+function literal(s:string){return '"'+Array.from(new TextEncoder().encode(s)).map(b=>'\\'+b.toString(8).padStart(3,'0')).join('')+'"';}
+export function generateLVGL(p:UIProject):string{
+ validateUI(p);
+ const lines=['// LVGL 9.x — call ui_init() after display initialization','#include <lvgl.h>',''];
+ for(const s of p.screens){lines.push('static lv_obj_t *'+s.id+';');for(const w of s.widgets)lines.push('static lv_obj_t *'+w.id+';');}
+ lines.push('void ui_init() {');
+ for(const s of p.screens){
+  lines.push('  '+s.id+' = lv_obj_create(NULL);');
+  for(const w of s.widgets){
+   const id=w.id;const parent=s.id;
+   lines.push('  '+id+' = lv_'+w.kind+'_create('+parent+');','  lv_obj_set_pos('+id+', '+w.x+', '+w.y+');','  lv_obj_set_size('+id+', '+w.w+', '+w.h+');');
+   const color='lv_color_hex(0x'+w.color.slice(1)+')';
+   if(w.kind==='label')lines.push('  lv_label_set_text('+id+', '+literal(w.text)+');','  lv_obj_set_style_text_color('+id+', '+color+', 0);');
+   if(w.kind==='button')lines.push('  lv_obj_set_style_bg_color('+id+', '+color+', 0);','  lv_obj_t *label_'+id+' = lv_label_create('+id+');','  lv_label_set_text(label_'+id+', '+literal(w.text)+');','  lv_obj_center(label_'+id+');');
+   if(w.kind==='switch'&&w.value>=50)lines.push('  lv_obj_add_state('+id+', LV_STATE_CHECKED);');
+   if(w.kind==='slider'||w.kind==='bar'||w.kind==='arc'){
+    lines.push('  lv_'+w.kind+'_set_range('+id+', 0, 100);','  lv_'+w.kind+'_set_value('+id+', '+w.value+(w.kind==='arc'?'':', LV_ANIM_OFF')+');');
+   }
+   if(w.kind==='chart')lines.push('  lv_chart_set_type('+id+', LV_CHART_TYPE_LINE);','  lv_chart_set_point_count('+id+', 10);','  lv_chart_series_t *series_'+id+' = lv_chart_add_series('+id+', '+color+', LV_CHART_AXIS_PRIMARY_Y);','  for (int i=0;i<10;++i) lv_chart_set_next_value('+id+', series_'+id+', '+w.value+');');
+  }
+ }
+ lines.push('  lv_screen_load('+p.screens[0].id+');','}','');
+ return lines.join('\n');
+}
