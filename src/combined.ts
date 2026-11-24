@@ -9,6 +9,8 @@ export function validateStudio(p:StudioProject){
 export function generateCombined(logic:Project,display:UIProject):string{
  const ui=generateLVGL(display);
  const updates:string[]=[];
+ const uiInputs:Record<string,string>=Object.create(null);
+ for(const b of logic.blocks){if(b.kind!=='uiBool'&&b.kind!=='uiNumber')continue;const w=display.screens.flatMap(s=>s.widgets).find(w=>w.id===b.widget);if(!w||w.signal||(b.kind==='uiBool'?w.kind!=='switch':w.kind!=='slider'))throw Error('Invalid UI input widget: '+b.id);uiInputs[b.id]=b.kind==='uiBool'?'lv_obj_has_state('+w.id+', LV_STATE_CHECKED)':'lv_slider_get_value('+w.id+')';}
  for(const s of display.screens)for(const w of s.widgets){
   if(!w.signal)continue;
   const b=logic.blocks.find(b=>b.id===w.signal);
@@ -22,5 +24,5 @@ export function generateCombined(logic:Project,display:UIProject):string{
    else updates.push('  lv_'+w.kind+'_set_value('+w.id+', '+value+(w.kind==='arc'?'':', LV_ANIM_OFF')+');');
   }else throw Error('Unsupported signal binding: '+w.id);
  }
- return generate(logic,{includes:['#include <lvgl.h>'],globals:[ui,'// Supply this function in your board-specific display driver.','extern void board_display_init();','static uint32_t ui_last = 0;'],setup:['  lv_init();','  board_display_init();','  ui_init();','  ui_last = millis();'],loop:['  const uint32_t ui_now = millis();','  lv_tick_inc(ui_now - ui_last);','  ui_last = ui_now;',...updates,'  lv_timer_handler();','  delay(5);']});
+ return generate(logic,{uiInputs,includes:['#include <lvgl.h>'],globals:[ui,'// Supply this function in your board-specific display driver.','extern void board_display_init();','static uint32_t ui_last = 0;'],setup:['  lv_init();','  board_display_init();','  ui_init();','  ui_last = millis();'],loop:['  const uint32_t ui_now = millis();','  lv_tick_inc(ui_now - ui_last);','  ui_last = ui_now;',...updates,'  lv_timer_handler();','  delay(5);']});
 }
