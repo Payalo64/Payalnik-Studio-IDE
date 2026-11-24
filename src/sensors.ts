@@ -8,7 +8,7 @@ export const sensors:Record<SensorKind,{label:string;header:string;driver:'dht'|
 };
 export const isSensor=(k:string):k is SensorKind=>Object.hasOwn(sensors,k);
 export function sensorCpp(kind:SensorKind,id:string,pin:number,interval:number){
- const d=sensors[kind],s='sensor_'+id;
+ const d=sensors[kind],s=d.driver==='dht'?'dht_gpio_'+pin:'sensor_'+id;
  const includes=d.driver==='dht'?['#include <DHT.h>']:['#include <OneWire.h>','#include <DallasTemperature.h>'];
  const globals=d.driver==='dht'?['static DHT '+s+'('+pin+','+d.model+');']:['static OneWire wire_'+id+'('+pin+');','static DallasTemperature '+s+'(&wire_'+id+');','static bool pending_'+id+'=false;'];
  globals.push('static uint32_t time_'+id+'=0;','static bool valid_'+id+'=false;','static double reading_'+id+'=0;');
