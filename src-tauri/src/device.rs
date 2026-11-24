@@ -98,3 +98,24 @@ async fn serial_read(port: String, baud: u32) -> Result<String,String> {
   match device.read(&mut bytes){Ok(n)=>Ok(String::from_utf8_lossy(&bytes[..n]).into_owned()),Err(e) if e.kind()==std::io::ErrorKind::TimedOut=>Ok(String::new()),Err(e)=>Err(e.to_string())}
  }).await.map_err(|e|e.to_string())?
 }
+
+#[cfg(test)]
+mod firmware_export_tests {
+ use super::*;
+ #[test]
+ fn exports_only_regular_firmware_files_in_sorted_order(){
+  let d=tempfile::tempdir().unwrap();
+  fs::write(d.path().join("z.hex"),b"hex").unwrap();
+  fs::write(d.path().join("a.bin"),[0u8,255]).unwrap();
+  fs::write(d.path().join("ignored.txt"),b"ignored").unwrap();
+  fs::create_dir(d.path().join("folder.elf")).unwrap();
+  let f=collect_firmware(d.path()).unwrap();
+  assert_eq!(f.len(),2);assert_eq!(f[0].name,"a.bin");assert_eq!(f[0].bytes,vec![0,255]);assert_eq!(f[1].name,"z.hex");
+ }
+ #[test]
+ fn rejects_oversized_export(){
+  let d=tempfile::tempdir().unwrap();
+  fs::File::create(d.path().join("large.elf")).unwrap().set_len(32*1024*1024+1).unwrap();
+  assert!(collect_firmware(d.path()).is_err());
+ }
+}
