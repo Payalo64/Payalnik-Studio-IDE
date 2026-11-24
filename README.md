@@ -1,1 +1,1 @@
-# Payalnik-Studio-IDE.
+# Payalnik-Studio-IDE
