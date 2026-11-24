@@ -1,0 +1,40 @@
+use std::{fs, process::{Command, Stdio}, io::Read, time::Duration, sync::Mutex};
+use serde::Serialize;
+static DEVICE_LOCK: Mutex<()> = Mutex::new(());
+#[derive(Serialize)]
+struct BuildResult { success: bool, log: String }
+#[tauri::command]
+async fn list_ports() -> Result<Vec<String>, String> {
+ tauri::async_runtime::spawn_blocking(|| serialport::available_ports().map(|p|p.into_iter().map(|v|v.port_name).collect()).map_err(|e|e.to_string())).await.map_err(|e|e.to_string())?
+}
+#[tauri::command]
+async fn firmware_build(board: String, code: String, port: Option<String>) -> Result<BuildResult,String> {
+ tauri::async_runtime::spawn_blocking(move || {
+  let _guard=DEVICE_LOCK.try_lock().map_err(|_|"Another device operation is active".to_string())?;
+  if !matches!(board.as_str(),"esp32dev"|"esp32-s3-devkitc-1") {return Err("Unsupported board".into());}
+  if code.len()>1_000_000 {return Err("Sketch too large".into());}
+  if let Some(ref name)=port {
+   if !serialport::available_ports().map_err(|e|e.to_string())?.iter().any(|p|&p.port_name==name){return Err("Selected serial port unavailable".into());}
+  }
+  let dir=tempfile::tempdir().map_err(|e|e.to_string())?;
+  fs::create_dir(dir.path().join("src")).map_err(|e|e.to_string())?;
+  fs::write(dir.path().join("src/main.cpp"), code).map_err(|e|e.to_string())?;
+  fs::write(dir.path().join("platformio.ini"), format!("[env:target]\nplatform = espressif32\nboard = {}\nframework = arduino\n",board)).map_err(|e|e.to_string())?;
+  let mut cmd=Command::new("pio");
+  cmd.current_dir(dir.path()).arg("run").stdin(Stdio::null());
+  if let Some(name)=port {cmd.args(["-t","upload","--upload-port"]).arg(name);}
+  let out=cmd.output().map_err(|e|format!("PlatformIO CLI (pio) must be installed and on PATH: {}",e))?;
+  Ok(BuildResult{success:out.status.success(),log:format!("{}\n{}",String::from_utf8_lossy(&out.stdout),String::from_utf8_lossy(&out.stderr))})
+ }).await.map_err(|e|e.to_string())?
+}
+#[tauri::command]
+async fn serial_read(port: String, baud: u32) -> Result<String,String> {
+ tauri::async_runtime::spawn_blocking(move ||{
+  let _guard=DEVICE_LOCK.try_lock().map_err(|_|"Another device operation is active".to_string())?;
+  if !matches!(baud,9600|19200|38400|57600|115200|230400|460800|921600){return Err("Unsupported baud".into());}
+  if !serialport::available_ports().map_err(|e|e.to_string())?.iter().any(|p|p.port_name==port){return Err("Serial port unavailable".into());}
+  let mut device=serialport::new(port,baud).timeout(Duration::from_millis(500)).open().map_err(|e|e.to_string())?;
+  let mut bytes=[0u8;4096];
+  match device.read(&mut bytes){Ok(n)=>Ok(String::from_utf8_lossy(&bytes[..n]).into_owned()),Err(e) if e.kind()==std::io::ErrorKind::TimedOut=>Ok(String::new()),Err(e)=>Err(e.to_string())}
+ }).await.map_err(|e|e.to_string())?
+}
