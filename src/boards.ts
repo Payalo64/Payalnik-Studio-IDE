@@ -1,3 +1,4 @@
+import {isSensor} from './sensors';
 import {usesPin,type Block,type Project} from './core';
 export type BoardId='esp32dev'|'esp32-s3-devkitc-1'|'lcdwiki-e32r40t'|'esp32-c3-devkitm-1'|'nodemcuv2'|'nanoatmega328'|'uno'|'megaatmega2560';
 const range=(a:number,b:number)=>Array.from({length:b-a+1},(_,i)=>a+i);
@@ -18,7 +19,7 @@ export function validateBoard(p:Project,id:BoardId):string[]{
  if(id==='lcdwiki-e32r40t')warnings.push('Experimental profile: verify physical pin access and board revision; display and onboard peripherals reserved.');
  for(const b of p.blocks.filter(b=>usesPin(b.kind))){
   if(!board.gpio.includes(b.pin))throw Error('GPIO '+b.pin+' unavailable on selected profile');
-  if((b.kind==='output'||b.kind==='pwm')&&board.inputOnly.includes(b.pin))throw Error('GPIO '+b.pin+' is input-only');
+  if((b.kind==='output'||b.kind==='pwm'||isSensor(b.kind))&&board.inputOnly.includes(b.pin))throw Error('GPIO '+b.pin+' is input-only');
   if(b.kind==='pwm'&&!board.pwm.includes(b.pin))throw Error('GPIO '+b.pin+' has no supported PWM');
   if(b.kind!=='adc'&&id==='nodemcuv2'&&b.pin===17)throw Error('A0 is analog-only');
   if(b.kind==='input'&&id==='nanoatmega328'&&b.pin>=20)throw Error('A6/A7 are analog-only');
