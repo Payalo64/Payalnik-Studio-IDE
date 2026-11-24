@@ -1,0 +1,13 @@
+import {describe,it,expect} from 'vitest';
+import {Simulator} from './simulator';
+import {generate,type Block,type Project} from './core';
+import type {SignalKind} from './signalBlocks';
+const block=(kind:Block['kind'],id:string,extra:Partial<Block>={}):Block=>({kind,id,pin:0,value:false,interval:1000,x:0,y:0,...extra});
+function graph(kind:SignalKind,input=false):Project{return {version:1,blocks:[...(input?[block('adc','input',{pin:34})]:[]),block(kind,'out')],wires:input?[{source:'input',target:'out',port:'a'}]:[]};}
+describe('timed signal blocks',()=>{
+ it.each([['sineGen',0,1,0,-1],['squareGen',1,1,-1,-1],['triangleGen',-1,0,1,0],['sawGen',-1,-0.5,0,0.5]] as const)('%s quarter periods',(kind,...expected)=>{const p=graph(kind),s=new Simulator(p);expected.forEach((v,i)=>expect(s.step({},i===0?0:250).values.out).toBeCloseTo(v,8));expect(s.step({},250).values.out).toBeCloseTo(expected[0],8);expect(generate(p)).toContain('studio_phase(sg_out,studio_now,1000UL)');s.reset();expect(s.step({},100).values.out).toBeCloseTo(expected[0],8);});
+ it('low pass uses elapsed time',()=>{const s=new Simulator(graph('lowPass',true));expect(s.step({input:0},0).values.out).toBe(0);expect(s.step({input:100},1000).values.out).toBe(50);expect(s.step({input:100},1000).values.out).toBe(75);});
+ it('holds samples until period expires',()=>{const s=new Simulator(graph('sampleHold',true));expect(s.step({input:10},0).values.out).toBe(10);expect(s.step({input:30},999).values.out).toBe(10);expect(s.step({input:30},1).values.out).toBe(30);});
+ it('numeric memory returns previous cycle',()=>{const s=new Simulator(graph('numericDelay',true));expect(s.step({input:10}).values.out).toBe(0);expect(s.step({input:20}).values.out).toBe(10);s.reset();expect(s.step({input:30}).values.out).toBe(0);});
+ it('rejects invalid period',()=>{const p=graph('sineGen');p.blocks[0].interval=0;expect(()=>generate(p)).toThrow('Invalid timer interval');});
+});
