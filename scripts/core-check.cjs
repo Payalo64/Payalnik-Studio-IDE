@@ -5,7 +5,7 @@ test('GPIO sketch',()=>a.match(generate(logic),/digitalWrite\(5, v_a \? HIGH : L
 test('missing input',()=>a.throws(()=>generate({...logic,wires:[]}),/Missing input/));
 test('duplicate pins',()=>a.throws(()=>generate({...logic,blocks:logic.blocks.map(b=>({...b,pin:4}))}),/duplicate GPIO/));
 test('cycle',()=>a.throws(()=>generate(p([b('a','not'),b('b','not')],[wire('a','b'),wire('b','a')])),/Cycle/));
-test('ADC and PWM',()=>{const c=generate(p([b('adc','adc',34),b('pwm','pwm',25)],[wire('adc','pwm')]));a.match(c,/analogRead\(34\)/);a.match(c,/analogWrite\(25/);});
+test('ADC and PWM',()=>{const c=generate(p([b('adc','adc',34),b('pwm','pwm',25)],[wire('adc','pwm')]));a.match(c,/studio_adc\(34\)/);a.match(c,/studio_pwm\(25/);});
 test('type mismatch',()=>a.throws(()=>generate(p([b('adc','adc',34),b('out','output',25)],[wire('adc','out')])),/Signal type mismatch/));
 test('nonfinite number',()=>a.throws(()=>generate(p([b('n','number',0,{number:Infinity})])),/Invalid number/));
 test('timer',()=>a.match(generate(p([b('on','constant',0,{value:true}),b('t','timer',0,{interval:1000})],[wire('on','t')])),/1000UL/));

@@ -1,9 +1,10 @@
 import {extraBlocks,isExtra,type ExtraKind} from './extraBlocks';
-export type Kind = ExtraKind| 'input'|'output'|'constant'|'not'|'and'|'or'|'xor'|'adc'|'number'|'add'|'subtract'|'multiply'|'greater'|'pwm'|'timer'|'counter'|'uiBool'|'uiNumber';
+import {isStateful,statefulBlocks,type StatefulKind} from './statefulBlocks';
+export type Kind = StatefulKind|ExtraKind| 'input'|'output'|'constant'|'not'|'and'|'or'|'xor'|'adc'|'number'|'add'|'subtract'|'multiply'|'greater'|'pwm'|'timer'|'counter'|'uiBool'|'uiNumber';
 export type Block = {id:string; kind:Kind; pin:number; value:boolean; number?:number; interval?:number; widget?:string; x:number; y:number};
 export type Wire = {source:string; target:string; port:string};
 export type Project = {version:1; blocks:Block[]; wires:Wire[]};
-export const ports=(kind:Kind):string[]=>isExtra(kind)?(extraBlocks[kind].arity===2?['a','b']:['a']):['and','or','xor','add','subtract','multiply','greater'].includes(kind)?['a','b']:['not','output','pwm','timer','counter'].includes(kind)?['a']:[];
+export const ports=(kind:Kind):string[]=>isStateful(kind)?['a','b'].slice(0,statefulBlocks[kind].arity):isExtra(kind)?(extraBlocks[kind].arity===2?['a','b']:['a']):['and','or','xor','add','subtract','multiply','greater'].includes(kind)?['a','b']:['not','output','pwm','timer','counter'].includes(kind)?['a']:[];
 export const usesPin=(k:Kind)=>['input','output','adc','pwm'].includes(k);
 export const outputType=(k:Kind):'bool'|'number'|null=>isExtra(k)?extraBlocks[k].output:['output','pwm'].includes(k)?null:['adc','number','add','subtract','multiply','counter','uiNumber'].includes(k)?'number':'bool';
 export const inputType=(k:Kind)=>isExtra(k)?extraBlocks[k].input:['add','subtract','multiply','greater','pwm'].includes(k)?'number':'bool';
@@ -13,13 +14,13 @@ export function generate(p:Project,hooks:GenerateHooks={}):string {
  if(p.version!==1||!Array.isArray(p.blocks)||!Array.isArray(p.wires)) throw Error('Invalid project');
  const map=new Map<string,Block>(), pins=new Set<number>();
  for(const b of p.blocks){
-  if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(b.id)||map.has(b.id)||(!isExtra(b.kind)&&!['input','output','constant','not','and','or','xor','adc','number','add','subtract','multiply','greater','pwm','timer','counter','uiBool','uiNumber'].includes(b.kind))||typeof b.value!=='boolean'||!Number.isFinite(b.x)||!Number.isFinite(b.y)) throw Error('Invalid block');
+  if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(b.id)||map.has(b.id)||(!isStateful(b.kind)&&!isExtra(b.kind)&&!['input','output','constant','not','and','or','xor','adc','number','add','subtract','multiply','greater','pwm','timer','counter','uiBool','uiNumber'].includes(b.kind))||typeof b.value!=='boolean'||!Number.isFinite(b.x)||!Number.isFinite(b.y)) throw Error('Invalid block');
   map.set(b.id,b);
   if((b.kind==='uiBool'||b.kind==='uiNumber')&&!Object.hasOwn(hooks.uiInputs??{},b.id))throw Error('UI input requires combined firmware: '+b.id);
   if(b.kind==='number'&&!Number.isFinite(b.number)) throw Error('Invalid number');
-  if(b.kind==='timer'&&(!Number.isInteger(b.interval)||b.interval!<1||b.interval!>2147483647)) throw Error('Invalid timer interval');
+  if((b.kind==='timer'||(isStateful(b.kind)&&statefulBlocks[b.kind].timed))&&(!Number.isInteger(b.interval)||b.interval!<1||b.interval!>2147483647)) throw Error('Invalid timer interval');
   if(usesPin(b.kind)){
-   if(!Number.isInteger(b.pin)||b.pin<0||b.pin>48||pins.has(b.pin)) throw Error('Invalid or duplicate GPIO: '+b.pin);
+   if(!Number.isInteger(b.pin)||b.pin<0||b.pin>69||pins.has(b.pin)) throw Error('Invalid or duplicate GPIO: '+b.pin);
    pins.add(b.pin);
   }
  }
@@ -40,9 +41,9 @@ export function generate(p:Project,hooks:GenerateHooks={}):string {
  }
  for(const b of p.blocks)visit(b);
  const arg=(b:Block,port:string)=>'v_'+incoming.get(b.id+':'+port);
- const setup=p.blocks.filter(b=>usesPin(b.kind)).map(b=>'  pinMode('+b.pin+', '+(b.kind==='input'||b.kind==='adc'?'INPUT':'OUTPUT')+');');
- const state=p.blocks.flatMap(b=>b.kind==='timer'?['static uint32_t started_'+b.id+' = 0;', 'static bool running_'+b.id+' = false;']:b.kind==='counter'?['static uint32_t count_'+b.id+' = 0;', 'static bool prev_'+b.id+' = false;']:[]);
- const body=order.map(b=>{const v='  bool v_'+b.id+' = ';if(isExtra(b.kind)){const d=extraBlocks[b.kind];const expr=d.cpp(arg(b,'a'),arg(b,'b'));return d.output==='bool'?v+'('+expr+');':'  double v_'+b.id+' = studio_finite('+expr+');';}switch(b.kind){
+ const setup=p.blocks.filter(b=>usesPin(b.kind)&&b.kind!=='adc').map(b=>'  pinMode('+b.pin+', '+(b.kind==='input'?'INPUT':'OUTPUT')+');');
+ const state=p.blocks.flatMap(b=>isStateful(b.kind)?['static StudioState st_'+b.id+' = {false,false,0};']:b.kind==='timer'?['static uint32_t started_'+b.id+' = 0;', 'static bool running_'+b.id+' = false;']:b.kind==='counter'?['static uint32_t count_'+b.id+' = 0;', 'static bool prev_'+b.id+' = false;']:[]);
+ const body=order.map(b=>{const v='  bool v_'+b.id+' = ';if(isStateful(b.kind)){const d=statefulBlocks[b.kind];return '  bool v_'+b.id+'; { '+d.cpp(arg(b,'a'),arg(b,'b'),'st_'+b.id,b.interval??1)+' v_'+b.id+' = q; }';}if(isExtra(b.kind)){const d=extraBlocks[b.kind];const expr=d.cpp(arg(b,'a'),arg(b,'b'));return d.output==='bool'?v+'('+expr+');':'  double v_'+b.id+' = studio_finite('+expr+');';}switch(b.kind){
  case 'uiBool':return v+hooks.uiInputs![b.id]+';';
  case 'uiNumber':return '  double v_'+b.id+' = '+hooks.uiInputs![b.id]+';';
  case 'input':return v+'digitalRead('+b.pin+') == HIGH;';
@@ -51,11 +52,11 @@ export function generate(p:Project,hooks:GenerateHooks={}):string {
  case 'and':return v+arg(b,'a')+' && '+arg(b,'b')+';';
  case 'or':return v+arg(b,'a')+' || '+arg(b,'b')+';';
  case 'xor':return v+arg(b,'a')+' != '+arg(b,'b')+';';
- case 'adc':return '  double v_'+b.id+' = analogRead('+b.pin+');';
+ case 'adc':return '  double v_'+b.id+' = studio_adc('+b.pin+');';
  case 'number':return '  double v_'+b.id+' = '+String(b.number)+';';
  case 'add':case 'subtract':case 'multiply':return '  double v_'+b.id+' = '+arg(b,'a')+({add:' + ',subtract:' - ',multiply:' * '}[b.kind])+arg(b,'b')+';';
  case 'greater':return v+arg(b,'a')+' > '+arg(b,'b')+';';
- case 'pwm':return '  analogWrite('+b.pin+', (int)constrain('+arg(b,'a')+', 0.0, 255.0));';
+ case 'pwm':return '  studio_pwm('+b.pin+', (int)constrain('+arg(b,'a')+', 0.0, 255.0));';
  case 'timer':return [
  '  if (!'+arg(b,'a')+') running_'+b.id+' = false;',
  '  else if (!running_'+b.id+') { started_'+b.id+' = millis(); running_'+b.id+' = true; }',
@@ -66,5 +67,5 @@ export function generate(p:Project,hooks:GenerateHooks={}):string {
  '  double v_'+b.id+' = count_'+b.id+';'].join('\n');
  case 'output':return '  digitalWrite('+b.pin+', '+arg(b,'a')+' ? HIGH : LOW);';
  }});
- return ['#include <Arduino.h>','#include <math.h>','static inline double studio_finite(double n) { return isfinite(n) ? n : 0.0; }',...(hooks.includes??[]),...state,...(hooks.globals??[]),'void setup() {',...setup,...(hooks.setup??[]),'}','void loop() {',...body,...(hooks.loop??[]),'}',''].join('\n');
+ return ['#include <Arduino.h>','#include <math.h>','#if defined(ESP8266) || defined(ARDUINO_ARCH_AVR)','#define STUDIO_ADC_MAX 1023.0','#else','#define STUDIO_ADC_MAX 4095.0','#endif','static inline double studio_adc(int pin) { return analogRead(pin) * (4095.0 / STUDIO_ADC_MAX); }','static inline void studio_pwm(int pin, int value) { analogWrite(pin, value); }','struct StudioState { bool prev; bool q; uint32_t start; };','static inline double studio_finite(double n) { return isfinite(n) ? n : 0.0; }',...(hooks.includes??[]),...state,...(hooks.globals??[]),'void setup() {','#ifdef ESP8266','  analogWriteRange(255);','#endif',...setup,...(hooks.setup??[]),'}','void loop() {','  const uint32_t studio_now = millis();',...body,...(hooks.loop??[]),'}',''].join('\n');
 }

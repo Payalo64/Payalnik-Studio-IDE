@@ -5,7 +5,7 @@ describe('generator',()=>{it('generates GPIO sketch',()=>{expect(generate(p)).to
 
 describe('analog blocks',()=>{
  const analog:Project={version:1,blocks:[{id:'adc',kind:'adc',pin:34,value:false,x:0,y:0},{id:'pwm',kind:'pwm',pin:25,value:false,x:100,y:0}],wires:[{source:'adc',target:'pwm',port:'a'}]};
- it('generates analog IO',()=>{expect(generate(analog)).toContain('analogRead(34)');expect(generate(analog)).toContain('analogWrite(25');});
+ it('generates analog IO',()=>{expect(generate(analog)).toContain('studio_adc(34)');expect(generate(analog)).toContain('studio_pwm(25');});
  it('rejects mismatched types',()=>{expect(()=>generate({...analog,blocks:[analog.blocks[0],{...analog.blocks[1],kind:'output'}]})).toThrow('Signal type mismatch');});
  it('rejects nonfinite constants',()=>{expect(()=>generate({version:1,blocks:[{id:'n',kind:'number',pin:0,value:false,number:Infinity,x:0,y:0}],wires:[]})).toThrow('Invalid number');});
 });
