@@ -1,0 +1,65 @@
+import {generate,ports,type Project,type Block} from './core';
+export type Signal=boolean|number;
+export type Frame={time:number;values:Record<string,Signal>};
+const clamp=(n:number,max:number)=>Math.max(0,Math.min(max,Math.trunc(n)));
+export class Simulator {
+ private order:Block[]=[];
+ private sources=new Map<string,string>();
+ private timers=new Map<string,number>();
+ private counters=new Map<string,{prev:boolean;count:number}>();
+ private time=0;
+ constructor(project:Project){
+  const p=structuredClone(project);
+  generate(p,{uiInputs:Object.fromEntries(p.blocks.filter(b=>b.kind==='uiBool'||b.kind==='uiNumber').map(b=>[b.id,'0']))});
+  const blocks=new Map(p.blocks.map(b=>[b.id,b]));
+  for(const w of p.wires)this.sources.set(w.target+':'+w.port,w.source);
+  const done=new Set<string>();
+  const visit=(b:Block)=>{if(done.has(b.id))return;for(const port of ports(b.kind))visit(blocks.get(this.sources.get(b.id+':'+port)!)!);done.add(b.id);this.order.push(b);};
+  p.blocks.forEach(visit);
+ }
+ reset(){this.time=0;this.timers.clear();this.counters.clear();}
+ step(inputs:Record<string,Signal>={},delta=100):Frame{
+  if(!Number.isSafeInteger(delta)||delta<0||delta>60000||!Number.isSafeInteger(this.time+delta))throw Error('Invalid simulation time step');
+  this.time+=delta;
+  const values:Record<string,Signal>=Object.create(null);
+  for(const b of this.order){
+   const arg=(port:string)=>values[this.sources.get(b.id+':'+port)!];
+   const n=(port:string)=>Number(arg(port));
+   const external=Object.hasOwn(inputs,b.id)?inputs[b.id]:undefined;
+   const analog=(max:number)=>typeof external==='number'&&Number.isFinite(external)?clamp(external,max):0;
+   let v:Signal=false;
+   switch(b.kind){
+    case 'input':case 'uiBool':v=external===true;break;
+    case 'adc':v=analog(4095);break;
+    case 'uiNumber':v=analog(100);break;
+    case 'constant':v=b.value;break;
+    case 'number':v=b.number!;break;
+    case 'not':v=!arg('a');break;
+    case 'and':v=Boolean(arg('a')&&arg('b'));break;
+    case 'or':v=Boolean(arg('a')||arg('b'));break;
+    case 'xor':v=arg('a')!==arg('b');break;
+    case 'add':v=n('a')+n('b');break;
+    case 'subtract':v=n('a')-n('b');break;
+    case 'multiply':v=n('a')*n('b');break;
+    case 'greater':v=n('a')>n('b');break;
+    case 'output':v=Boolean(arg('a'));break;
+    case 'pwm':v=clamp(n('a'),255);break;
+    case 'timer':{
+     if(!arg('a'))this.timers.delete(b.id);
+     else if(!this.timers.has(b.id))this.timers.set(b.id,this.time);
+     v=this.timers.has(b.id)&&this.time-this.timers.get(b.id)!>=b.interval!;
+     break;
+    }
+    case 'counter':{
+     const state=this.counters.get(b.id)??{prev:false,count:0};
+     const current=Boolean(arg('a'));
+     if(current&&!state.prev)state.count=Math.min(4294967295,state.count+1);
+     state.prev=current;this.counters.set(b.id,state);v=state.count;break;
+    }
+   }
+   if(typeof v==='number'&&!Number.isFinite(v))throw Error('Nonfinite signal: '+b.id);
+   values[b.id]=v;
+  }
+  return {time:this.time,values};
+ }
+}
