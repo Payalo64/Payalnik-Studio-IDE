@@ -3,12 +3,28 @@ use serde::Serialize;
 static DEVICE_LOCK: Mutex<()> = Mutex::new(());
 #[derive(Serialize)]
 struct BuildResult { success: bool, log: String }
+#[derive(Serialize)]
+struct FirmwareArtifact { name:String, bytes:Vec<u8> }
+#[derive(Serialize)]
+struct FirmwareResult { success:bool, log:String, artifacts:Vec<FirmwareArtifact> }
+fn collect_firmware(dir:&std::path::Path)->Result<Vec<FirmwareArtifact>,String>{
+ let mut files=Vec::new();let mut total=0u64;
+ for entry in fs::read_dir(dir).map_err(|e|e.to_string())? {
+  let entry=entry.map_err(|e|e.to_string())?;let path=entry.path();
+  if !entry.file_type().map_err(|e|e.to_string())?.is_file(){continue;}
+  if !matches!(path.extension().and_then(|s|s.to_str()),Some("bin"|"hex"|"elf")){continue;}
+  let size=entry.metadata().map_err(|e|e.to_string())?.len();total+=size;
+  if total>32*1024*1024{return Err("Firmware export exceeds 32 MiB".into());}
+  files.push(FirmwareArtifact{name:entry.file_name().to_string_lossy().into_owned(),bytes:fs::read(path).map_err(|e|e.to_string())?});
+ }
+ files.sort_by(|a,b|a.name.cmp(&b.name));Ok(files)
+}
 #[tauri::command]
 async fn list_ports() -> Result<Vec<String>, String> {
  tauri::async_runtime::spawn_blocking(|| serialport::available_ports().map(|p|p.into_iter().map(|v|v.port_name).collect()).map_err(|e|e.to_string())).await.map_err(|e|e.to_string())?
 }
 #[tauri::command]
-async fn firmware_build(board: String, code: String, port: Option<String>, display: Option<bool>, backend: Option<String>) -> Result<BuildResult,String> {
+async fn firmware_build(board: String, code: String, port: Option<String>, display: Option<bool>, backend: Option<String>, export_artifacts:Option<bool>) -> Result<FirmwareResult,String> {
  tauri::async_runtime::spawn_blocking(move || {
   let _guard=DEVICE_LOCK.try_lock().map_err(|_|"Another device operation is active".to_string())?;
   let (platform,target)=match board.as_str() {
@@ -27,6 +43,7 @@ async fn firmware_build(board: String, code: String, port: Option<String>, displ
   if let Some(ref name)=port {
    if !serialport::available_ports().map_err(|e|e.to_string())?.iter().any(|p|&p.port_name==name){return Err("Selected serial port unavailable".into());}
   }
+  let export=export_artifacts.unwrap_or(false);
   let backend=backend.as_deref().unwrap_or("platformio");
   if backend!="platformio" && backend!="arduino-cli" {return Err("Unknown compiler backend".into());}
   if backend=="arduino-cli" && with_display {return Err("LCDWiki LVGL build requires PlatformIO".into());}
@@ -48,13 +65,13 @@ async fn firmware_build(board: String, code: String, port: Option<String>, displ
    fs::write(sketch.join("StudioSketch.ino"),code).map_err(|e|e.to_string())?;
    let out=Command::new("arduino-cli").args(["compile","--fqbn",fqbn,"--build-path"]).arg(&build).arg(&sketch).stdin(Stdio::null()).output().map_err(|e|format!("Install Arduino CLI and the matching Arduino core: {}",e))?;
    let mut log=format!("{}\n{}",String::from_utf8_lossy(&out.stdout),String::from_utf8_lossy(&out.stderr));
-   if !out.status.success(){return Ok(BuildResult{success:false,log});}
+   if !out.status.success(){return Ok(FirmwareResult{success:false,log,artifacts:vec![]});}
    if let Some(name)=port {
     let upload=Command::new("arduino-cli").args(["upload","--fqbn",fqbn,"--port"]).arg(name).arg("--input-dir").arg(&build).arg(&sketch).stdin(Stdio::null()).output().map_err(|e|e.to_string())?;
     log.push_str(&format!("\n{}\n{}",String::from_utf8_lossy(&upload.stdout),String::from_utf8_lossy(&upload.stderr)));
-    return Ok(BuildResult{success:upload.status.success(),log});
+    return Ok(FirmwareResult{success:upload.status.success(),log,artifacts:if export&&upload.status.success(){collect_firmware(&build)?}else{vec![]}});
    }
-   return Ok(BuildResult{success:true,log});
+   return Ok(FirmwareResult{success:true,log,artifacts:if export{collect_firmware(&build)?}else{vec![]}});
   }
   let dir=tempfile::tempdir().map_err(|e|e.to_string())?;
   fs::create_dir(dir.path().join("src")).map_err(|e|e.to_string())?;
@@ -67,7 +84,7 @@ async fn firmware_build(board: String, code: String, port: Option<String>, displ
   cmd.current_dir(dir.path()).arg("run").stdin(Stdio::null());
   if let Some(name)=port {cmd.args(["-t","upload","--upload-port"]).arg(name);}
   let out=cmd.output().map_err(|e|format!("PlatformIO CLI (pio) must be installed and on PATH: {}",e))?;
-  Ok(BuildResult{success:out.status.success(),log:format!("{}\n{}",String::from_utf8_lossy(&out.stdout),String::from_utf8_lossy(&out.stderr))})
+  Ok(FirmwareResult{success:out.status.success(),log:format!("{}\n{}",String::from_utf8_lossy(&out.stdout),String::from_utf8_lossy(&out.stderr)),artifacts:if export&&out.status.success(){collect_firmware(&dir.path().join(".pio/build/target"))?}else{vec![]}})
  }).await.map_err(|e|e.to_string())?
 }
 #[tauri::command]
