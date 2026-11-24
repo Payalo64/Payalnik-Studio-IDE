@@ -8,7 +8,7 @@ async fn list_ports() -> Result<Vec<String>, String> {
  tauri::async_runtime::spawn_blocking(|| serialport::available_ports().map(|p|p.into_iter().map(|v|v.port_name).collect()).map_err(|e|e.to_string())).await.map_err(|e|e.to_string())?
 }
 #[tauri::command]
-async fn firmware_build(board: String, code: String, port: Option<String>, display: Option<bool>) -> Result<BuildResult,String> {
+async fn firmware_build(board: String, code: String, port: Option<String>, display: Option<bool>, backend: Option<String>) -> Result<BuildResult,String> {
  tauri::async_runtime::spawn_blocking(move || {
   let _guard=DEVICE_LOCK.try_lock().map_err(|_|"Another device operation is active".to_string())?;
   let (platform,target)=match board.as_str() {
@@ -24,6 +24,33 @@ async fn firmware_build(board: String, code: String, port: Option<String>, displ
   if code.len()>1_000_000 {return Err("Sketch too large".into());}
   if let Some(ref name)=port {
    if !serialport::available_ports().map_err(|e|e.to_string())?.iter().any(|p|&p.port_name==name){return Err("Selected serial port unavailable".into());}
+  }
+  let backend=backend.as_deref().unwrap_or("platformio");
+  if backend!="platformio" && backend!="arduino-cli" {return Err("Unknown compiler backend".into());}
+  if backend=="arduino-cli" && with_display {return Err("LCDWiki LVGL build requires PlatformIO".into());}
+  if backend=="arduino-cli" {
+   let fqbn=match board.as_str(){
+    "esp32dev"|"lcdwiki-e32r40t"=>"esp32:esp32:esp32",
+    "esp32-s3-devkitc-1"=>"esp32:esp32:esp32s3",
+    "esp32-c3-devkitm-1"=>"esp32:esp32:esp32c3",
+    "nodemcuv2"=>"esp8266:esp8266:nodemcuv2",
+    "nanoatmega328"=>"arduino:avr:nano:cpu=atmega328",
+    _=>return Err("Unsupported Arduino CLI board".into())
+   };
+   let dir=tempfile::tempdir().map_err(|e|e.to_string())?;
+   let sketch=dir.path().join("StudioSketch");
+   let build=dir.path().join("build");
+   fs::create_dir(&sketch).map_err(|e|e.to_string())?;
+   fs::write(sketch.join("StudioSketch.ino"),code).map_err(|e|e.to_string())?;
+   let out=Command::new("arduino-cli").args(["compile","--fqbn",fqbn,"--build-path"]).arg(&build).arg(&sketch).stdin(Stdio::null()).output().map_err(|e|format!("Install Arduino CLI and the matching Arduino core: {}",e))?;
+   let mut log=format!("{}\n{}",String::from_utf8_lossy(&out.stdout),String::from_utf8_lossy(&out.stderr));
+   if !out.status.success(){return Ok(BuildResult{success:false,log});}
+   if let Some(name)=port {
+    let upload=Command::new("arduino-cli").args(["upload","--fqbn",fqbn,"--port"]).arg(name).arg("--input-dir").arg(&build).arg(&sketch).stdin(Stdio::null()).output().map_err(|e|e.to_string())?;
+    log.push_str(&format!("\n{}\n{}",String::from_utf8_lossy(&upload.stdout),String::from_utf8_lossy(&upload.stderr)));
+    return Ok(BuildResult{success:upload.status.success(),log});
+   }
+   return Ok(BuildResult{success:true,log});
   }
   let dir=tempfile::tempdir().map_err(|e|e.to_string())?;
   fs::create_dir(dir.path().join("src")).map_err(|e|e.to_string())?;
