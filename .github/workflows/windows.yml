@@ -16,9 +16,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: npm install --no-audit --no-fund
       - run: npm test
-      - run: npm run desktop:build
+      - run: npm run desktop:installer
       - uses: actions/upload-artifact@v4
         with:
           name: Payalnik-Studio-Windows-x64
-          path: src-tauri/target/release/payalnik-studio.exe
+          path: |
+            src-tauri/target/release/payalnik-studio.exe
+            src-tauri/target/release/bundle/msi/*.msi
           if-no-files-found: error
