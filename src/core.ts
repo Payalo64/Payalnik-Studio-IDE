@@ -1,16 +1,20 @@
-export type Kind = 'input'|'output'|'constant'|'not'|'and';
-export type Block = {id:string; kind:Kind; pin:number; value:boolean; x:number; y:number};
+export type Kind = 'input'|'output'|'constant'|'not'|'and'|'or'|'xor'|'adc'|'number'|'add'|'subtract'|'multiply'|'greater'|'pwm';
+export type Block = {id:string; kind:Kind; pin:number; value:boolean; number?:number; x:number; y:number};
 export type Wire = {source:string; target:string; port:string};
 export type Project = {version:1; blocks:Block[]; wires:Wire[]};
-export const ports=(kind:Kind):string[]=>kind==='and'?['a','b']:kind==='not'||kind==='output'?['a']:[];
+export const ports=(kind:Kind):string[]=>['and','or','xor','add','subtract','multiply','greater'].includes(kind)?['a','b']:['not','output','pwm'].includes(kind)?['a']:[];
+export const usesPin=(k:Kind)=>['input','output','adc','pwm'].includes(k);
+export const outputType=(k:Kind):'bool'|'number'|null=>['output','pwm'].includes(k)?null:['adc','number','add','subtract','multiply'].includes(k)?'number':'bool';
+export const inputType=(k:Kind)=>['add','subtract','multiply','greater','pwm'].includes(k)?'number':'bool';
 export const empty=():Project=>({version:1,blocks:[],wires:[]});
 export function generate(p:Project):string {
  if(p.version!==1||!Array.isArray(p.blocks)||!Array.isArray(p.wires)) throw Error('Invalid project');
  const map=new Map<string,Block>(), pins=new Set<number>();
  for(const b of p.blocks){
-  if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(b.id)||map.has(b.id)||!['input','output','constant','not','and'].includes(b.kind)||typeof b.value!=='boolean'||!Number.isFinite(b.x)||!Number.isFinite(b.y)) throw Error('Invalid block');
+  if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(b.id)||map.has(b.id)||!['input','output','constant','not','and','or','xor','adc','number','add','subtract','multiply','greater','pwm'].includes(b.kind)||typeof b.value!=='boolean'||!Number.isFinite(b.x)||!Number.isFinite(b.y)) throw Error('Invalid block');
   map.set(b.id,b);
-  if(b.kind==='input'||b.kind==='output'){
+  if(b.kind==='number'&&!Number.isFinite(b.number)) throw Error('Invalid number');
+  if(usesPin(b.kind)){
    if(!Number.isInteger(b.pin)||b.pin<0||b.pin>48||pins.has(b.pin)) throw Error('Invalid or duplicate GPIO: '+b.pin);
    pins.add(b.pin);
   }
@@ -18,7 +22,8 @@ export function generate(p:Project):string {
  const incoming=new Map<string,string>();
  for(const w of p.wires){
   const s=map.get(w.source),t=map.get(w.target),key=w.target+':'+w.port;
-  if(!s||!t||s.kind==='output'||!ports(t.kind).includes(w.port)||incoming.has(key)) throw Error('Invalid or duplicate connection');
+  if(!s||!t||outputType(s.kind)===null||!ports(t.kind).includes(w.port)||incoming.has(key)) throw Error('Invalid or duplicate connection');
+  if(outputType(s.kind)!==inputType(t.kind)) throw Error('Signal type mismatch');
   incoming.set(key,w.source);
  }
  const order:Block[]=[], visiting=new Set<string>(),done=new Set<string>();
@@ -31,12 +36,19 @@ export function generate(p:Project):string {
  }
  for(const b of p.blocks)visit(b);
  const arg=(b:Block,port:string)=>'v_'+incoming.get(b.id+':'+port);
- const setup=p.blocks.filter(b=>b.kind==='input'||b.kind==='output').map(b=>'  pinMode('+b.pin+', '+(b.kind==='input'?'INPUT':'OUTPUT')+');');
+ const setup=p.blocks.filter(b=>usesPin(b.kind)).map(b=>'  pinMode('+b.pin+', '+(b.kind==='input'||b.kind==='adc'?'INPUT':'OUTPUT')+');');
  const body=order.map(b=>{const v='  bool v_'+b.id+' = ';switch(b.kind){
  case 'input':return v+'digitalRead('+b.pin+') == HIGH;';
  case 'constant':return v+String(b.value)+';';
  case 'not':return v+'!'+arg(b,'a')+';';
  case 'and':return v+arg(b,'a')+' && '+arg(b,'b')+';';
+ case 'or':return v+arg(b,'a')+' || '+arg(b,'b')+';';
+ case 'xor':return v+arg(b,'a')+' != '+arg(b,'b')+';';
+ case 'adc':return '  double v_'+b.id+' = analogRead('+b.pin+');';
+ case 'number':return '  double v_'+b.id+' = '+String(b.number)+';';
+ case 'add':case 'subtract':case 'multiply':return '  double v_'+b.id+' = '+arg(b,'a')+({add:' + ',subtract:' - ',multiply:' * '}[b.kind])+arg(b,'b')+';';
+ case 'greater':return v+arg(b,'a')+' > '+arg(b,'b')+';';
+ case 'pwm':return '  analogWrite('+b.pin+', (int)constrain('+arg(b,'a')+', 0.0, 255.0));';
  case 'output':return '  digitalWrite('+b.pin+', '+arg(b,'a')+' ? HIGH : LOW);';
  }});
  return ['#include <Arduino.h>','void setup() {',...setup,'}','void loop() {',...body,'}',''].join('\n');
