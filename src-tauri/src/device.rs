@@ -11,7 +11,14 @@ async fn list_ports() -> Result<Vec<String>, String> {
 async fn firmware_build(board: String, code: String, port: Option<String>, display: Option<bool>) -> Result<BuildResult,String> {
  tauri::async_runtime::spawn_blocking(move || {
   let _guard=DEVICE_LOCK.try_lock().map_err(|_|"Another device operation is active".to_string())?;
-  if !matches!(board.as_str(),"esp32dev"|"esp32-s3-devkitc-1"|"lcdwiki-e32r40t") {return Err("Unsupported board".into());}
+  let (platform,target)=match board.as_str() {
+   "esp32dev"|"lcdwiki-e32r40t"=>("espressif32@6.10.0","esp32dev"),
+   "esp32-s3-devkitc-1"=>("espressif32@6.10.0","esp32-s3-devkitc-1"),
+   "esp32-c3-devkitm-1"=>("espressif32@6.10.0","esp32-c3-devkitm-1"),
+   "nodemcuv2"=>("espressif8266@4.2.1","nodemcuv2"),
+   "nanoatmega328"=>("atmelavr@5.1.0","nanoatmega328"),
+   _=>return Err("Unsupported board".into())
+  };
   let with_display=display.unwrap_or(false);
   if with_display && board!="lcdwiki-e32r40t" {return Err("Display driver only available for LCDWiki E32R40T".into());}
   if code.len()>1_000_000 {return Err("Sketch too large".into());}
@@ -24,7 +31,7 @@ async fn firmware_build(board: String, code: String, port: Option<String>, displ
   if with_display {
    fs::write(dir.path().join("src/display.cpp"), include_str!("../firmware/lcdwiki_display.cpp")).map_err(|e|e.to_string())?;
    fs::write(dir.path().join("platformio.ini"), include_str!("../firmware/lcdwiki_platformio.ini")).map_err(|e|e.to_string())?;
-  } else { fs::write(dir.path().join("platformio.ini"), format!("[env:target]\nplatform = espressif32\nboard = {}\nframework = arduino\n",if board=="lcdwiki-e32r40t" {"esp32dev"} else {board.as_str()})).map_err(|e|e.to_string())?; }
+  } else { fs::write(dir.path().join("platformio.ini"), format!("[env:target]\nplatform = {}\nboard = {}\nframework = arduino\n",platform,target)).map_err(|e|e.to_string())?; }
   let mut cmd=Command::new("pio");
   cmd.current_dir(dir.path()).arg("run").stdin(Stdio::null());
   if let Some(name)=port {cmd.args(["-t","upload","--upload-port"]).arg(name);}
