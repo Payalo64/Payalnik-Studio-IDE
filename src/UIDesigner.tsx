@@ -1,9 +1,10 @@
-import React,{useState,useRef} from 'react';
+import React,{useState,useRef,useEffect} from 'react';
 import {outputType,type Project} from './core';
 import {newId,newScreen,widgetKinds,validateUI,generateLVGL,type UIProject,type Widget,type WidgetKind} from './uiCore';
 function save(name:string,data:string){const url=URL.createObjectURL(new Blob([data],{type:'text/plain'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 export function UIDesigner({p,setP,logic}:{p:UIProject;setP:React.Dispatch<React.SetStateAction<UIProject>>;logic:Project}){
  const [screen,setScreen]=useState(''),[selected,setSelected]=useState(''),[error,setError]=useState(''),[code,setCode]=useState('');
+ useEffect(()=>{setCode('');},[p]);
  const s=p.screens.find(s=>s.id===screen)??p.screens[0];const active=s.widgets.find(w=>w.id===selected);
  const canvas=useRef<HTMLDivElement>(null);const drag=useRef<{id:string;dx:number;dy:number}|null>(null);
  function update(id:string,patch:Partial<Widget>){setCode('');setP(old=>({...old,screens:old.screens.map(q=>q.id===s.id?{...q,widgets:q.widgets.map(w=>w.id===id?{...w,...patch}:w)}:q)}));}
