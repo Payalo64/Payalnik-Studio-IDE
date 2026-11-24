@@ -1,0 +1,37 @@
+name: Hardware FBD smoke
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [esp32dev, esp32-s3-devkitc-1, esp32-c3-devkitm-1, lcdwiki-e32r40t, nodemcuv2, nanoatmega328, uno, megaatmega2560]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: npm install --no-audit --no-fund
+      - run: npm run test:core
+      - run: pip install platformio==6.1.18
+      - run: node scripts/hardware-smoke.cjs ${{ matrix.board }}
+      - run: pio run -d build/hardware-smoke/${{ matrix.board }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-smoke-${{ matrix.board }}
+          path: |
+            build/hardware-smoke/${{ matrix.board }}/.pio/build/target/firmware.bin
+            build/hardware-smoke/${{ matrix.board }}/.pio/build/target/firmware.hex
+            build/hardware-smoke/${{ matrix.board }}/.pio/build/target/firmware.elf
+          if-no-files-found: error
