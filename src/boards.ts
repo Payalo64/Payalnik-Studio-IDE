@@ -1,10 +1,14 @@
 import {usesPin,type Block,type Project} from './core';
-export type BoardId='esp32dev'|'esp32-s3-devkitc-1'|'lcdwiki-e32r40t';
+export type BoardId='esp32dev'|'esp32-s3-devkitc-1'|'lcdwiki-e32r40t'|'esp32-c3-devkitm-1'|'nodemcuv2'|'nanoatmega328';
 const range=(a:number,b:number)=>Array.from({length:b-a+1},(_,i)=>a+i);
-export const boards={
- 'lcdwiki-e32r40t':{name:'LCDWiki E32R40T 4-inch (experimental)',gpio:[21,25,32,35,39],adc:[25,32,35,39],inputOnly:[35,39],caution:[21,25,32,35,39]},
- esp32dev:{name:'ESP32 Dev Module (generic WROOM)',gpio:[0,1,2,3,4,5,...range(12,19),21,22,23,25,26,27,32,33,34,35,36,39],adc:[0,2,4,12,13,14,15,25,26,27,32,33,34,35,36,39],inputOnly:[34,35,36,39],caution:[0,1,2,3,5,12,15]},
- 'esp32-s3-devkitc-1':{name:'ESP32-S3 DevKitC-1 (conservative)',gpio:[...range(0,21),...range(38,48)],adc:range(1,20),inputOnly:[46],caution:[0,3,19,20,45,46,43,44,48]}
+export type BoardProfile={name:string;gpio:number[];adc:number[];inputOnly:number[];caution:number[];pwm:number[];adcBits:number;platform:string;target:string;voltage:number};
+export const boards:Record<BoardId,BoardProfile>={
+ 'esp32-c3-devkitm-1':{name:'ESP32-C3 DevKitM-1 (conservative)',gpio:[0,1,2,3,4,5,6,7,8,9,10,18,19,20,21],adc:[0,1,2,3,4],inputOnly:[],caution:[2,8,9,18,19,20,21],pwm:[0,1,2,3,4,5,6,7,8,9,10,18,19,20,21],adcBits:12,platform:'espressif32',target:'esp32-c3-devkitm-1',voltage:3.3},
+ nodemcuv2:{name:'ESP8266 NodeMCU v2 (GPIO numbering)',gpio:[0,1,2,3,4,5,12,13,14,15,16,17],adc:[17],inputOnly:[17],caution:[0,1,2,3,15,16],pwm:[0,1,2,3,4,5,12,13,14,15],adcBits:10,platform:'espressif8266',target:'nodemcuv2',voltage:3.3},
+ nanoatmega328:{name:'Arduino Nano ATmega328P (verify bootloader)',gpio:range(0,21),adc:range(14,21),inputOnly:[20,21],caution:[0,1,13],pwm:[3,5,6,9,10,11],adcBits:10,platform:'atmelavr',target:'nanoatmega328',voltage:5},
+ 'lcdwiki-e32r40t':{name:'LCDWiki E32R40T 4-inch (experimental)',gpio:[21,25,32,35,39],adc:[25,32,35,39],inputOnly:[35,39],caution:[21,25,32,35,39],pwm:[21,25,32],adcBits:12,platform:'espressif32',target:'esp32dev',voltage:3.3},
+ esp32dev:{name:'ESP32 Dev Module (generic WROOM)',gpio:[0,1,2,3,4,5,...range(12,19),21,22,23,25,26,27,32,33,34,35,36,39],adc:[0,2,4,12,13,14,15,25,26,27,32,33,34,35,36,39],inputOnly:[34,35,36,39],caution:[0,1,2,3,5,12,15],pwm:[0,1,2,3,4,5,...range(12,19),21,22,23,25,26,27,32,33],adcBits:12,platform:'espressif32',target:'esp32dev',voltage:3.3},
+ 'esp32-s3-devkitc-1':{name:'ESP32-S3 DevKitC-1 (conservative)',gpio:[...range(0,21),...range(38,48)],adc:range(1,20),inputOnly:[46],caution:[0,3,19,20,45,46,43,44,48],pwm:[...range(0,21),...range(38,45),47,48],adcBits:12,platform:'espressif32',target:'esp32-s3-devkitc-1',voltage:3.3}
 };
 export function validateBoard(p:Project,id:BoardId):string[]{
  const board=boards[id];if(!board)throw Error('Unknown board');
@@ -13,6 +17,9 @@ export function validateBoard(p:Project,id:BoardId):string[]{
  for(const b of p.blocks.filter(b=>usesPin(b.kind))){
   if(!board.gpio.includes(b.pin))throw Error('GPIO '+b.pin+' unavailable on selected profile');
   if((b.kind==='output'||b.kind==='pwm')&&board.inputOnly.includes(b.pin))throw Error('GPIO '+b.pin+' is input-only');
+  if(b.kind==='pwm'&&!board.pwm.includes(b.pin))throw Error('GPIO '+b.pin+' has no supported PWM');
+  if(b.kind!=='adc'&&id==='nodemcuv2'&&b.pin===17)throw Error('A0 is analog-only');
+  if(b.kind==='input'&&id==='nanoatmega328'&&b.pin>=20)throw Error('A6/A7 are analog-only');
   if(b.kind==='adc'&&!board.adc.includes(b.pin))throw Error('GPIO '+b.pin+' has no ADC on selected profile');
   if(board.caution.includes(b.pin))warnings.push('GPIO '+b.pin+': boot, USB, serial or onboard peripheral conflict possible');
  }
