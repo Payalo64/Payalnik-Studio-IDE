@@ -1,19 +1,20 @@
-export type Kind = 'input'|'output'|'constant'|'not'|'and'|'or'|'xor'|'adc'|'number'|'add'|'subtract'|'multiply'|'greater'|'pwm'|'timer'|'counter';
-export type Block = {id:string; kind:Kind; pin:number; value:boolean; number?:number; interval?:number; x:number; y:number};
+export type Kind = 'input'|'output'|'constant'|'not'|'and'|'or'|'xor'|'adc'|'number'|'add'|'subtract'|'multiply'|'greater'|'pwm'|'timer'|'counter'|'uiBool'|'uiNumber';
+export type Block = {id:string; kind:Kind; pin:number; value:boolean; number?:number; interval?:number; widget?:string; x:number; y:number};
 export type Wire = {source:string; target:string; port:string};
 export type Project = {version:1; blocks:Block[]; wires:Wire[]};
 export const ports=(kind:Kind):string[]=>['and','or','xor','add','subtract','multiply','greater'].includes(kind)?['a','b']:['not','output','pwm','timer','counter'].includes(kind)?['a']:[];
 export const usesPin=(k:Kind)=>['input','output','adc','pwm'].includes(k);
-export const outputType=(k:Kind):'bool'|'number'|null=>['output','pwm'].includes(k)?null:['adc','number','add','subtract','multiply','counter'].includes(k)?'number':'bool';
+export const outputType=(k:Kind):'bool'|'number'|null=>['output','pwm'].includes(k)?null:['adc','number','add','subtract','multiply','counter','uiNumber'].includes(k)?'number':'bool';
 export const inputType=(k:Kind)=>['add','subtract','multiply','greater','pwm'].includes(k)?'number':'bool';
 export const empty=():Project=>({version:1,blocks:[],wires:[]});
-export type GenerateHooks={includes?:string[]; globals?:string[]; setup?:string[]; loop?:string[]};
+export type GenerateHooks={includes?:string[]; globals?:string[]; setup?:string[]; loop?:string[]; uiInputs?:Record<string,string>};
 export function generate(p:Project,hooks:GenerateHooks={}):string {
  if(p.version!==1||!Array.isArray(p.blocks)||!Array.isArray(p.wires)) throw Error('Invalid project');
  const map=new Map<string,Block>(), pins=new Set<number>();
  for(const b of p.blocks){
-  if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(b.id)||map.has(b.id)||!['input','output','constant','not','and','or','xor','adc','number','add','subtract','multiply','greater','pwm','timer','counter'].includes(b.kind)||typeof b.value!=='boolean'||!Number.isFinite(b.x)||!Number.isFinite(b.y)) throw Error('Invalid block');
+  if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(b.id)||map.has(b.id)||!['input','output','constant','not','and','or','xor','adc','number','add','subtract','multiply','greater','pwm','timer','counter','uiBool','uiNumber'].includes(b.kind)||typeof b.value!=='boolean'||!Number.isFinite(b.x)||!Number.isFinite(b.y)) throw Error('Invalid block');
   map.set(b.id,b);
+  if((b.kind==='uiBool'||b.kind==='uiNumber')&&!Object.hasOwn(hooks.uiInputs??{},b.id))throw Error('UI input requires combined firmware: '+b.id);
   if(b.kind==='number'&&!Number.isFinite(b.number)) throw Error('Invalid number');
   if(b.kind==='timer'&&(!Number.isInteger(b.interval)||b.interval!<1||b.interval!>2147483647)) throw Error('Invalid timer interval');
   if(usesPin(b.kind)){
@@ -41,6 +42,8 @@ export function generate(p:Project,hooks:GenerateHooks={}):string {
  const setup=p.blocks.filter(b=>usesPin(b.kind)).map(b=>'  pinMode('+b.pin+', '+(b.kind==='input'||b.kind==='adc'?'INPUT':'OUTPUT')+');');
  const state=p.blocks.flatMap(b=>b.kind==='timer'?['static uint32_t started_'+b.id+' = 0;', 'static bool running_'+b.id+' = false;']:b.kind==='counter'?['static uint32_t count_'+b.id+' = 0;', 'static bool prev_'+b.id+' = false;']:[]);
  const body=order.map(b=>{const v='  bool v_'+b.id+' = ';switch(b.kind){
+ case 'uiBool':return v+hooks.uiInputs![b.id]+';';
+ case 'uiNumber':return '  double v_'+b.id+' = '+hooks.uiInputs![b.id]+';';
  case 'input':return v+'digitalRead('+b.pin+') == HIGH;';
  case 'constant':return v+String(b.value)+';';
  case 'not':return v+'!'+arg(b,'a')+';';
