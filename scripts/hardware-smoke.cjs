@@ -7,7 +7,7 @@ const id=process.argv[2];
 if(!Object.hasOwn(boards,id))throw Error('Unknown board');
 const board=boards[id],used=new Set();
 function pick(candidates){const pin=candidates.find(p=>!used.has(p)&&!board.caution.includes(p))??candidates.find(p=>!used.has(p));if(pin===undefined)throw Error('No free pin');used.add(pin);return pin;}
-const adc=pick(board.adc),pwm=pick(board.pwm),input=pick(board.gpio.filter(p=>!board.inputOnly.includes(p))),out=pick(board.gpio.filter(p=>!board.inputOnly.includes(p)));
+const adc=pick([...board.adc.filter(p=>board.inputOnly.includes(p)),...board.adc]),pwm=pick(board.pwm),input=pick(board.gpio.filter(p=>!board.inputOnly.includes(p))),out=pick(board.gpio.filter(p=>!board.inputOnly.includes(p)));
 const blocks=[],wires=[];
 const add=(id,kind,extra={})=>blocks.push({id,kind,pin:0,value:false,number:2,interval:100,x:0,y:0,...extra});
 add('dig','input',{pin:input});add('adc','adc',{pin:adc});add('truth','constant',{value:true});add('num','number');add('switchui','uiBool');add('sliderui','uiNumber');
