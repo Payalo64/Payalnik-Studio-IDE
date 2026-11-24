@@ -8,10 +8,12 @@ async fn list_ports() -> Result<Vec<String>, String> {
  tauri::async_runtime::spawn_blocking(|| serialport::available_ports().map(|p|p.into_iter().map(|v|v.port_name).collect()).map_err(|e|e.to_string())).await.map_err(|e|e.to_string())?
 }
 #[tauri::command]
-async fn firmware_build(board: String, code: String, port: Option<String>) -> Result<BuildResult,String> {
+async fn firmware_build(board: String, code: String, port: Option<String>, display: Option<bool>) -> Result<BuildResult,String> {
  tauri::async_runtime::spawn_blocking(move || {
   let _guard=DEVICE_LOCK.try_lock().map_err(|_|"Another device operation is active".to_string())?;
   if !matches!(board.as_str(),"esp32dev"|"esp32-s3-devkitc-1"|"lcdwiki-e32r40t") {return Err("Unsupported board".into());}
+  let with_display=display.unwrap_or(false);
+  if with_display && board!="lcdwiki-e32r40t" {return Err("Display driver only available for LCDWiki E32R40T".into());}
   if code.len()>1_000_000 {return Err("Sketch too large".into());}
   if let Some(ref name)=port {
    if !serialport::available_ports().map_err(|e|e.to_string())?.iter().any(|p|&p.port_name==name){return Err("Selected serial port unavailable".into());}
@@ -19,7 +21,10 @@ async fn firmware_build(board: String, code: String, port: Option<String>) -> Re
   let dir=tempfile::tempdir().map_err(|e|e.to_string())?;
   fs::create_dir(dir.path().join("src")).map_err(|e|e.to_string())?;
   fs::write(dir.path().join("src/main.cpp"), code).map_err(|e|e.to_string())?;
-  fs::write(dir.path().join("platformio.ini"), format!("[env:target]\nplatform = espressif32\nboard = {}\nframework = arduino\n",if board=="lcdwiki-e32r40t" {"esp32dev"} else {board.as_str()})).map_err(|e|e.to_string())?;
+  if with_display {
+   fs::write(dir.path().join("src/display.cpp"), include_str!("../firmware/lcdwiki_display.cpp")).map_err(|e|e.to_string())?;
+   fs::write(dir.path().join("platformio.ini"), include_str!("../firmware/lcdwiki_platformio.ini")).map_err(|e|e.to_string())?;
+  } else { fs::write(dir.path().join("platformio.ini"), format!("[env:target]\nplatform = espressif32\nboard = {}\nframework = arduino\n",if board=="lcdwiki-e32r40t" {"esp32dev"} else {board.as_str()})).map_err(|e|e.to_string())?; }
   let mut cmd=Command::new("pio");
   cmd.current_dir(dir.path()).arg("run").stdin(Stdio::null());
   if let Some(name)=port {cmd.args(["-t","upload","--upload-port"]).arg(name);}
