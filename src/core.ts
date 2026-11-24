@@ -20,7 +20,7 @@ export function generate(p:Project,hooks:GenerateHooks={}):string {
   if(b.kind==='number'&&!Number.isFinite(b.number)) throw Error('Invalid number');
   if((b.kind==='timer'||(isStateful(b.kind)&&statefulBlocks[b.kind].timed))&&(!Number.isInteger(b.interval)||b.interval!<1||b.interval!>2147483647)) throw Error('Invalid timer interval');
   if(usesPin(b.kind)){
-   if(!Number.isInteger(b.pin)||b.pin<0||b.pin>48||pins.has(b.pin)) throw Error('Invalid or duplicate GPIO: '+b.pin);
+   if(!Number.isInteger(b.pin)||b.pin<0||b.pin>69||pins.has(b.pin)) throw Error('Invalid or duplicate GPIO: '+b.pin);
    pins.add(b.pin);
   }
  }
