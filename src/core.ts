@@ -7,7 +7,8 @@ export const usesPin=(k:Kind)=>['input','output','adc','pwm'].includes(k);
 export const outputType=(k:Kind):'bool'|'number'|null=>['output','pwm'].includes(k)?null:['adc','number','add','subtract','multiply','counter'].includes(k)?'number':'bool';
 export const inputType=(k:Kind)=>['add','subtract','multiply','greater','pwm'].includes(k)?'number':'bool';
 export const empty=():Project=>({version:1,blocks:[],wires:[]});
-export function generate(p:Project):string {
+export type GenerateHooks={includes?:string[]; globals?:string[]; setup?:string[]; loop?:string[]};
+export function generate(p:Project,hooks:GenerateHooks={}):string {
  if(p.version!==1||!Array.isArray(p.blocks)||!Array.isArray(p.wires)) throw Error('Invalid project');
  const map=new Map<string,Block>(), pins=new Set<number>();
  for(const b of p.blocks){
@@ -61,5 +62,5 @@ export function generate(p:Project):string {
  '  double v_'+b.id+' = count_'+b.id+';'].join('\n');
  case 'output':return '  digitalWrite('+b.pin+', '+arg(b,'a')+' ? HIGH : LOW);';
  }});
- return ['#include <Arduino.h>',...state,'void setup() {',...setup,'}','void loop() {',...body,'}',''].join('\n');
+ return ['#include <Arduino.h>',...(hooks.includes??[]),...state,...(hooks.globals??[]),'void setup() {',...setup,...(hooks.setup??[]),'}','void loop() {',...body,...(hooks.loop??[]),'}',''].join('\n');
 }
