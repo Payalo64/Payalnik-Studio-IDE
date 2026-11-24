@@ -1,8 +1,10 @@
 import {usesPin,type Block,type Project} from './core';
-export type BoardId='esp32dev'|'esp32-s3-devkitc-1'|'lcdwiki-e32r40t'|'esp32-c3-devkitm-1'|'nodemcuv2'|'nanoatmega328';
+export type BoardId='esp32dev'|'esp32-s3-devkitc-1'|'lcdwiki-e32r40t'|'esp32-c3-devkitm-1'|'nodemcuv2'|'nanoatmega328'|'uno'|'megaatmega2560';
 const range=(a:number,b:number)=>Array.from({length:b-a+1},(_,i)=>a+i);
 export type BoardProfile={name:string;gpio:number[];adc:number[];inputOnly:number[];caution:number[];pwm:number[];adcBits:number;platform:string;target:string;voltage:number};
 export const boards:Record<BoardId,BoardProfile>={
+ uno:{name:'Arduino Uno R3',gpio:range(0,19),adc:range(14,19),inputOnly:[],caution:[0,1,13],pwm:[3,5,6,9,10,11],adcBits:10,platform:'atmelavr',target:'uno',voltage:5},
+ megaatmega2560:{name:'Arduino Mega 2560',gpio:range(0,69),adc:range(54,69),inputOnly:[],caution:[0,1,13,14,15,16,17,18,19,20,21,50,51,52,53],pwm:[...range(2,13),44,45,46],adcBits:10,platform:'atmelavr',target:'megaatmega2560',voltage:5},
  'esp32-c3-devkitm-1':{name:'ESP32-C3 DevKitM-1 (conservative)',gpio:[0,1,2,3,4,5,6,7,8,9,10,18,19,20,21],adc:[0,1,2,3,4],inputOnly:[],caution:[2,8,9,18,19,20,21],pwm:[0,1,2,3,4,5,6,7,8,9,10,18,19,20,21],adcBits:12,platform:'espressif32',target:'esp32-c3-devkitm-1',voltage:3.3},
  nodemcuv2:{name:'ESP8266 NodeMCU v2 (GPIO numbering)',gpio:[0,1,2,3,4,5,12,13,14,15,16,17],adc:[17],inputOnly:[17],caution:[0,1,2,3,15,16],pwm:[0,1,2,3,4,5,12,13,14,15],adcBits:10,platform:'espressif8266',target:'nodemcuv2',voltage:3.3},
  nanoatmega328:{name:'Arduino Nano ATmega328P (verify bootloader)',gpio:range(0,21),adc:range(14,21),inputOnly:[20,21],caution:[0,1,13],pwm:[3,5,6,9,10,11],adcBits:10,platform:'atmelavr',target:'nanoatmega328',voltage:5},
