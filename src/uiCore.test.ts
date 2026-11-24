@@ -1,0 +1,4 @@
+import {describe,it,expect} from 'vitest';
+import {generateLVGL,validateUI,type UIProject} from './uiCore';
+const p:UIProject={version:1,width:480,height:320,screens:[{id:'uscreen',name:'Main',widgets:[{id:'ulabel',kind:'label',x:0,y:0,w:100,h:30,text:'Hello',value:0,color:'#ffffff'}]}]};
+describe('UI generator',()=>{it('creates and loads LVGL screen',()=>{const code=generateLVGL(p);expect(code).toContain('lv_label_create(uscreen)');expect(code).toContain('lv_screen_load(uscreen)');});it('rejects out-of-bounds widget',()=>{expect(()=>validateUI({...p,screens:[{...p.screens[0],widgets:[{...p.screens[0].widgets[0],x:470}]}]})).toThrow('Invalid widget');});it('rejects invalid IDs',()=>{expect(()=>validateUI({...p,screens:[{...p.screens[0],id:'bad;'}]})).toThrow('Invalid or duplicate ID');});});
