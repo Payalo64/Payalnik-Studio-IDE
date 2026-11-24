@@ -1,3 +1,4 @@
+import {isSignal,signalBlocks,freshSignal,type SignalState} from './signalBlocks';
 import {isStateful,statefulBlocks,freshState,type RuntimeState} from './statefulBlocks';
 import {extraBlocks,isExtra,finiteOrZero} from './extraBlocks';
 import {generate,ports,type Project,type Block} from './core';
@@ -9,6 +10,7 @@ export class Simulator {
  private sources=new Map<string,string>();
  private timers=new Map<string,number>();
  private counters=new Map<string,{prev:boolean;count:number}>();
+ private signalStates=new Map<string,SignalState>();
  private states=new Map<string,RuntimeState>();
  private time=0;
  constructor(project:Project){
@@ -20,7 +22,7 @@ export class Simulator {
   const visit=(b:Block)=>{if(done.has(b.id))return;for(const port of ports(b.kind))visit(blocks.get(this.sources.get(b.id+':'+port)!)!);done.add(b.id);this.order.push(b);};
   p.blocks.forEach(visit);
  }
- reset(){this.time=0;this.timers.clear();this.counters.clear();this.states.clear();}
+ reset(){this.time=0;this.timers.clear();this.counters.clear();this.states.clear();this.signalStates.clear();}
  step(inputs:Record<string,Signal>={},delta=100):Frame{
   if(!Number.isSafeInteger(delta)||delta<0||delta>60000||!Number.isSafeInteger(this.time+delta))throw Error('Invalid simulation time step');
   this.time+=delta;
@@ -31,7 +33,7 @@ export class Simulator {
    const external=Object.hasOwn(inputs,b.id)?inputs[b.id]:undefined;
    const analog=(max:number)=>typeof external==='number'&&Number.isFinite(external)?clamp(external,max):0;
    let v:Signal=false;
-   if(isStateful(b.kind)){const state=this.states.get(b.id)??freshState();v=statefulBlocks[b.kind].evaluate(Boolean(arg('a')),Boolean(arg('b')),state,this.time,b.interval??1);this.states.set(b.id,state);}else if(isExtra(b.kind)){v=extraBlocks[b.kind].evaluate(arg('a'),arg('b'));if(typeof v==='number')v=finiteOrZero(v);}else switch(b.kind){
+   if(isSignal(b.kind)){const state=this.signalStates.get(b.id)??freshSignal();v=finiteOrZero(signalBlocks[b.kind].evaluate(n('a'),state,this.time,b.interval!));this.signalStates.set(b.id,state);}else if(isStateful(b.kind)){const state=this.states.get(b.id)??freshState();v=statefulBlocks[b.kind].evaluate(Boolean(arg('a')),Boolean(arg('b')),state,this.time,b.interval??1);this.states.set(b.id,state);}else if(isExtra(b.kind)){v=extraBlocks[b.kind].evaluate(arg('a'),arg('b'));if(typeof v==='number')v=finiteOrZero(v);}else switch(b.kind){
     case 'input':case 'uiBool':v=external===true;break;
     case 'adc':v=analog(4095);break;
     case 'uiNumber':v=analog(100);break;
