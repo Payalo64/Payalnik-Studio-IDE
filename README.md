@@ -1,8 +1,33 @@
-# Payalnik-Studio-IDE
+# Payalnik Studio IDE
 
+Visual FBD programming IDE for microcontrollers. Current integrated baseline: **0.7.2-alpha.1**.
 
-## Alpha 0.1.0 prototype
-Install Node.js 22+, run `npm install`, `npm run dev`. Run `npm test` and `npm run build` to validate. Supports visual Boolean GPIO graphs, JSON import/export and Arduino sketch export. Desktop packaging, LVGL, flashing and hardware validation are pending.
+## Development
+Install Node.js 22+, Rust and Tauri Windows prerequisites. Install PlatformIO Core separately and ensure pio is on PATH; Arduino CLI requires installed board cores.
 
-## Alpha 0.2.2 desktop
-Install Node.js 22+, Rust and the Tauri Windows prerequisites. Install PlatformIO Core separately and ensure `pio` is on PATH. Run `npm install` then `npm run desktop:dev` or `npm run desktop:build`. Select the correct board and port; compile before uploading. Upload replaces existing firmware. The serial reader is a single bounded read, not a continuous monitor; reopening a serial port may reset some boards. Build logs are returned after completion. Firmware export, cancellation, hardware testing and installer packaging remain pending.
+- npm install
+- npm run dev
+- npm test
+- npm run test:core
+- npm run build
+- npm run desktop:dev
+- npm run desktop:installer (MSI)
+
+Select the correct board and serial port. Compile before uploading; uploading replaces existing firmware. Reopening a serial port may reset some boards.
+
+## Verified baseline (2026-11-25)
+PR #12 integrated 82 FBD blocks, PID and signal processing. PR #13 integrated five DHT11/DHT22/DS18B20 measurement blocks, simulation, GPIO validation and sensor regression tests. Both PRs passed Prototype CI, Hardware FBD smoke, LCDWiki firmware smoke and Windows desktop workflows before merge. These checks do not establish physical sensor operation or signed installer availability.
+
+## Roadmap and release gates
+- [x] Integrate sensor baseline into main (PR #13).
+- [ ] Sensor validity output, timing and dependency compatibility audit.
+- [ ] Expand I2C/SPI/UART and actuator blocks; at least 100 implemented FBD blocks with matching simulation and firmware tests.
+- [ ] Macroblocks, library management, LVGL editor and online debugging acceptance tests.
+- [ ] Validate PlatformIO and Arduino CLI across supported board profiles.
+- [ ] Physical flashing, sensor and display tests; document untested hardware explicitly.
+- [ ] Clean Windows x64 installation/uninstallation tests, EXE/MSI artifacts, SHA-256 checksums and release notes.
+- [ ] Verify release downloads; document signing status accurately.
+
+Do not merge feature PRs before required CI succeeds. Do not count placeholders as functional blocks. Physical tests and signing must not be reported as completed without evidence.
+
+[Actions](https://github.com/Payalo64/Payalnik-Studio-IDE/actions) · [Releases](https://github.com/Payalo64/Payalnik-Studio-IDE/releases)
