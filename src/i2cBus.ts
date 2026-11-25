@@ -1,7 +1,8 @@
+import {validateI2cModel,type I2cModel} from './i2cCatalog';
 import {boards,type BoardId} from './boards';
 import {usesPin,type Project} from './core';
 export type I2cBus={sda:number;scl:number;frequency:100000|400000};
-export type I2cDevice={id:string;address:number};
+export type I2cDevice={id:string;address:number;model?:I2cModel};
 export function validateI2c(boardId:BoardId,bus:I2cBus,devices:I2cDevice[],project:Project){
  const board=boards[boardId];
  if(!board)throw Error('Unknown board');
@@ -19,6 +20,7 @@ export function validateI2c(boardId:BoardId,bus:I2cBus,devices:I2cDevice[],proje
  for(const d of devices){
   if(!d.id||ids.has(d.id))throw Error('Duplicate or empty I2C device ID');
   if(!Number.isInteger(d.address)||d.address<8||d.address>119||addresses.has(d.address))throw Error('Invalid or duplicate I2C address');
+  if(d.model!==undefined)validateI2cModel(d.model,d.address);
   ids.add(d.id);addresses.add(d.address);
  }
  return [bus.sda,bus.scl].filter(pin=>board.caution.includes(pin)).map(pin=>'Verify board GPIO '+pin);
