@@ -1,10 +1,12 @@
+import {validateI2c,type I2cBus,type I2cDevice} from './i2cBus';
 import {generate,outputType,type Project} from './core';
 import {generateLVGL,validateUI,type UIProject} from './uiCore';
 import {boards,type BoardId} from './boards';
-export type StudioProject={version:2;board:BoardId;logic:Project;display:UIProject};
+export type StudioProject={version:2;board:BoardId;logic:Project;display:UIProject;i2c?:{bus:I2cBus;devices:I2cDevice[]}};
 export function validateStudio(p:StudioProject){
  if(!p||p.version!==2||!Object.hasOwn(boards,p.board)||p.logic?.version!==1||!Array.isArray(p.logic.blocks)||!Array.isArray(p.logic.wires))throw Error('Invalid studio project');
  validateUI(p.display);
+ if(p.i2c!==undefined){if(!p.i2c||!p.i2c.bus||!Array.isArray(p.i2c.devices))throw Error('Invalid I2C configuration');validateI2c(p.board,p.i2c.bus,p.i2c.devices,p.logic);}
 }
 export function generateCombined(logic:Project,display:UIProject):string{
  const ui=generateLVGL(display);
