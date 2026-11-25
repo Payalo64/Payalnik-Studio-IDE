@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Fix sensor library resolution for LCDWiki display builds on Windows: CRLF checkouts made `lib_deps` injection silently fail. PlatformIO configs are now LF-normalized and `.gitattributes` enforces LF.
+- Move sensor library versions into `src-tauri/firmware/sensor_deps.txt`, shared by the desktop build and CI smoke scripts; add Rust unit tests for dependency resolution and `lib_deps` injection.
+- CI: compile a DHT11/DHT22/DS18B20 project for every board profile and an LCDWiki display + sensor firmware.
+- Ignore `build/` and `src-tauri/target/`.
+
 ## 0.7.2-alpha.1 (unreleased)
 
 - Add DHT11, DHT22 and DS18B20 sensor blocks and virtual measurements.

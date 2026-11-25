@@ -1,12 +1,29 @@
-import {mkdirSync,copyFileSync,writeFileSync} from 'node:fs';
+import {mkdirSync,copyFileSync,readFileSync,writeFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+const {sensorDependencies,addLibDeps}=createRequire(import.meta.url)('./sensor-deps.cjs');
 const root='build/firmware-smoke';
 mkdirSync(root+'/src',{recursive:true});
-copyFileSync('src-tauri/firmware/lcdwiki_platformio.ini',root+'/platformio.ini');
 copyFileSync('src-tauri/firmware/lcdwiki_display.cpp',root+'/src/display.cpp');
-writeFileSync(root+'/src/main.cpp',`#include <Arduino.h>
+// LCDWiki display build combined with sensor libraries: the same lib_deps injection
+// the desktop app performs for display + sensor projects.
+const main=`#include <Arduino.h>
 #include <lvgl.h>
+#include <DHT.h>
+#include <OneWire.h>
+#include <DallasTemperature.h>
 extern void board_display_init();
-static uint32_t last;
-void setup(){lv_init();board_display_init();auto *screen=lv_obj_create(NULL);auto *label=lv_label_create(screen);lv_label_set_text(label,"Studio smoke test");lv_obj_center(label);lv_screen_load(screen);last=millis();}
-void loop(){uint32_t now=millis();lv_tick_inc(now-last);last=now;lv_timer_handler();delay(5);}
-`);
+static DHT dht(25,DHT22);
+static OneWire wire(32);
+static DallasTemperature dallas(&wire);
+static uint32_t last,sample;
+static lv_obj_t *label;
+void setup(){lv_init();board_display_init();dht.begin();dallas.begin();dallas.setWaitForConversion(false);auto *screen=lv_obj_create(NULL);label=lv_label_create(screen);lv_label_set_text(label,"Studio smoke test");lv_obj_center(label);lv_screen_load(screen);last=sample=millis();}
+void loop(){uint32_t now=millis();lv_tick_inc(now-last);last=now;
+ if((uint32_t)(now-sample)>=2000){sample=now;dallas.requestTemperatures();lv_label_set_text_fmt(label,"%.1f C  %.1f %%  %.1f C",(double)dht.readTemperature(),(double)dht.readHumidity(),(double)dallas.getTempCByIndex(0));}
+ lv_timer_handler();delay(5);}
+`;
+const deps=sensorDependencies(main);
+if(deps.length!==4)throw Error('Firmware smoke must resolve DHT and DallasTemperature libraries');
+writeFileSync(root+'/src/main.cpp',main);
+writeFileSync(root+'/platformio.ini',addLibDeps(readFileSync('src-tauri/firmware/lcdwiki_platformio.ini','utf8'),deps));
+console.log('LCDWiki firmware smoke with',deps.length,'sensor libraries',root);

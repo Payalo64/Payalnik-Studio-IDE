@@ -27,6 +27,7 @@ jobs:
       - run: pip install platformio==6.1.18
       - run: node scripts/hardware-smoke.cjs ${{ matrix.board }}
       - run: pio run -d build/hardware-smoke/${{ matrix.board }}
+      - run: pio run -d build/hardware-smoke/${{ matrix.board }}-sensors
       - uses: actions/upload-artifact@v4
         with:
           name: firmware-smoke-${{ matrix.board }}
@@ -34,4 +35,6 @@ jobs:
             build/hardware-smoke/${{ matrix.board }}/.pio/build/target/firmware.bin
             build/hardware-smoke/${{ matrix.board }}/.pio/build/target/firmware.hex
             build/hardware-smoke/${{ matrix.board }}/.pio/build/target/firmware.elf
+            build/hardware-smoke/${{ matrix.board }}-sensors/.pio/build/target/firmware.bin
+            build/hardware-smoke/${{ matrix.board }}-sensors/.pio/build/target/firmware.hex
           if-no-files-found: error

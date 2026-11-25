@@ -4,6 +4,8 @@ const {boards,validateBoard}=require('../build/core-check/boards');
 const {extraBlocks}=require('../build/core-check/extraBlocks');
 const {signalBlocks}=require('../build/core-check/signalBlocks');
 const {statefulBlocks}=require('../build/core-check/statefulBlocks');
+const {sensors}=require('../build/core-check/sensors');
+const {sensorDependencies,addLibDeps}=require('./sensor-deps.cjs');
 const id=process.argv[2];
 if(!Object.hasOwn(boards,id))throw Error('Unknown board');
 const board=boards[id],used=new Set();
@@ -17,11 +19,25 @@ for(const kind of kinds){const bid='b_'+kind;add(bid,kind);for(const port of por
 add('digitalout','output',{pin:out});wires.push({source:'b_toggle',target:'digitalout',port:'a'});
 add('pwmout','pwm',{pin:pwm});wires.push({source:'b_adcToPwm',target:'pwmout',port:'a'});
 const project={version:1,blocks,wires};validateBoard(project,id);
-const numeric=blocks.filter(b=>outputType(b.kind)!==null).map(b=>'(double)v_'+b.id).join(' + ');
-const code=generate(project,{uiInputs:{switchui:'false',sliderui:'50.0'},globals:['static volatile double smoke_sink = 0;'],loop:['  smoke_sink = '+numeric+';']});
-const dir=path.join('build','hardware-smoke',id);
-fs.mkdirSync(path.join(dir,'src'),{recursive:true});
-fs.writeFileSync(path.join(dir,'src','main.cpp'),code);
 const versions={espressif32:'6.10.0',espressif8266:'4.2.1',atmelavr:'5.1.0'};
-fs.writeFileSync(path.join(dir,'platformio.ini'),`[env:target]\nplatform = ${board.platform}@${versions[board.platform]}\nboard = ${board.target}\nframework = arduino\n`);
-console.log(id,blocks.length+' FBD blocks',dir);
+const sink=list=>list.filter(b=>outputType(b.kind)!==null).map(b=>'(double)v_'+b.id).join(' + ');
+function write(name,code,count){
+ const dir=path.join('build','hardware-smoke',name);
+ fs.mkdirSync(path.join(dir,'src'),{recursive:true});
+ fs.writeFileSync(path.join(dir,'src','main.cpp'),code);
+ const ini=`[env:target]\nplatform = ${board.platform}@${versions[board.platform]}\nboard = ${board.target}\nframework = arduino\n`;
+ fs.writeFileSync(path.join(dir,'platformio.ini'),addLibDeps(ini,sensorDependencies(code)));
+ console.log(name,count+' FBD blocks',dir);
+}
+write(id,generate(project,{uiInputs:{switchui:'false',sliderui:'50.0'},globals:['static volatile double smoke_sink = 0;'],loop:['  smoke_sink = '+sink(blocks)+';']}),blocks.length);
+// Sensor blocks need output-capable GPIO, so they get their own project with fresh pins.
+used.clear();
+const sensorPin=()=>pick(board.gpio.filter(p=>!board.inputOnly.includes(p)&&!(id==='nodemcuv2'&&p===17)));
+const dht22=sensorPin(),ds18b20=sensorPin(),dht11=sensorPin();
+const sensorBlocks=[];
+const addSensor=(bid,kind,pin)=>sensorBlocks.push({id:bid,kind,pin,value:false,interval:sensors[kind].minInterval,x:0,y:0});
+addSensor('t22','dht22Temp',dht22);addSensor('h22','dht22Humidity',dht22);addSensor('ds','ds18b20Temp',ds18b20);addSensor('t11','dht11Temp',dht11);addSensor('h11','dht11Humidity',dht11);
+const sensorProject={version:1,blocks:sensorBlocks,wires:[]};validateBoard(sensorProject,id);
+const sensorCode=generate(sensorProject,{globals:['static volatile double smoke_sink = 0;'],loop:['  smoke_sink = '+sink(sensorBlocks)+';']});
+if(sensorDependencies(sensorCode).length!==4)throw Error('Sensor smoke project must resolve DHT and DallasTemperature libraries');
+write(id+'-sensors',sensorCode,sensorBlocks.length);
