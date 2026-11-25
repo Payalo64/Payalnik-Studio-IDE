@@ -11,9 +11,21 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --no-audit --no-fund
-      - run: npm run test:core
-      - run: npm test
-      - run: npm run build
+      - name: Validate with retained diagnostics
+        shell: bash
+        run: |
+          mkdir -p ci-diagnostics
+          status=0
+          npm run test:core 2>&1 | tee ci-diagnostics/core.log || status=1
+          npm test 2>&1 | tee ci-diagnostics/tests.log || status=1
+          npm run build 2>&1 | tee ci-diagnostics/build.log || status=1
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prototype-ci-diagnostics
+          path: ci-diagnostics/
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
           name: payalnik-studio-web-alpha
