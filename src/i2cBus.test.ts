@@ -5,6 +5,7 @@ const p:Project={version:1,blocks:[],wires:[]};
 const bus:I2cBus={sda:21,scl:22,frequency:100000};
 describe('I2C validation',()=>{
  it('accepts ESP32 bus',()=>expect(validateI2c('esp32dev',bus,[{id:'a',address:0x76}],p)).toEqual([]));
+ it('rejects blank device identifiers',()=>expect(()=>validateI2c('esp32dev',bus,[{id:'  ',address:118}],p)).toThrow(/ID/));
  it('rejects duplicate addresses',()=>expect(()=>validateI2c('esp32dev',bus,[{id:'a',address:0x76},{id:'b',address:0x76}],p)).toThrow(/address/));
  it('rejects input-only and repeated pins',()=>{for(const sda of [34,22])expect(()=>validateI2c('esp32dev',{...bus,sda},[],p)).toThrow();});
  it('enforces fixed AVR pins',()=>{expect(()=>validateI2c('uno',bus,[],p)).toThrow();expect(validateI2c('uno',{...bus,sda:18,scl:19},[],p)).toEqual([]);});
