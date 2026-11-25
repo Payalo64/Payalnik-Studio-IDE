@@ -1,0 +1,14 @@
+name: Runner diagnostic
+on:
+  push:
+    branches: [alpha-0.8.0-hardware]
+    paths: ['.github/workflows/runner-diagnostic.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: echo 'Hosted runner started' >> "$GITHUB_STEP_SUMMARY"
