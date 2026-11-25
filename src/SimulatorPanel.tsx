@@ -1,3 +1,4 @@
+import {isSensor,sensors} from './sensors';
 import {useEffect,useRef,useState} from 'react';
 import {TracePanel} from './TracePanel';
 import {appendFrame} from './trace';
@@ -22,12 +23,12 @@ export function SimulatorPanel({project,board}:{project:Project;board:BoardId}){
   }catch(e){setError(String(e));setRunning(false);runtime.current=null;}
  }
  useEffect(()=>{if(!running)return;const timer=window.setInterval(step,period);return()=>window.clearInterval(timer);},[running,period,project,board]);
- const sources=project.blocks.filter(b=>['input','adc','uiBool','uiNumber'].includes(b.kind));
+ const sources=project.blocks.filter(b=>isSensor(b.kind)||['input','adc','uiBool','uiNumber'].includes(b.kind));
  return <div className="sim-panel" style={{overflow:'auto',flex:1,padding:16}}>
  <h2>Симулятор FBD</h2><p>Віртуальний час. Не керує фізичним обладнанням.</p>
  <div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button disabled={running} onClick={()=>{step();}}>Крок</button><button onClick={()=>setRunning(v=>!v)}>{running?'Пауза':'Запуск'}</button><button onClick={()=>{setRunning(false);runtime.current=null;setFrame(null);setHistory([]);setError('');}}>Скинути</button><select aria-label="Крок симуляції" value={period} onChange={e=>setPeriod(Number(e.target.value))}>{[20,50,100,250,500,1000].map(n=><option key={n} value={n}>{n} мс</option>)}</select></div>
  <p>Віртуальний час: {frame?.time??0} мс</p>{error&&<p role="alert">{error}</p>}
- <h3>Віртуальні входи</h3>{sources.map(b=><div key={b.id}><label>{b.kind} {b.kind==='input'||b.kind==='adc'?'GPIO '+b.pin:b.id.slice(0,8)} {b.kind==='input'||b.kind==='uiBool'?<input type="checkbox" checked={inputs[b.id]===true} onChange={e=>setInputs(v=>({...v,[b.id]:e.target.checked}))}/>:<><input type="range" min={0} max={b.kind==='adc'?4095:100} value={Number(inputs[b.id]??0)} onChange={e=>setInputs(v=>({...v,[b.id]:Number(e.target.value)}))}/><output>{Number(inputs[b.id]??0)}</output></>}</label></div>)}
+ <h3>Віртуальні входи</h3>{sources.map(b=><div key={b.id}><label>{b.kind} {b.kind==='input'||b.kind==='adc'?'GPIO '+b.pin:b.id.slice(0,8)} {b.kind==='input'||b.kind==='uiBool'?<input type="checkbox" checked={inputs[b.id]===true} onChange={e=>setInputs(v=>({...v,[b.id]:e.target.checked}))}/>:isSensor(b.kind)?<input type="number" step="any" min={sensors[b.kind].min} max={sensors[b.kind].max} value={Number(inputs[b.id]??Math.max(0,sensors[b.kind].min))} onChange={e=>{const n=e.target.valueAsNumber;if(isSensor(b.kind)&&Number.isFinite(n)&&n>=sensors[b.kind].min&&n<=sensors[b.kind].max)setInputs(v=>({...v,[b.id]:n}));}}/>:<><input type="range" min={0} max={b.kind==='adc'?4095:100} value={Number(inputs[b.id]??0)} onChange={e=>setInputs(v=>({...v,[b.id]:Number(e.target.value)}))}/><output>{Number(inputs[b.id]??0)}</output></>}</label></div>)}
  <TracePanel history={history} project={project}/><h3>Монітор сигналів</h3><table style={{width:'100%',textAlign:'left'}}><thead><tr><th>Блок</th><th>Тип</th><th>Значення</th></tr></thead><tbody>{project.blocks.map(b=>{const v=frame?.values[b.id];return <tr key={b.id}><td>{b.id.slice(0,10)}</td><td>{b.kind}</td><td>{v===undefined?'—':typeof v==='boolean'?(v?'TRUE / HIGH':'FALSE / LOW'):String(v)}</td></tr>;})}</tbody></table>
  </div>;
 }

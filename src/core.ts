@@ -1,30 +1,34 @@
+import {isSensor,sensors,sensorCpp,type SensorKind} from './sensors';
 import {pidConfig,pidCpp,pidRuntime,type PIDConfig} from './pid';
 import {isSignal,signalBlocks,signalCpp,type SignalKind} from './signalBlocks';
 import {extraBlocks,isExtra,type ExtraKind} from './extraBlocks';
 import {isStateful,statefulBlocks,type StatefulKind} from './statefulBlocks';
-export type Kind = 'pid'|'counterUD'|SignalKind|StatefulKind|ExtraKind| 'input'|'output'|'constant'|'not'|'and'|'or'|'xor'|'adc'|'number'|'add'|'subtract'|'multiply'|'greater'|'pwm'|'timer'|'counter'|'uiBool'|'uiNumber';
+export type Kind = SensorKind|'pid'|'counterUD'|SignalKind|StatefulKind|ExtraKind| 'input'|'output'|'constant'|'not'|'and'|'or'|'xor'|'adc'|'number'|'add'|'subtract'|'multiply'|'greater'|'pwm'|'timer'|'counter'|'uiBool'|'uiNumber';
 export type Block = {id:string; kind:Kind; pin:number; value:boolean; number?:number; interval?:number; widget?:string; pid?:PIDConfig; x:number; y:number};
 export type Wire = {source:string; target:string; port:string};
 export type Project = {version:1; blocks:Block[]; wires:Wire[]};
 export const ports=(kind:Kind):string[]=>kind==='pid'?['a','b']:kind==='counterUD'?['a','b','reset']:isSignal(kind)?['a'].slice(0,signalBlocks[kind].arity):isStateful(kind)?['a','b'].slice(0,statefulBlocks[kind].arity):isExtra(kind)?(extraBlocks[kind].arity===2?['a','b']:['a']):['and','or','xor','add','subtract','multiply','greater'].includes(kind)?['a','b']:['not','output','pwm','timer','counter'].includes(kind)?['a']:[];
-export const usesPin=(k:Kind)=>['input','output','adc','pwm'].includes(k);
-export const outputType=(k:Kind):'bool'|'number'|null=>k==='pid'||k==='counterUD'?'number':isSignal(k)?'number':isExtra(k)?extraBlocks[k].output:['output','pwm'].includes(k)?null:['adc','number','add','subtract','multiply','counter','uiNumber'].includes(k)?'number':'bool';
+export const usesPin=(k:Kind)=>isSensor(k)||['input','output','adc','pwm'].includes(k);
+export const outputType=(k:Kind):'bool'|'number'|null=>isSensor(k)||k==='pid'||k==='counterUD'?'number':isSignal(k)?'number':isExtra(k)?extraBlocks[k].output:['output','pwm'].includes(k)?null:['adc','number','add','subtract','multiply','counter','uiNumber'].includes(k)?'number':'bool';
 export const inputType=(k:Kind)=>k==='pid'?'number':isSignal(k)?'number':isExtra(k)?extraBlocks[k].input:['add','subtract','multiply','greater','pwm'].includes(k)?'number':'bool';
 export const empty=():Project=>({version:1,blocks:[],wires:[]});
 export type GenerateHooks={includes?:string[]; globals?:string[]; setup?:string[]; loop?:string[]; uiInputs?:Record<string,string>};
 export function generate(p:Project,hooks:GenerateHooks={}):string {
  if(p.version!==1||!Array.isArray(p.blocks)||!Array.isArray(p.wires)) throw Error('Invalid project');
- const map=new Map<string,Block>(), pins=new Set<number>();
+ const map=new Map<string,Block>(), pins=new Map<number,Block[]>();
  for(const b of p.blocks){
-  if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(b.id)||map.has(b.id)||(b.kind!=='pid'&&b.kind!=='counterUD'&&!isSignal(b.kind)&&!isStateful(b.kind)&&!isExtra(b.kind)&&!['input','output','constant','not','and','or','xor','adc','number','add','subtract','multiply','greater','pwm','timer','counter','uiBool','uiNumber'].includes(b.kind))||typeof b.value!=='boolean'||!Number.isFinite(b.x)||!Number.isFinite(b.y)) throw Error('Invalid block');
+  if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(b.id)||map.has(b.id)||(!isSensor(b.kind)&&b.kind!=='pid'&&b.kind!=='counterUD'&&!isSignal(b.kind)&&!isStateful(b.kind)&&!isExtra(b.kind)&&!['input','output','constant','not','and','or','xor','adc','number','add','subtract','multiply','greater','pwm','timer','counter','uiBool','uiNumber'].includes(b.kind))||typeof b.value!=='boolean'||!Number.isFinite(b.x)||!Number.isFinite(b.y)) throw Error('Invalid block');
   map.set(b.id,b);
   if((b.kind==='uiBool'||b.kind==='uiNumber')&&!Object.hasOwn(hooks.uiInputs??{},b.id))throw Error('UI input requires combined firmware: '+b.id);
   if(b.kind==='pid')pidConfig(b.pid);
+  if(isSensor(b.kind)&&(!Number.isInteger(b.interval)||b.interval!<sensors[b.kind].minInterval||b.interval!>2147483647))throw Error('Invalid sensor interval');
   if(b.kind==='number'&&!Number.isFinite(b.number)) throw Error('Invalid number');
   if((b.kind==='pid'||isSignal(b.kind)||b.kind==='timer'||(isStateful(b.kind)&&statefulBlocks[b.kind].timed))&&(!Number.isInteger(b.interval)||b.interval!<1||b.interval!>2147483647)) throw Error('Invalid timer interval');
   if(usesPin(b.kind)){
-   if(!Number.isInteger(b.pin)||b.pin<0||b.pin>69||pins.has(b.pin)) throw Error('Invalid or duplicate GPIO: '+b.pin);
-   pins.add(b.pin);
+   if(!Number.isInteger(b.pin)||b.pin<0||b.pin>69) throw Error('Invalid or duplicate GPIO: '+b.pin);
+   const prior=pins.get(b.pin)??[];
+   if(prior.length&&!(isSensor(b.kind)&&sensors[b.kind].driver==='dht'&&prior.every(p=>isSensor(p.kind)&&sensors[p.kind].model===sensors[b.kind as SensorKind].model&&p.kind!==b.kind&&p.interval===b.interval)))throw Error('Invalid or duplicate GPIO: '+b.pin);
+   pins.set(b.pin,[...prior,b]);
   }
  }
  const incoming=new Map<string,string>();
@@ -44,9 +48,10 @@ export function generate(p:Project,hooks:GenerateHooks={}):string {
  }
  for(const b of p.blocks)visit(b);
  const arg=(b:Block,port:string)=>'v_'+incoming.get(b.id+':'+port);
- const setup=p.blocks.filter(b=>usesPin(b.kind)&&b.kind!=='adc').map(b=>'  pinMode('+b.pin+', '+(b.kind==='input'?'INPUT':'OUTPUT')+');');
+ const sensorCode=p.blocks.flatMap(b=>isSensor(b.kind)?[sensorCpp(b.kind,b.id,b.pin,b.interval!)]:[]);
+ const setup=p.blocks.filter(b=>usesPin(b.kind)&&b.kind!=='adc'&&!isSensor(b.kind)).map(b=>'  pinMode('+b.pin+', '+(b.kind==='input'?'INPUT':'OUTPUT')+');');
  const state=p.blocks.flatMap(b=>b.kind==='pid'?['static StudioPID pid_'+b.id+' = {};']:b.kind==='counterUD'?['static int32_t ud_'+b.id+' = 0;','static bool up_'+b.id+' = false, down_'+b.id+' = false;']:isSignal(b.kind)?['static StudioSignal sg_'+b.id+' = {false,0,0,0};']:isStateful(b.kind)?['static StudioState st_'+b.id+' = {false,false,0};']:b.kind==='timer'?['static uint32_t started_'+b.id+' = 0;', 'static bool running_'+b.id+' = false;']:b.kind==='counter'?['static uint32_t count_'+b.id+' = 0;', 'static bool prev_'+b.id+' = false;']:[]);
- const body=order.map(b=>{const v='  bool v_'+b.id+' = ';if(b.kind==='pid')return '  double v_'+b.id+' = '+pidCpp('pid_'+b.id,arg(b,'a'),arg(b,'b'),b.interval!,pidConfig(b.pid))+';';if(b.kind==='counterUD')return '  if ('+arg(b,'reset')+') ud_'+b.id+'=0; else if(('+arg(b,'a')+'&&!up_'+b.id+')!=('+arg(b,'b')+'&&!down_'+b.id+')) { if('+arg(b,'a')+'&&!up_'+b.id+'&&ud_'+b.id+'<INT32_MAX) ++ud_'+b.id+'; else if('+arg(b,'b')+'&&!down_'+b.id+'&&ud_'+b.id+'>INT32_MIN) --ud_'+b.id+'; } up_'+b.id+'='+arg(b,'a')+'; down_'+b.id+'='+arg(b,'b')+'; double v_'+b.id+'=ud_'+b.id+';';if(isSignal(b.kind)){return '  double v_'+b.id+'; { '+signalCpp(b.kind,arg(b,'a'),'sg_'+b.id,b.interval!)+' v_'+b.id+' = studio_finite(q); }';}if(isStateful(b.kind)){const d=statefulBlocks[b.kind];return '  bool v_'+b.id+'; { '+d.cpp(arg(b,'a'),arg(b,'b'),'st_'+b.id,b.interval??1)+' v_'+b.id+' = q; }';}if(isExtra(b.kind)){const d=extraBlocks[b.kind];const expr=d.cpp(arg(b,'a'),arg(b,'b'));return d.output==='bool'?v+'('+expr+');':'  double v_'+b.id+' = studio_finite('+expr+');';}switch(b.kind){
+ const body=order.map(b=>{const v='  bool v_'+b.id+' = ';if(isSensor(b.kind))return sensorCpp(b.kind,b.id,b.pin,b.interval!).body;if(b.kind==='pid')return '  double v_'+b.id+' = '+pidCpp('pid_'+b.id,arg(b,'a'),arg(b,'b'),b.interval!,pidConfig(b.pid))+';';if(b.kind==='counterUD')return '  if ('+arg(b,'reset')+') ud_'+b.id+'=0; else if(('+arg(b,'a')+'&&!up_'+b.id+')!=('+arg(b,'b')+'&&!down_'+b.id+')) { if('+arg(b,'a')+'&&!up_'+b.id+'&&ud_'+b.id+'<INT32_MAX) ++ud_'+b.id+'; else if('+arg(b,'b')+'&&!down_'+b.id+'&&ud_'+b.id+'>INT32_MIN) --ud_'+b.id+'; } up_'+b.id+'='+arg(b,'a')+'; down_'+b.id+'='+arg(b,'b')+'; double v_'+b.id+'=ud_'+b.id+';';if(isSignal(b.kind)){return '  double v_'+b.id+'; { '+signalCpp(b.kind,arg(b,'a'),'sg_'+b.id,b.interval!)+' v_'+b.id+' = studio_finite(q); }';}if(isStateful(b.kind)){const d=statefulBlocks[b.kind];return '  bool v_'+b.id+'; { '+d.cpp(arg(b,'a'),arg(b,'b'),'st_'+b.id,b.interval??1)+' v_'+b.id+' = q; }';}if(isExtra(b.kind)){const d=extraBlocks[b.kind];const expr=d.cpp(arg(b,'a'),arg(b,'b'));return d.output==='bool'?v+'('+expr+');':'  double v_'+b.id+' = studio_finite('+expr+');';}switch(b.kind){
  case 'uiBool':return v+hooks.uiInputs![b.id]+';';
  case 'uiNumber':return '  double v_'+b.id+' = '+hooks.uiInputs![b.id]+';';
  case 'input':return v+'digitalRead('+b.pin+') == HIGH;';
@@ -70,5 +75,5 @@ export function generate(p:Project,hooks:GenerateHooks={}):string {
  '  double v_'+b.id+' = count_'+b.id+';'].join('\n');
  case 'output':return '  digitalWrite('+b.pin+', '+arg(b,'a')+' ? HIGH : LOW);';
  }});
- return ['#include <Arduino.h>','#include <math.h>','#if defined(ESP8266) || defined(ARDUINO_ARCH_AVR)','#define STUDIO_ADC_MAX 1023.0','#else','#define STUDIO_ADC_MAX 4095.0','#endif','static inline double studio_adc(int pin) { return analogRead(pin) * (4095.0 / STUDIO_ADC_MAX); }','static inline void studio_pwm(int pin, int value) { analogWrite(pin, value); }','struct StudioState { bool prev; bool q; uint32_t start; };','struct StudioSignal { bool ready; uint32_t last; uint32_t phase; double value; uint8_t count; double samples[5]; };','static inline void studio_phase(StudioSignal &s,uint32_t now,uint32_t period){ if(s.ready) s.phase=(s.phase+(uint32_t)(now-s.last)%period)%period; else s.ready=true; s.last=now; }','static inline void studio_window_push(StudioSignal &s,double a,uint32_t now,uint32_t period){if(!s.ready||(uint32_t)(now-s.last)>=period){s.ready=true;s.last=now;if(s.count<5)s.samples[s.count++]=a;else{for(uint8_t i=1;i<5;i++)s.samples[i-1]=s.samples[i];s.samples[4]=a;}}}','static inline double studio_finite(double n) { return isfinite(n) ? n : 0.0; }',pidRuntime,...(hooks.includes??[]),...state,...(hooks.globals??[]),'void setup() {','#ifdef ESP8266','  analogWriteRange(255);','#endif',...setup,...(hooks.setup??[]),'}','void loop() {','  const uint32_t studio_now = millis();',...body,...(hooks.loop??[]),'}',''].join('\n');
+ return ['#include <Arduino.h>','#include <math.h>',...new Set(sensorCode.flatMap(s=>s.includes)),'#if defined(ESP8266) || defined(ARDUINO_ARCH_AVR)','#define STUDIO_ADC_MAX 1023.0','#else','#define STUDIO_ADC_MAX 4095.0','#endif','static inline double studio_adc(int pin) { return analogRead(pin) * (4095.0 / STUDIO_ADC_MAX); }','static inline void studio_pwm(int pin, int value) { analogWrite(pin, value); }','struct StudioState { bool prev; bool q; uint32_t start; };','struct StudioSignal { bool ready; uint32_t last; uint32_t phase; double value; uint8_t count; double samples[5]; };','static inline void studio_phase(StudioSignal &s,uint32_t now,uint32_t period){ if(s.ready) s.phase=(s.phase+(uint32_t)(now-s.last)%period)%period; else s.ready=true; s.last=now; }','static inline void studio_window_push(StudioSignal &s,double a,uint32_t now,uint32_t period){if(!s.ready||(uint32_t)(now-s.last)>=period){s.ready=true;s.last=now;if(s.count<5)s.samples[s.count++]=a;else{for(uint8_t i=1;i<5;i++)s.samples[i-1]=s.samples[i];s.samples[4]=a;}}}','static inline double studio_finite(double n) { return isfinite(n) ? n : 0.0; }',pidRuntime,...(hooks.includes??[]),...state,...new Set(sensorCode.flatMap(s=>s.globals)),...(hooks.globals??[]),'void setup() {','#ifdef ESP8266','  analogWriteRange(255);','#endif',...setup,...new Set(sensorCode.flatMap(s=>s.setup)),...(hooks.setup??[]),'}','void loop() {','  const uint32_t studio_now = millis();',...body,...(hooks.loop??[]),'}',''].join('\n');
 }
