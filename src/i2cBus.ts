@@ -18,7 +18,7 @@ export function validateI2c(boardId:BoardId,bus:I2cBus,devices:I2cDevice[],proje
  }
  const addresses=new Set<number>(),ids=new Set<string>();
  for(const d of devices){
-  if(!d.id||ids.has(d.id))throw Error('Duplicate or empty I2C device ID');
+  if(typeof d.id!=='string'||!d.id.trim()||ids.has(d.id))throw Error('Duplicate or empty I2C device ID');
   if(!Number.isInteger(d.address)||d.address<8||d.address>119||addresses.has(d.address))throw Error('Invalid or duplicate I2C address');
   if(d.model!==undefined)validateI2cModel(d.model,d.address);
   ids.add(d.id);addresses.add(d.address);
