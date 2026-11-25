@@ -10,5 +10,5 @@ export function i2cFirmware(board:BoardId,config:{bus:I2cBus;devices:I2cDevice[]
  const avr=board==='uno'||board==='nanoatmega328'||board==='megaatmega2560';
  const drivers=i2cDrivers(config.devices);
  const measurements=config.devices.flatMap((d,i)=>d.model?Object.keys(i2cCatalog[d.model].measurements).map(key=>i2cMeasurement(d.model!,i,key).code):[]);
- return {globals:[...drivers.globals,...measurements],includes:['#include <Wire.h>',...drivers.includes],setup:[avr?'  Wire.begin();':`  Wire.begin(${sda}, ${scl});`,`  Wire.setClock(${frequency}UL);`,...drivers.setup]};
+ return {globals:[...drivers.globals,...measurements],includes:['#include <Wire.h>',...drivers.includes],setup:[avr?'  Wire.begin();':`  Wire.begin(${sda}, ${scl});`,`  Wire.setClock(${frequency}UL);`,...drivers.setup,...(drivers.setup.length?[`  Wire.setClock(${frequency}UL);`]:[])]};
 }
