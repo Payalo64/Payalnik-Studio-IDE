@@ -4,21 +4,21 @@ import {pidConfig,pidCpp,pidRuntime,type PIDConfig} from './pid';
 import {isSignal,signalBlocks,signalCpp,type SignalKind} from './signalBlocks';
 import {extraBlocks,isExtra,type ExtraKind} from './extraBlocks';
 import {isStateful,statefulBlocks,type StatefulKind} from './statefulBlocks';
-export type Kind = SensorKind|'pid'|'counterUD'|SignalKind|StatefulKind|ExtraKind| 'input'|'output'|'constant'|'not'|'and'|'or'|'xor'|'adc'|'number'|'add'|'subtract'|'multiply'|'greater'|'pwm'|'timer'|'counter'|'uiBool'|'uiNumber';
+export type Kind = 'analogCalibrated'|SensorKind|'pid'|'counterUD'|SignalKind|StatefulKind|ExtraKind| 'input'|'output'|'constant'|'not'|'and'|'or'|'xor'|'adc'|'number'|'add'|'subtract'|'multiply'|'greater'|'pwm'|'timer'|'counter'|'uiBool'|'uiNumber';
 export type Block = {id:string; kind:Kind; pin:number; value:boolean; number?:number; interval?:number; widget?:string; pid?:PIDConfig; calibration?:AnalogCalibration; x:number; y:number};
 export type Wire = {source:string; target:string; port:string};
 export type Project = {version:1; blocks:Block[]; wires:Wire[]};
-export const ports=(kind:Kind):string[]=>kind==='pid'?['a','b']:kind==='counterUD'?['a','b','reset']:isSignal(kind)?['a'].slice(0,signalBlocks[kind].arity):isStateful(kind)?['a','b'].slice(0,statefulBlocks[kind].arity):isExtra(kind)?(extraBlocks[kind].arity===2?['a','b']:['a']):['and','or','xor','add','subtract','multiply','greater'].includes(kind)?['a','b']:['not','output','pwm','timer','counter'].includes(kind)?['a']:[];
+export const ports=(kind:Kind):string[]=>kind==='analogCalibrated'?['a']:kind==='pid'?['a','b']:kind==='counterUD'?['a','b','reset']:isSignal(kind)?['a'].slice(0,signalBlocks[kind].arity):isStateful(kind)?['a','b'].slice(0,statefulBlocks[kind].arity):isExtra(kind)?(extraBlocks[kind].arity===2?['a','b']:['a']):['and','or','xor','add','subtract','multiply','greater'].includes(kind)?['a','b']:['not','output','pwm','timer','counter'].includes(kind)?['a']:[];
 export const usesPin=(k:Kind)=>isSensor(k)||['input','output','adc','pwm'].includes(k);
-export const outputType=(k:Kind):'bool'|'number'|null=>isSensor(k)||k==='pid'||k==='counterUD'?'number':isSignal(k)?'number':isExtra(k)?extraBlocks[k].output:['output','pwm'].includes(k)?null:['adc','number','add','subtract','multiply','counter','uiNumber'].includes(k)?'number':'bool';
-export const inputType=(k:Kind)=>k==='pid'?'number':isSignal(k)?'number':isExtra(k)?extraBlocks[k].input:['add','subtract','multiply','greater','pwm'].includes(k)?'number':'bool';
+export const outputType=(k:Kind):'bool'|'number'|null=>k==='analogCalibrated'||isSensor(k)||k==='pid'||k==='counterUD'?'number':isSignal(k)?'number':isExtra(k)?extraBlocks[k].output:['output','pwm'].includes(k)?null:['adc','number','add','subtract','multiply','counter','uiNumber'].includes(k)?'number':'bool';
+export const inputType=(k:Kind)=>k==='analogCalibrated'||k==='pid'?'number':isSignal(k)?'number':isExtra(k)?extraBlocks[k].input:['add','subtract','multiply','greater','pwm'].includes(k)?'number':'bool';
 export const empty=():Project=>({version:1,blocks:[],wires:[]});
 export type GenerateHooks={includes?:string[]; globals?:string[]; setup?:string[]; loop?:string[]; uiInputs?:Record<string,string>};
 export function generate(p:Project,hooks:GenerateHooks={}):string {
  if(p.version!==1||!Array.isArray(p.blocks)||!Array.isArray(p.wires)) throw Error('Invalid project');
  const map=new Map<string,Block>(), pins=new Map<number,Block[]>();
  for(const b of p.blocks){
-  if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(b.id)||map.has(b.id)||(!isSensor(b.kind)&&b.kind!=='pid'&&b.kind!=='counterUD'&&!isSignal(b.kind)&&!isStateful(b.kind)&&!isExtra(b.kind)&&!['input','output','constant','not','and','or','xor','adc','number','add','subtract','multiply','greater','pwm','timer','counter','uiBool','uiNumber'].includes(b.kind))||typeof b.value!=='boolean'||!Number.isFinite(b.x)||!Number.isFinite(b.y)) throw Error('Invalid block');
+  if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(b.id)||map.has(b.id)||(!isSensor(b.kind)&&b.kind!=='analogCalibrated'&&b.kind!=='pid'&&b.kind!=='counterUD'&&!isSignal(b.kind)&&!isStateful(b.kind)&&!isExtra(b.kind)&&!['input','output','constant','not','and','or','xor','adc','number','add','subtract','multiply','greater','pwm','timer','counter','uiBool','uiNumber'].includes(b.kind))||typeof b.value!=='boolean'||!Number.isFinite(b.x)||!Number.isFinite(b.y)) throw Error('Invalid block');
   map.set(b.id,b);
   if((b.kind==='uiBool'||b.kind==='uiNumber')&&!Object.hasOwn(hooks.uiInputs??{},b.id))throw Error('UI input requires combined firmware: '+b.id);
   if(b.kind==='pid')pidConfig(b.pid);
