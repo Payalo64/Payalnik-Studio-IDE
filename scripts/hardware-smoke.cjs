@@ -94,3 +94,21 @@ const dispCode=generate(dispProject,{globals:['static volatile double smoke_sink
 const wantLibs=(dispBlocks.some(b=>b.kind==='ws2812')?1:0)+(board.platform==='atmelavr'&&dispBlocks.some(b=>b.kind==='servo')?1:0);
 if(sensorDependencies(dispCode,[board.platform,board.target]).length!==wantLibs)throw Error('Display smoke project resolved unexpected libraries');
 write(id+'-displays',dispCode,dispBlocks.length);
+// I²C: every catalog model with a block per measurement. AVR builds one project per model (small
+// flash, fast builds); the others build all models on one bus. LCDWiki has no verified I²C pins.
+if(id!=='lcdwiki-e32r40t'){
+ const {i2cCatalog}=require('../build/core-check/i2cCatalog');
+ const {i2cDefaultPins}=require('../build/core-check/i2cBus');
+ const address={BME280:0x76,BMP280:0x77,AHT20:0x38,BH1750:0x23,INA219:0x40,ADS1115:0x48,MPU6050:0x69,DS3231:0x68};
+ const [sda,scl]=i2cDefaultPins(id);
+ const models=Object.keys(i2cCatalog);
+ const groups=board.platform==='atmelavr'?models.map(m=>[m]):[models];
+ for(const group of groups){
+  const devices=group.map(model=>({id:'dev_'+model,model,address:address[model]}));
+  const i2cBlocks=devices.flatMap(d=>Object.keys(i2cCatalog[d.model].measurements).map(m=>({id:'i2c_'+d.model+'_'+m,kind:'i2cRead',pin:0,value:false,device:d.id,measurement:m,interval:500,x:0,y:0})));
+  const i2cProject={version:1,blocks:i2cBlocks,wires:[],i2c:{bus:{sda,scl,frequency:100000},devices}};
+  validateBoard(i2cProject,id);
+  const code=generate(i2cProject,{globals:['static volatile double smoke_sink = 0;'],loop:['  smoke_sink = '+sink(i2cBlocks)+';']});
+  write(id+'-i2c'+(groups.length>1?'-'+group[0].toLowerCase():''),code,i2cBlocks.length);
+ }
+}

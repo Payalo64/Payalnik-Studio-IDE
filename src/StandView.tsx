@@ -50,6 +50,11 @@ export function StandView({project,board,inputs,setInput,frame}:{project:Project
    case 'encoder':{const v=Number(inputs[part.blockId]??0);return <>
     <WokwiPart tag="wokwi-ky-040" label={'Енкодер GPIO '+part.pin}/>
     <button aria-label="Повернути проти годинникової стрілки" onClick={()=>setInput(part.blockId,v-1)}>⟲</button><button aria-label="Повернути за годинниковою стрілкою" onClick={()=>setInput(part.blockId,v+1)}>⟳</button><span className="stand-state mono">{Number(value(part.blockId)??0)}</span></>;}
+   case 'i2c':return <>
+    {part.element?<WokwiPart tag={part.element} label={part.model+' 0x'+part.address.toString(16)}/>:<span className="stand-chip mono">{part.model}</span>}
+    <span className="stand-state mono">I²C 0x{part.address.toString(16)}</span>
+    {part.channels.map(c=>{const v=Number(inputs[c.blockIds[0]]??c.initial);return <label key={c.measurement} className="stand-slider">{c.label} <b className="mono">{v} {c.unit}</b>
+     <input type="range" min={c.min} max={c.max} step={c.step} value={v} onChange={e=>{for(const id of c.blockIds)setInput(id,Number(e.target.value));}}/></label>;})}</>;
    case 'motion':{const on=asBool(inputs[part.blockId]);return <>
     <WokwiPart tag="wokwi-pir-motion-sensor" label={'PIR GPIO '+part.pin}/>
     <label className="stand-latch"><input type="checkbox" checked={on} onChange={e=>setInput(part.blockId,e.target.checked)}/> рух</label>
