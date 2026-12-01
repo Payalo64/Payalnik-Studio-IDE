@@ -1,6 +1,6 @@
 import {isSensor,sensors,sensorCpp,type SensorKind} from './sensors';
 import {pidConfig,pidCpp,pidRuntime,type PIDConfig} from './pid';
-import {isSignal,signalBlocks,signalCpp,type SignalKind} from './signalBlocks';
+import {isSignal,isThreshold,signalBlocks,signalCpp,type SignalKind} from './signalBlocks';
 import {extraBlocks,isExtra,type ExtraKind} from './extraBlocks';
 import {isStateful,statefulBlocks,type StatefulKind} from './statefulBlocks';
 export type Kind = SensorKind|'pid'|'counterUD'|SignalKind|StatefulKind|ExtraKind| 'input'|'output'|'constant'|'not'|'and'|'or'|'xor'|'adc'|'number'|'add'|'subtract'|'multiply'|'greater'|'pwm'|'timer'|'counter'|'uiBool'|'uiNumber';
@@ -17,13 +17,15 @@ export function generate(p:Project,hooks:GenerateHooks={}):string {
  if(p.version!==1||!Array.isArray(p.blocks)||!Array.isArray(p.wires)) throw Error('Invalid project');
  const map=new Map<string,Block>(), pins=new Map<number,Block[]>();
  for(const b of p.blocks){
-  if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(b.id)||map.has(b.id)||(!isSensor(b.kind)&&b.kind!=='pid'&&b.kind!=='counterUD'&&!isSignal(b.kind)&&!isStateful(b.kind)&&!isExtra(b.kind)&&!['input','output','constant','not','and','or','xor','adc','number','add','subtract','multiply','greater','pwm','timer','counter','uiBool','uiNumber'].includes(b.kind))||typeof b.value!=='boolean'||!Number.isFinite(b.x)||!Number.isFinite(b.y)) throw Error('Invalid block');
+  // Generated C++ names are <prefix>_<id>: a sensor or PID block with id "t" would declare time_t, sensor_t or pid_t.
+  if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(b.id)||(b.id==='t'&&(isSensor(b.kind)||b.kind==='pid'))||map.has(b.id)||(!isSensor(b.kind)&&b.kind!=='pid'&&b.kind!=='counterUD'&&!isSignal(b.kind)&&!isStateful(b.kind)&&!isExtra(b.kind)&&!['input','output','constant','not','and','or','xor','adc','number','add','subtract','multiply','greater','pwm','timer','counter','uiBool','uiNumber'].includes(b.kind))||typeof b.value!=='boolean'||!Number.isFinite(b.x)||!Number.isFinite(b.y)) throw Error('Invalid block');
   map.set(b.id,b);
   if((b.kind==='uiBool'||b.kind==='uiNumber')&&!Object.hasOwn(hooks.uiInputs??{},b.id))throw Error('UI input requires combined firmware: '+b.id);
   if(b.kind==='pid')pidConfig(b.pid);
   if(isSensor(b.kind)&&(!Number.isInteger(b.interval)||b.interval!<sensors[b.kind].minInterval||b.interval!>2147483647))throw Error('Invalid sensor interval');
   if(b.kind==='number'&&!Number.isFinite(b.number)) throw Error('Invalid number');
-  if((b.kind==='pid'||isSignal(b.kind)||b.kind==='timer'||(isStateful(b.kind)&&statefulBlocks[b.kind].timed))&&(!Number.isInteger(b.interval)||b.interval!<1||b.interval!>2147483647)) throw Error('Invalid timer interval');
+  if(isThreshold(b.kind)){if(typeof b.interval!=='number'||!Number.isFinite(b.interval)||b.interval<=0||b.interval>1e9)throw Error('Invalid threshold');}
+  else if((b.kind==='pid'||isSignal(b.kind)||b.kind==='timer'||(isStateful(b.kind)&&statefulBlocks[b.kind].timed))&&(!Number.isInteger(b.interval)||b.interval!<1||b.interval!>2147483647)) throw Error('Invalid timer interval');
   if(usesPin(b.kind)){
    if(!Number.isInteger(b.pin)||b.pin<0||b.pin>69) throw Error('Invalid or duplicate GPIO: '+b.pin);
    const prior=pins.get(b.pin)??[];

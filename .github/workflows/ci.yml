@@ -1,5 +1,13 @@
 name: Prototype CI
-on: [push, pull_request, workflow_dispatch]
+# Branch pushes are covered by their pull request run; only main is built on push.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Firmware export: artifacts are fetched one by one as raw IPC buffers (`firmware_artifact`) instead of JSON arrays of numbers.
+- A panic during a device operation no longer leaves the device lock poisoned until restart.
+- Hysteresis and dead band accept fractional thresholds (e.g. ±0.5); timers still use whole milliseconds.
+- DS18B20 discards the 85.0 °C power-on reset reading.
+- UI widget ids that collide with C/C++ names (`ui_*`, `unsigned`, `union`, `using`, `uint*_t`) are rejected; sensor and PID blocks may not use the id `t`.
+- Labels bound to BOOL signals show ON/OFF.
+- Header version is read from `package.json`.
+- CI: no duplicate push + pull-request runs, superseded runs cancelled, heavy workflows filtered by paths; new Lockfiles workflow.
 - Fix sensor library resolution for LCDWiki display builds on Windows: CRLF checkouts made `lib_deps` injection silently fail. PlatformIO configs are now LF-normalized and `.gitattributes` enforces LF.
 - Move sensor library versions into `src-tauri/firmware/sensor_deps.txt`, shared by the desktop build and CI smoke scripts; add Rust unit tests for dependency resolution and `lib_deps` injection.
 - CI: compile a DHT11/DHT22/DS18B20 project for every board profile and an LCDWiki display + sensor firmware.

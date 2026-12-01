@@ -1,12 +1,36 @@
 use std::{fs, process::{Command, Stdio}, io::Read, time::Duration, sync::Mutex};
 use serde::Serialize;
 static DEVICE_LOCK: Mutex<()> = Mutex::new(());
+/// Artifacts of the last successful export; fetched one by one as raw bytes (no JSON number arrays).
+static LAST_FIRMWARE: Mutex<Vec<FirmwareArtifact>> = Mutex::new(Vec::new());
 #[derive(Serialize)]
 struct BuildResult { success: bool, log: String }
-#[derive(Serialize)]
 struct FirmwareArtifact { name:String, bytes:Vec<u8> }
 #[derive(Serialize)]
-struct FirmwareResult { success:bool, log:String, artifacts:Vec<FirmwareArtifact> }
+struct FirmwareArtifactInfo { name:String, size:u64 }
+#[derive(Serialize)]
+struct FirmwareResult { success:bool, log:String, artifacts:Vec<FirmwareArtifactInfo> }
+/// Exclusive access to serial ports and toolchains. A panic in an earlier operation must not
+/// leave the lock poisoned forever, so the poison is cleared and the guard reused.
+fn device_lock()->Result<std::sync::MutexGuard<'static,()>,String>{
+ match DEVICE_LOCK.try_lock(){
+  Ok(guard)=>Ok(guard),
+  Err(std::sync::TryLockError::Poisoned(poisoned))=>{DEVICE_LOCK.clear_poison();Ok(poisoned.into_inner())}
+  Err(std::sync::TryLockError::WouldBlock)=>Err("Another device operation is active".into()),
+ }
+}
+fn store_firmware(files:Vec<FirmwareArtifact>)->Vec<FirmwareArtifactInfo>{
+ let info=files.iter().map(|f|FirmwareArtifactInfo{name:f.name.clone(),size:f.bytes.len() as u64}).collect();
+ *LAST_FIRMWARE.lock().unwrap_or_else(|p|p.into_inner())=files;
+ info
+}
+fn stored_firmware(name:&str)->Result<Vec<u8>,String>{
+ LAST_FIRMWARE.lock().unwrap_or_else(|p|p.into_inner()).iter().find(|f|f.name==name).map(|f|f.bytes.clone()).ok_or_else(||"Firmware artifact not found".to_string())
+}
+#[tauri::command]
+fn firmware_artifact(name:String)->Result<tauri::ipc::Response,String>{
+ stored_firmware(&name).map(tauri::ipc::Response::new)
+}
 fn collect_firmware(dir:&std::path::Path)->Result<Vec<FirmwareArtifact>,String>{
  let mut files=Vec::new();let mut total=0u64;
  for entry in fs::read_dir(dir).map_err(|e|e.to_string())? {
@@ -26,7 +50,7 @@ async fn list_ports() -> Result<Vec<String>, String> {
 #[tauri::command]
 async fn firmware_build(board: String, code: String, port: Option<String>, display: Option<bool>, backend: Option<String>, export_artifacts:Option<bool>) -> Result<FirmwareResult,String> {
  tauri::async_runtime::spawn_blocking(move || {
-  let _guard=DEVICE_LOCK.try_lock().map_err(|_|"Another device operation is active".to_string())?;
+  let _guard=device_lock()?;
   let (platform,target)=match board.as_str() {
    "esp32dev"|"lcdwiki-e32r40t"=>("espressif32@6.10.0","esp32dev"),
    "esp32-s3-devkitc-1"=>("espressif32@6.10.0","esp32-s3-devkitc-1"),
@@ -71,9 +95,9 @@ async fn firmware_build(board: String, code: String, port: Option<String>, displ
    if let Some(name)=port {
     let upload=Command::new("arduino-cli").args(["upload","--fqbn",fqbn,"--port"]).arg(name).arg("--input-dir").arg(&build).arg(&sketch).stdin(Stdio::null()).output().map_err(|e|e.to_string())?;
     log.push_str(&format!("\n{}\n{}",String::from_utf8_lossy(&upload.stdout),String::from_utf8_lossy(&upload.stderr)));
-    return Ok(FirmwareResult{success:upload.status.success(),log,artifacts:if export&&upload.status.success(){collect_firmware(&build)?}else{vec![]}});
+    return Ok(FirmwareResult{success:upload.status.success(),log,artifacts:if export&&upload.status.success(){store_firmware(collect_firmware(&build)?)}else{vec![]}});
    }
-   return Ok(FirmwareResult{success:true,log,artifacts:if export{collect_firmware(&build)?}else{vec![]}});
+   return Ok(FirmwareResult{success:true,log,artifacts:if export{store_firmware(collect_firmware(&build)?)}else{vec![]}});
   }
   let dir=tempfile::tempdir().map_err(|e|e.to_string())?;
   fs::create_dir(dir.path().join("src")).map_err(|e|e.to_string())?;
@@ -87,13 +111,13 @@ async fn firmware_build(board: String, code: String, port: Option<String>, displ
   cmd.current_dir(dir.path()).arg("run").stdin(Stdio::null());
   if let Some(name)=port {cmd.args(["-t","upload","--upload-port"]).arg(name);}
   let out=cmd.output().map_err(|e|format!("PlatformIO CLI (pio) must be installed and on PATH: {}",e))?;
-  Ok(FirmwareResult{success:out.status.success(),log:format!("{}\n{}",String::from_utf8_lossy(&out.stdout),String::from_utf8_lossy(&out.stderr)),artifacts:if export&&out.status.success(){collect_firmware(&dir.path().join(".pio/build/target"))?}else{vec![]}})
+  Ok(FirmwareResult{success:out.status.success(),log:format!("{}\n{}",String::from_utf8_lossy(&out.stdout),String::from_utf8_lossy(&out.stderr)),artifacts:if export&&out.status.success(){store_firmware(collect_firmware(&dir.path().join(".pio/build/target"))?)}else{vec![]}})
  }).await.map_err(|e|e.to_string())?
 }
 #[tauri::command]
 async fn serial_read(port: String, baud: u32) -> Result<String,String> {
  tauri::async_runtime::spawn_blocking(move ||{
-  let _guard=DEVICE_LOCK.try_lock().map_err(|_|"Another device operation is active".to_string())?;
+  let _guard=device_lock()?;
   if !matches!(baud,9600|19200|38400|57600|115200|230400|460800|921600){return Err("Unsupported baud".into());}
   if !serialport::available_ports().map_err(|e|e.to_string())?.iter().any(|p|p.port_name==port){return Err("Serial port unavailable".into());}
   let mut device=serialport::new(port,baud).timeout(Duration::from_millis(500)).open().map_err(|e|e.to_string())?;
@@ -114,6 +138,20 @@ mod firmware_export_tests {
   fs::create_dir(d.path().join("folder.elf")).unwrap();
   let f=collect_firmware(d.path()).unwrap();
   assert_eq!(f.len(),2);assert_eq!(f[0].name,"a.bin");assert_eq!(f[0].bytes,vec![0,255]);assert_eq!(f[1].name,"z.hex");
+ }
+ #[test]
+ fn stores_last_export_for_raw_download(){
+  let info=store_firmware(vec![FirmwareArtifact{name:"firmware.bin".into(),bytes:vec![1,2,3]}]);
+  assert_eq!(info.len(),1);assert_eq!(info[0].size,3);
+  assert_eq!(stored_firmware("firmware.bin").unwrap(),vec![1,2,3]);
+  assert!(stored_firmware("other.bin").is_err());
+ }
+ #[test]
+ fn device_lock_recovers_after_panic(){
+  let _=std::thread::spawn(||{let _g=device_lock().unwrap();panic!("simulated failure");}).join();
+  assert!(DEVICE_LOCK.is_poisoned());
+  drop(device_lock().expect("poisoned lock must be recovered"));
+  assert!(!DEVICE_LOCK.is_poisoned());
  }
  #[test]
  fn rejects_oversized_export(){
