@@ -1,0 +1,5 @@
+# Keep LF in the repository and in every checkout: firmware templates are embedded
+# with include_str! and parsed at runtime, so CRLF from Windows checkouts breaks them.
+* text=auto eol=lf
+*.ico binary
+*.png binary
