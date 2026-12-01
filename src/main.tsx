@@ -6,7 +6,7 @@ import {ReactFlow,Background,Controls,MiniMap,SelectionMode,Handle,Position,type
 import '@xyflow/react/dist/style.css';
 import './style.css';
 import {empty,generate,ports,usesPin,inputType,outputType,type Kind,type Project,type Block} from './core';
-import {boards,validateBoard,type BoardId} from './boards';
+import {boards,validateBoard,digitalPins,type BoardId} from './boards';
 import {statefulBlocks,isStateful} from './statefulBlocks';
 import {DependencyPanel} from './DependencyPanel';
 import {signalBlocks,isSignal,isThreshold} from './signalBlocks';
@@ -100,7 +100,7 @@ function App(){
  useEffect(()=>{setCode('');},[p,board,display]);
  const active=p.blocks.find(b=>b.id===selected);const pk=active&&isPeripheral(active.kind)?active.kind:null;const prm=pk?peripherals[pk].param:undefined;
  function patch(v:Partial<Block>){setP(old=>({...old,blocks:old.blocks.map(b=>b.id===selected?{...b,...v}:b)}),'patch:'+selected);}
- function add(kind:Kind,extra:Partial<Block>={}){const id='n'+crypto.randomUUID().replaceAll('-','');if(isPeripheral(kind)){const used=new Set<number>(p.blocks.flatMap(b=>isPeripheral(b.kind)?peripheralPins(b as Block&{kind:PeripheralKind}).map(x=>x.pin):usesPin(b.kind)?[b.pin]:[]));const prm=peripherals[kind].param;extra={pins:autoPins(kind,boards[board],used),...(prm?(prm.field==='number'?{number:prm.default}:{interval:prm.default}):{}),...(peripherals[kind].color?{color:DEFAULT_COLOR}:{}),...extra};}setP(old=>({...old,blocks:[...old.blocks,{id,kind,pin:boards[board].gpio.find(pin=>!old.blocks.some(b=>usesPin(b.kind)&&b.pin===pin)&&((kind!=='output'&&kind!=='pwm'&&!isSensor(kind))||!boards[board].inputOnly.includes(pin))&&(kind!=='adc'||boards[board].adc.includes(pin))&&(kind!=='pwm'||boards[board].pwm.includes(pin))&&(!(kind==='input')||!(board==='nodemcuv2'&&pin===17)&&!(board==='nanoatmega328'&&pin>=20)))??-1,value:false,number:0,interval:isSensor(kind)?sensors[kind].minInterval:1000,x:snap(80+old.blocks.length*25),y:snap(80+old.blocks.length*25),...extra}]}));setSelected(id);}
+ function add(kind:Kind,extra:Partial<Block>={}){const id='n'+crypto.randomUUID().replaceAll('-','');if(isPeripheral(kind)){const used=new Set<number>(p.blocks.flatMap(b=>isPeripheral(b.kind)?peripheralPins(b as Block&{kind:PeripheralKind}).map(x=>x.pin):usesPin(b.kind)?[b.pin]:[]));const prm=peripherals[kind].param;extra={pins:autoPins(kind,{...boards[board],gpio:digitalPins(boards[board])},used),...(prm?(prm.field==='number'?{number:prm.default}:{interval:prm.default}):{}),...(peripherals[kind].color?{color:DEFAULT_COLOR}:{}),...extra};}setP(old=>({...old,blocks:[...old.blocks,{id,kind,pin:boards[board].gpio.find(pin=>!old.blocks.some(b=>usesPin(b.kind)&&b.pin===pin)&&((kind!=='output'&&kind!=='pwm'&&!isSensor(kind))||!boards[board].inputOnly.includes(pin))&&(kind!=='adc'||boards[board].adc.includes(pin))&&(kind!=='pwm'||boards[board].pwm.includes(pin))&&(kind==='adc'||!boards[board].analogOnly.includes(pin)))??-1,value:false,number:0,interval:isSensor(kind)?sensors[kind].minInterval:1000,x:snap(80+old.blocks.length*25),y:snap(80+old.blocks.length*25),...extra}]}));setSelected(id);}
  const nodes:Node[]=[...p.blocks.map(b=>({id:b.id,type:'block',position:{x:b.x,y:b.y},data:{block:b},selected:selection.includes(b.id)})),...notes.map(n=>({id:n.id,type:'note',position:{x:n.x,y:n.y},data:{note:n,onText:noteText},selected:selection.includes(n.id)}))];
  function change(changes:NodeChange[]){
   const sel=changes.filter((c):c is NodeSelectionChange=>c.type==='select');

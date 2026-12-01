@@ -1,6 +1,6 @@
 const fs=require('node:fs'),path=require('node:path');
 const {generate,ports,inputType,outputType}=require('../build/core-check/core');
-const {boards,validateBoard}=require('../build/core-check/boards');
+const {boards,validateBoard,digitalPins}=require('../build/core-check/boards');
 const {extraBlocks}=require('../build/core-check/extraBlocks');
 const {signalBlocks}=require('../build/core-check/signalBlocks');
 const {statefulBlocks}=require('../build/core-check/statefulBlocks');
@@ -11,10 +11,11 @@ const id=process.argv[2];
 if(!Object.hasOwn(boards,id))throw Error('Unknown board');
 const board=boards[id],used=new Set();
 function pick(candidates){const pin=candidates.find(p=>!used.has(p)&&!board.caution.includes(p))??candidates.find(p=>!used.has(p));if(pin===undefined)throw Error('No free pin');used.add(pin);return pin;}
-const adc=pick([...board.adc.filter(p=>board.inputOnly.includes(p)),...board.adc]),pwm=pick(board.pwm),input=pick(board.gpio.filter(p=>!board.inputOnly.includes(p))),out=pick(board.gpio.filter(p=>!board.inputOnly.includes(p)));
+// Boards without ADC (ESP-01) feed numeric inputs from a NUMBER block instead.
+const adc=board.adc.length?pick([...board.adc.filter(p=>board.inputOnly.includes(p)),...board.adc]):null,pwm=pick(board.pwm),input=pick(digitalPins(board).filter(p=>!board.inputOnly.includes(p))),out=pick(digitalPins(board).filter(p=>!board.inputOnly.includes(p)));
 const blocks=[],wires=[];
 const add=(id,kind,extra={})=>blocks.push({id,kind,pin:0,value:false,number:2,interval:100,x:0,y:0,...extra});
-add('dig','input',{pin:input});add('adc','adc',{pin:adc});add('truth','constant',{value:true});add('num','number');add('switchui','uiBool');add('sliderui','uiNumber');
+add('dig','input',{pin:input});if(adc===null)add('adc','number',{number:512});else add('adc','adc',{pin:adc});add('truth','constant',{value:true});add('num','number');add('switchui','uiBool');add('sliderui','uiNumber');
 const kinds=['not','and','or','xor','add','subtract','multiply','greater','timer','counter',...Object.keys(extraBlocks),...Object.keys(statefulBlocks),...Object.keys(signalBlocks),'pid','counterUD'];
 for(const kind of kinds){const bid='b_'+kind;add(bid,kind);for(const port of ports(kind))wires.push({source:inputType(kind)==='bool'?(port==='a'?'dig':'truth'):(port==='a'?'adc':'num'),target:bid,port});}
 add('digitalout','output',{pin:out});wires.push({source:'b_toggle',target:'digitalout',port:'a'});
@@ -26,20 +27,21 @@ add('wflag','setBool',{variable:'flag'});wires.push({source:'dig',target:'wflag'
 add('wtotal','setNumber',{variable:'total'});wires.push({source:'adc',target:'wtotal',port:'a'});
 add('wlevel','setNumber',{variable:'level'});wires.push({source:'num',target:'wlevel',port:'a'});
 const project={version:1,blocks,wires,variables};validateBoard(project,id);
-const versions={espressif32:'6.10.0',espressif8266:'4.2.1',atmelavr:'5.1.0'};
+const targets=Object.fromEntries(fs.readFileSync(path.join(__dirname,'..','src-tauri','firmware','boards.txt'),'utf8').split(/\r?\n/).map(l=>l.trim()).filter(l=>l&&!l.startsWith('#')).map(l=>l.split('|').map(x=>x.trim())).map(([bid,platform,target])=>[bid,{platform,target}]));
+if(!targets[id]||targets[id].target!==board.target||targets[id].platform.split('@')[0]!==board.platform)throw Error('boards.txt and src/boards.ts disagree for '+id);
 const sink=list=>list.filter(b=>outputType(b.kind)!==null).map(b=>'(double)v_'+b.id).join(' + ');
 function write(name,code,count){
  const dir=path.join('build','hardware-smoke',name);
  fs.mkdirSync(path.join(dir,'src'),{recursive:true});
  fs.writeFileSync(path.join(dir,'src','main.cpp'),code);
- const ini=`[env:target]\nplatform = ${board.platform}@${versions[board.platform]}\nboard = ${board.target}\nframework = arduino\n`;
+ const ini=`[env:target]\nplatform = ${targets[id].platform}\nboard = ${targets[id].target}\nframework = arduino\n`;
  fs.writeFileSync(path.join(dir,'platformio.ini'),addLibDeps(ini,sensorDependencies(code,board.platform)));
  console.log(name,count+' FBD blocks',dir);
 }
 write(id,generate(project,{uiInputs:{switchui:'false',sliderui:'50.0'},globals:['static volatile double smoke_sink = 0;'],loop:['  smoke_sink = '+sink(blocks)+';']}),blocks.length);
 // Sensor blocks need output-capable GPIO, so they get their own project with fresh pins.
 used.clear();
-const sensorPin=()=>pick(board.gpio.filter(p=>!board.inputOnly.includes(p)&&!(id==='nodemcuv2'&&p===17)));
+const sensorPin=()=>pick(digitalPins(board).filter(p=>!board.inputOnly.includes(p)));
 const dht22=sensorPin(),ds18b20=sensorPin(),dht11=sensorPin();
 const sensorBlocks=[];
 const addSensor=(bid,kind,pin)=>sensorBlocks.push({id:bid,kind,pin,value:false,interval:sensors[kind].minInterval,x:0,y:0});
@@ -53,7 +55,7 @@ write(id+'-sensors',sensorCode,sensorBlocks.length);
 const periphBlocks=[],periphWires=[],periphUsed=new Set(),skipped=[];
 periphBlocks.push({id:'go',kind:'constant',pin:0,value:true,x:0,y:0},{id:'target',kind:'number',pin:0,value:false,number:200,x:0,y:0});
 for(const kind of ['buzzer','hcsr04','encoder','stepper']){
- const pins=autoPins(kind,{gpio:board.gpio.filter(p=>!(id==='nodemcuv2'&&p===17)&&!(id==='nanoatmega328'&&p>=20)),inputOnly:board.inputOnly,caution:board.caution},periphUsed);
+ const pins=autoPins(kind,{gpio:digitalPins(board),inputOnly:board.inputOnly,caution:board.caution},periphUsed);
  if(Object.keys(pins).length!==peripherals[kind].roles.length){skipped.push(kind);continue;}
  Object.values(pins).forEach(p=>periphUsed.add(p));
  const prm=peripherals[kind].param;
@@ -67,7 +69,7 @@ write(id+'-peripherals',generate(periphProject,{globals:['static volatile double
 // channels (ESP32) and the Servo timer (AVR) are compiled next to analogWrite.
 const dispBlocks=[],dispWires=[],dispUsed=new Set(),dispSkipped=[];
 dispBlocks.push({id:'level',kind:'number',pin:0,value:false,number:42,x:0,y:0});
-const freePins={gpio:board.gpio.filter(p=>!(id==='nodemcuv2'&&p===17)&&!(id==='nanoatmega328'&&p>=20)),inputOnly:board.inputOnly,caution:board.caution};
+const freePins={gpio:digitalPins(board),inputOnly:board.inputOnly,caution:board.caution};
 const servoLost=board.platform==='atmelavr'?(board.target==='megaatmega2560'?[44,45,46]:[9,10]):[];
 const pwmPin=board.pwm.find(p=>!servoLost.includes(p)&&!board.inputOnly.includes(p)&&!board.caution.includes(p));
 if(pwmPin!==undefined){dispUsed.add(pwmPin);dispBlocks.push({id:'pwmout',kind:'pwm',pin:pwmPin,value:false,x:0,y:0});dispWires.push({source:'level',target:'pwmout',port:'a'});}
