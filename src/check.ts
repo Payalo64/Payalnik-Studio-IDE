@@ -1,0 +1,41 @@
+import {generate,inputType,outputType,ports,type Kind,type Project} from './core';
+import {validateBoard,type BoardId} from './boards';
+
+export type Issue={level:'error'|'warning';message:string;blockId?:string};
+export const shortId=(id:string)=>id.length>8?id.slice(0,7)+'…':id;
+
+/**
+ * Collects every problem the user should fix before compiling, instead of stopping at the first
+ * exception from `generate`. Each issue points at a block when one is to blame.
+ */
+export function checkProject(p:Project,board:BoardId,label:(k:Kind)=>string=k=>k):Issue[]{
+ const issues:Issue[]=[];
+ if(!p.blocks.length)return [{level:'warning',message:'Схема порожня: додайте блоки з палітри.'}];
+ const byId=new Map(p.blocks.map(b=>[b.id,b]));
+ const name=(id:string)=>{const b=byId.get(id);return b?label(b.kind)+' ('+shortId(id)+')':shortId(id);};
+ for(const w of p.wires){
+  const s=byId.get(w.source),t=byId.get(w.target);
+  if(!s||!t){issues.push({level:'error',message:'З\'єднання веде до неіснуючого блока: '+shortId(s?w.target:w.source),blockId:s?.id??t?.id});continue;}
+  if(!ports(t.kind).includes(w.port)){issues.push({level:'error',message:name(t.id)+': немає входу «'+w.port+'»',blockId:t.id});continue;}
+  const out=outputType(s.kind),inp=inputType(t.kind);
+  if(out===null)issues.push({level:'error',message:name(s.id)+' не має виходу, але з\'єднаний з '+name(t.id),blockId:s.id});
+  else if(out!==inp)issues.push({level:'error',message:name(s.id)+' → '+name(t.id)+': тип '+out.toUpperCase()+' не підходить до входу '+inp.toUpperCase(),blockId:t.id});
+ }
+ for(const b of p.blocks)for(const port of ports(b.kind))
+  if(!p.wires.some(w=>w.target===b.id&&w.port===port))issues.push({level:'error',message:name(b.id)+': вхід «'+port+'» не під\'єднано',blockId:b.id});
+ try{for(const message of validateBoard(p,board))issues.push({level:'warning',message});}
+ catch(e){issues.push({level:'error',message:errorText(e),blockId:blameBlock(p,e)});}
+ if(!issues.some(i=>i.level==='error')){
+  try{generate(p);}catch(e){issues.push({level:'error',message:errorText(e),blockId:blameBlock(p,e)});}
+ }
+ return issues;
+}
+
+const errorText=(e:unknown)=>e instanceof Error?e.message:String(e);
+/** Generator messages end with ": <id>" or ": <id>.<port>"; map that back to a block. */
+function blameBlock(p:Project,e:unknown):string|undefined{
+ const m=/:\s*([A-Za-z][A-Za-z0-9_]*)(?:\.[A-Za-z]+)?\s*$/.exec(errorText(e));
+ if(m&&p.blocks.some(b=>b.id===m[1]))return m[1];
+ const pin=/GPIO:?\s*(\d+)\s*$/.exec(errorText(e));
+ return pin?p.blocks.find(b=>b.pin===Number(pin[1]))?.id:undefined;
+}
