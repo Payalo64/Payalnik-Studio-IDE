@@ -1,0 +1,60 @@
+import {createElement,useEffect,useRef,useState} from 'react';
+import type {Project} from './core';
+import type {Frame,Signal} from './simulator';
+import {boards,type BoardId} from './boards';
+import {standParts,sensorDefault,asBool,duty,ledColor,type StandPart} from './stand';
+
+/**
+ * A Wokwi web component (MIT, @wokwi/elements) driven through its DOM properties and events,
+ * which works the same whatever React version renders it.
+ */
+function WokwiPart({tag,props,events,label}:{tag:string;props?:Record<string,unknown>;events?:Record<string,(e:Event)=>void>;label:string}){
+ const ref=useRef<HTMLElement>(null);
+ useEffect(()=>{const el=ref.current;if(el&&props)for(const [k,v] of Object.entries(props))(el as unknown as Record<string,unknown>)[k]=v;});
+ useEffect(()=>{
+  const el=ref.current;if(!el||!events)return;
+  const list=Object.entries(events);
+  for(const [name,fn] of list)el.addEventListener(name,fn);
+  return ()=>{for(const [name,fn] of list)el.removeEventListener(name,fn);};
+ });
+ return createElement(tag,{ref,role:'img','aria-label':label});
+}
+
+export function StandView({project,board,inputs,setInput,frame}:{project:Project;board:BoardId;inputs:Record<string,Signal>;setInput:(id:string,v:Signal)=>void;frame:Frame|null}){
+ const {inputs:ins,outputs:outs}=standParts(project);
+ const [latched,setLatched]=useState<Record<string,boolean>>({});
+ const [loadError,setLoadError]=useState('');
+ useEffect(()=>{import('@wokwi/elements').catch(e=>setLoadError('Графіка деталей недоступна: '+String(e)));},[]);
+ useEffect(()=>{
+  for(const part of ins)if(part.kind==='sensor')for(const c of part.channels)if(inputs[c.blockId]===undefined)setInput(c.blockId,sensorDefault(c));
+ },[project]);// eslint-disable-line react-hooks/exhaustive-deps -- seed once per scheme change
+ if(!ins.length&&!outs.length)return <p className="stand-empty">Додайте на схему входи, виходи або датчики — вони з'являться на стенді.</p>;
+ const value=(id:string)=>frame?.values[id];
+ const input=(part:StandPart)=>{
+  switch(part.kind){
+   case 'button':return <>
+    <WokwiPart tag="wokwi-pushbutton" label={'Кнопка GPIO '+part.pin} props={{color:'red',pressed:asBool(inputs[part.blockId])}} events={{'button-press':()=>setInput(part.blockId,true),'button-release':()=>{if(!latched[part.id])setInput(part.blockId,false);}}}/>
+    <label className="stand-latch"><input type="checkbox" checked={!!latched[part.id]} onChange={e=>{setLatched(l=>({...l,[part.id]:e.target.checked}));setInput(part.blockId,e.target.checked);}}/> фіксувати</label>
+    <span className={'stand-state'+(asBool(inputs[part.blockId])?' on':'')}>{asBool(inputs[part.blockId])?'натиснуто':'відпущено'}</span></>;
+   case 'pot':{const v=Number(inputs[part.blockId]??0);return <>
+    <WokwiPart tag="wokwi-potentiometer" label={'Потенціометр GPIO '+part.pin} props={{min:0,max:part.max,value:v}} events={{input:e=>{const n=Number((e.target as unknown as {value?:unknown}).value);if(Number.isFinite(n))setInput(part.blockId,Math.round(n));}}}/>
+    <input type="range" aria-label={'Потенціометр GPIO '+part.pin} min={0} max={part.max} value={v} onChange={e=>setInput(part.blockId,Number(e.target.value))}/><span className="stand-state mono">{v}</span></>;}
+   case 'sensor':return <>
+    <WokwiPart tag={part.element} label={part.model+' GPIO '+part.pin}/>
+    {part.channels.map(c=>{const v=Number(inputs[c.blockId]??sensorDefault(c));return <label key={c.blockId} className="stand-slider">{c.quantity==='humidity'?'Вологість':'Температура'} <b className="mono">{v} {c.unit}</b>
+     <input type="range" min={c.min} max={c.max} step={0.5} value={v} onChange={e=>setInput(c.blockId,Number(e.target.value))}/></label>;})}</>;
+   default:return null;
+  }
+ };
+ const output=(part:StandPart,i:number)=>{
+  if(part.kind==='led'){const on=asBool(value(part.blockId));return <><WokwiPart tag="wokwi-led" label={'Світлодіод GPIO '+part.pin+(on?' увімкнено':' вимкнено')} props={{color:ledColor(i),value:on}}/><span className={'stand-state'+(on?' on':'')}>{on?'УВІМК':'ВИМК'}</span></>;}
+  if(part.kind==='pwm'){const d=duty(value(part.blockId));return <><WokwiPart tag="wokwi-led" label={'ШІМ GPIO '+part.pin+' '+Math.round(d*100)+'%'} props={{color:ledColor(i),value:d>0,brightness:d}}/><span className="stand-state mono">ШІМ {Math.round(d*100)} %</span></>;}
+  return null;
+ };
+ return <div className="stand">
+  {loadError&&<p role="alert">{loadError}</p>}
+  <div className="stand-col">{ins.map(part=><div key={part.id} className="stand-part"><span className="stand-pin">GPIO {part.pin}</span>{input(part)}</div>)}</div>
+  <div className="stand-board" aria-label={'Плата '+boards[board].name}><b>{boards[board].name}</b><span>{ins.length} входів · {outs.length} виходів</span></div>
+  <div className="stand-col">{outs.map((part,i)=><div key={part.id} className="stand-part"><span className="stand-pin">GPIO {part.pin}</span>{output(part,i)}</div>)}</div>
+ </div>;
+}

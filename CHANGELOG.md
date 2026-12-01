@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Virtual stand in the simulator, built automatically from the scheme: buttons (momentary or latched) for digital inputs, potentiometers for ADC, LEDs for outputs, dimmed LEDs for PWM, DHT/DS18B20 with temperature and humidity sliders. Parts are Wokwi elements (`@wokwi/elements`, MIT); the input list stays available under «Входи списком».
 - Project variables BOOL / INT / REAL with initial values; read and write blocks; reads see the start-of-cycle value, writes apply from the next cycle, one writer per variable — identical in simulator and firmware. INT is int32 (rounded half away from zero, saturated). Variables are shown live in the simulator and compiled in the hardware smoke builds.
 - Editor: undo/redo (Ctrl+Z / Ctrl+Y) for the scheme, screens and notes; drags and typing merge into one step.
 - `.payalnik` project files (schema 3 with notes and metadata); schema 1/2 JSON still opens; unsaved marker, confirmation before discarding, browser autosave with restore.
