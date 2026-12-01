@@ -12,3 +12,6 @@
 .stand-slider{display:flex;flex-direction:column;font-size:12px;min-width:160px}.stand-board{align-self:stretch;display:flex;flex-direction:column;gap:6px;justify-content:center;align-items:center;text-align:center;background:#1b2a1f;border:2px solid #2f5a3a;border-radius:10px;padding:16px;color:#cfe8d4;font-size:12px;min-height:160px}
 .stand-empty{color:#8496ab}.mono{font-family:ui-monospace,monospace}
 .hint{font-size:12px;color:#ffd166;line-height:1.4}
+
+.stand-strip,.stand-digits{display:inline-flex;flex-wrap:wrap;gap:2px;align-items:center;max-width:100%}
+.stand-strip wokwi-neopixel{width:14px}

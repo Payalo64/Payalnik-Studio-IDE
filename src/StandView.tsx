@@ -2,7 +2,8 @@ import {createElement,useEffect,useRef,useState} from 'react';
 import type {Project} from './core';
 import type {Frame,Signal} from './simulator';
 import {boards,type BoardId} from './boards';
-import {standParts,sensorDefault,asBool,duty,ledColor,type StandPart} from './stand';
+import {standParts,sensorDefault,asBool,duty,ledColor,segments,rgbLevels,STRIP_SHOWN,type StandPart} from './stand';
+import {tm1637Text,max7219Text} from './peripherals';
 
 /**
  * A Wokwi web component (MIT, @wokwi/elements) driven through its DOM properties and events,
@@ -56,6 +57,20 @@ export function StandView({project,board,inputs,setInput,frame}:{project:Project
   if(part.kind==='led'){const on=asBool(value(part.blockId));return <><WokwiPart tag="wokwi-led" label={'Світлодіод GPIO '+part.pin+(on?' увімкнено':' вимкнено')} props={{color:ledColor(i),value:on}}/><span className={'stand-state'+(on?' on':'')}>{on?'УВІМК':'ВИМК'}</span></>;}
   if(part.kind==='buzzer'){const on=asBool(value(part.blockId));return <><WokwiPart tag="wokwi-buzzer" label={'Зумер GPIO '+part.pin+(on?' звучить':' тихо')} props={{hasSignal:on}}/><span className={'stand-state'+(on?' on':'')}>{on?'звучить':'тихо'}</span></>;}
   if(part.kind==='stepper'){return <><WokwiPart tag="wokwi-stepper-motor" label={'Кроковий двигун GPIO '+part.pin}/><span className="stand-state mono">позиція {Number(value(part.blockId)??0)} кроків</span></>;}
+  if(part.kind==='servo'){const a=Number(value(part.blockId)??0);return <><WokwiPart tag="wokwi-servo" label={'Серво GPIO '+part.pin+' '+Math.round(a)+'°'} props={{angle:a}}/><span className="stand-state mono">{Math.round(a)}°</span></>;}
+  if(part.kind==='strip'){
+   const lit=Number(value(part.blockId)??0),c=rgbLevels(part.color),off={r:0,g:0,b:0};
+   return <><span className="stand-strip" role="img" aria-label={'Стрічка WS2812 GPIO '+part.pin+': світиться '+lit+' з '+part.count}>
+    {Array.from({length:Math.min(part.count,STRIP_SHOWN)},(_,k)=><WokwiPart key={k} tag="wokwi-neopixel" label={'Піксель '+(k+1)} props={k<lit?c:off}/>)}</span>
+    <span className="stand-state mono">{lit} / {part.count}</span></>;
+  }
+  if(part.kind==='digits'){
+   const v=Number(value(part.blockId)??0),text=part.model==='TM1637'?tm1637Text(v):max7219Text(v,part.decimals),segs=segments(text);
+   const groups=Array.from({length:part.digits/4},(_,g)=>segs.slice(g*4,g*4+4).flat());
+   return <><span className="stand-digits" role="img" aria-label={part.model+' GPIO '+part.pin+': '+text.trim()}>
+    {groups.map((values,g)=><WokwiPart key={g} tag="wokwi-7segment" label={part.model} props={{digits:4,color:'red',values}}/>)}</span>
+    <span className="stand-state mono">{part.model}</span></>;
+  }
   if(part.kind==='pwm'){const d=duty(value(part.blockId));return <><WokwiPart tag="wokwi-led" label={'ШІМ GPIO '+part.pin+' '+Math.round(d*100)+'%'} props={{color:ledColor(i),value:d>0,brightness:d}}/><span className="stand-state mono">ШІМ {Math.round(d*100)} %</span></>;}
   return null;
  };

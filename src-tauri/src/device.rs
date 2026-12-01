@@ -71,8 +71,8 @@ async fn firmware_build(board: String, code: String, port: Option<String>, displ
   let backend=backend.as_deref().unwrap_or("platformio");
   if backend!="platformio" && backend!="arduino-cli" {return Err("Unknown compiler backend".into());}
   if backend=="arduino-cli" && with_display {return Err("LCDWiki LVGL build requires PlatformIO".into());}
-  let sensor_deps=sensor_dependencies(&code);
-  if backend=="arduino-cli"&&!sensor_deps.is_empty(){return Err("Sensor projects currently require PlatformIO".into());}
+  let sensor_deps=sensor_dependencies(&code,platform);
+  if backend=="arduino-cli"&&!sensor_deps.is_empty(){return Err("Projects with sensor or peripheral libraries currently require PlatformIO".into());}
   if backend=="arduino-cli" {
    let fqbn=match board.as_str(){
     "esp32dev"|"lcdwiki-e32r40t"=>"esp32:esp32:esp32",
