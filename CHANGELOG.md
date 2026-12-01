@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- ESP32-C6 DevKitC-1 (Arduino core 3.3 through the pinned pioarduino 55.03.311 release; Arduino CLI with core 3.x), Raspberry Pi Pico (RP2040) and Pico 2 W (RP2350) with arduino-pico (PlatformIO platform pinned to a commit; Arduino CLI core `rp2040:rp2040@6.4.0` installable from «Бібліотеки»). 16 boards in the hardware smoke builds. The RP2040/RP2350 ADC is read at 12 bits so analog scaling matches the ESP32 boards; Pico 2 W warns about RP2350 erratum E9 on digital inputs.
+- ESP32-C6 DevKitC-1 (Arduino core 3.3 through the pinned pioarduino 55.03.311 release; Arduino CLI with core 3.x), Raspberry Pi Pico (RP2040) and Pico 2 W (RP2350) with arduino-pico (PlatformIO platform pinned to a commit; Arduino CLI core `rp2040:rp2040@6.4.0` installable from «Бібліотеки»). 16 boards in the hardware smoke builds. The RP2040/RP2350 ADC is read at 12 bits so analog scaling matches the ESP32 boards; Pico 2 W warns about RP2350 erratum E9 on digital inputs. PlatformIO Core 6.1.19 or newer is required (pioarduino refuses 6.1.18); CI moved to 6.1.19.
 - `boards.txt` gained a platform family column so PlatformIO platforms can be pinned URLs.
 - Five more boards on the existing toolchains: Arduino Nano with the new bootloader, Arduino Nano ATmega168, Wemos D1 mini, ESP-01/ESP-01S (GPIO0–3, no ADC) and ESP32-C3 SuperMini (13 boards in total, all in the hardware smoke builds).
 - Fixed: Arduino CLI builds for «Arduino Nano ATmega328P» used the new-bootloader FQBN while PlatformIO used the old bootloader; the profile is now explicitly the old bootloader (`cpu=atmega328old`) and the new one is a separate board.

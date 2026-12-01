@@ -29,7 +29,7 @@ jobs:
           python-version: '3.11'
       - run: npm install --no-audit --no-fund
       - run: npm run test:core
-      - run: pip install platformio==6.1.18
+      - run: pip install platformio==6.1.19
       - run: node scripts/hardware-smoke.cjs ${{ matrix.board }}
       - run: pio run -d build/hardware-smoke/${{ matrix.board }}
       - run: pio run -d build/hardware-smoke/${{ matrix.board }}-sensors

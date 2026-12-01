@@ -3,7 +3,7 @@
 Visual FBD programming IDE for microcontrollers. Current integrated baseline: **0.7.2-alpha.1**.
 
 ## Development
-Install Node.js 22+, Rust and Tauri Windows prerequisites. Install PlatformIO Core separately and ensure pio is on PATH; Arduino CLI requires installed board cores.
+Install Node.js 22+, Rust and Tauri Windows prerequisites. Install PlatformIO Core 6.1.19 or newer separately (the ESP32-C6 platform requires it) and ensure pio is on PATH; Arduino CLI requires installed board cores.
 
 - npm install
 - npm run dev
