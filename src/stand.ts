@@ -20,6 +20,9 @@ export type StandPart=
  |{kind:'buzzer';id:string;pin:number;blockId:string}
  |{kind:'stepper';id:string;pin:number;blockId:string}
  |{kind:'servo';id:string;pin:number;blockId:string}
+ |{kind:'motion';id:string;pin:number;blockId:string}
+ |{kind:'scale';id:string;pin:number;blockId:string;max:number}
+ |{kind:'shift';id:string;pin:number;blockId:string}
  |{kind:'strip';id:string;pin:number;blockId:string;count:number;color:string}
  |{kind:'digits';id:string;pin:number;blockId:string;model:'TM1637'|'MAX7219';digits:4|8;decimals:number};
 
@@ -40,7 +43,10 @@ export function standParts(p:Project):{inputs:StandPart[];outputs:StandPart[]}{
    case 'hcsr04':inputs.push({kind:'distance',id:b.id,pin:pinOf(b),blockId:b.id,min:HCSR04_MIN_CM,max:HCSR04_MAX_CM});break;
    case 'encoder':inputs.push({kind:'encoder',id:b.id,pin:pinOf(b),blockId:b.id});break;
    case 'buzzer':outputs.push({kind:'buzzer',id:b.id,pin:pinOf(b),blockId:b.id});break;
-   case 'stepper':outputs.push({kind:'stepper',id:b.id,pin:pinOf(b),blockId:b.id});break;
+   case 'stepper':case 'uln2003':outputs.push({kind:'stepper',id:b.id,pin:pinOf(b),blockId:b.id});break;
+   case 'pir':inputs.push({kind:'motion',id:b.id,pin:pinOf(b),blockId:b.id});break;
+   case 'hx711':inputs.push({kind:'scale',id:b.id,pin:pinOf(b),blockId:b.id,max:SCALE_MAX});break;
+   case 'hc595':outputs.push({kind:'shift',id:b.id,pin:pinOf(b),blockId:b.id});break;
    case 'servo':outputs.push({kind:'servo',id:b.id,pin:pinOf(b),blockId:b.id});break;
    case 'ws2812':outputs.push({kind:'strip',id:b.id,pin:pinOf(b),blockId:b.id,count:b.number??8,color:b.color??DEFAULT_COLOR});break;
    case 'tm1637':outputs.push({kind:'digits',id:b.id,pin:pinOf(b),blockId:b.id,model:'TM1637',digits:4,decimals:0});break;
@@ -86,5 +92,7 @@ export function segments(text:string):number[][]{
 }
 /** '#rrggbb' → wokwi-neopixel channel levels 0..1. */
 export const rgbLevels=(c:string)=>({r:parseInt(c.slice(1,3),16)/255,g:parseInt(c.slice(3,5),16)/255,b:parseInt(c.slice(5,7),16)/255});
+/** Upper end of the load slider for HX711 scales, in the user's calibrated units. */
+export const SCALE_MAX=5000;
 /** Strip pixels drawn on the stand; longer strips show this many and a count. */
 export const STRIP_SHOWN=24;

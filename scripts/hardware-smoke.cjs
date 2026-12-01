@@ -50,21 +50,28 @@ const sensorProject={version:1,blocks:sensorBlocks,wires:[]};validateBoard(senso
 const sensorCode=generate(sensorProject,{globals:['static volatile double smoke_sink = 0;'],loop:['  smoke_sink = '+sink(sensorBlocks)+';']});
 if(sensorDependencies(sensorCode,[board.platform,board.target]).length!==4)throw Error('Sensor smoke project must resolve DHT and DallasTemperature libraries');
 write(id+'-sensors',sensorCode,sensorBlocks.length);
-// Peripherals (buzzer, HC-SR04, KY-040, STEP/DIR) in their own project with fresh pins; boards with
-// few free GPIO compile the ones that fit.
-const periphBlocks=[],periphWires=[],periphUsed=new Set(),skipped=[];
-periphBlocks.push({id:'go',kind:'constant',pin:0,value:true,x:0,y:0},{id:'target',kind:'number',pin:0,value:false,number:200,x:0,y:0});
-for(const kind of ['buzzer','hcsr04','encoder','stepper']){
- const pins=autoPins(kind,{gpio:digitalPins(board),inputOnly:board.inputOnly,caution:board.caution},periphUsed);
- if(Object.keys(pins).length!==peripherals[kind].roles.length){skipped.push(kind);continue;}
- Object.values(pins).forEach(p=>periphUsed.add(p));
- const prm=peripherals[kind].param;
- periphBlocks.push({id:'p_'+kind,kind,pin:0,value:false,pins,x:0,y:0,...(prm?{[prm.field]:prm.default}:{})});
- for(const port of ports(kind))periphWires.push({source:inputType(kind)==='bool'?'go':'target',target:'p_'+kind,port});
+// Peripherals (buzzer, HC-SR04, KY-040, STEP/DIR, PIR, HX711, ULN2003, 74HC595) with fresh pins. What
+// does not fit goes into further projects (-peripherals2, -peripherals3, …) so every kind is compiled
+// on every board that can host it at all; kinds that need more pins than the board has are reported.
+let pending=['buzzer','hcsr04','encoder','stepper','pir','hx711','uln2003','hc595'];
+const tooBig=[];
+for(let round=1;pending.length;round++){
+ const periphBlocks=[],periphWires=[],periphUsed=new Set(),skipped=[];
+ periphBlocks.push({id:'go',kind:'constant',pin:0,value:true,x:0,y:0},{id:'target',kind:'number',pin:0,value:false,number:200,x:0,y:0});
+ for(const kind of pending){
+  const pins=autoPins(kind,{gpio:digitalPins(board),inputOnly:board.inputOnly,caution:board.caution},periphUsed);
+  if(Object.keys(pins).length!==peripherals[kind].roles.length){skipped.push(kind);continue;}
+  Object.values(pins).forEach(p=>periphUsed.add(p));
+  const prm=peripherals[kind].param;
+  periphBlocks.push({id:'p_'+kind,kind,pin:0,value:false,pins,x:0,y:0,...(prm?{[prm.field]:prm.default}:{})});
+  for(const port of ports(kind))periphWires.push({source:inputType(kind)==='bool'?'go':'target',target:'p_'+kind,port});
+ }
+ if(periphBlocks.length===2){tooBig.push(...skipped);break;}
+ const periphProject={version:1,blocks:periphBlocks,wires:periphWires};validateBoard(periphProject,id);
+ write(id+'-peripherals'+(round>1?round:''),generate(periphProject,{globals:['static volatile double smoke_sink = 0;'],loop:['  smoke_sink = '+(sink(periphBlocks)||'0')+';']}),periphBlocks.length);
+ pending=skipped;
 }
-const periphProject={version:1,blocks:periphBlocks,wires:periphWires};validateBoard(periphProject,id);
-if(skipped.length)console.log(id,'peripherals skipped for lack of free GPIO:',skipped.join(', '));
-write(id+'-peripherals',generate(periphProject,{globals:['static volatile double smoke_sink = 0;'],loop:['  smoke_sink = '+(sink(periphBlocks)||'0')+';']}),periphBlocks.length);
+if(tooBig.length)console.log(id,'peripherals that need more GPIO than the board has:',tooBig.join(', '));
 // Actuators and displays (2 servos, WS2812, TM1637, MAX7219) plus a PWM output, so servo LEDC
 // channels (ESP32) and the Servo timer (AVR) are compiled next to analogWrite.
 const dispBlocks=[],dispWires=[],dispUsed=new Set(),dispSkipped=[];
