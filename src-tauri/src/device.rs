@@ -47,9 +47,7 @@ async fn firmware_build(board: String, code: String, port: Option<String>, displ
   let backend=backend.as_deref().unwrap_or("platformio");
   if backend!="platformio" && backend!="arduino-cli" {return Err("Unknown compiler backend".into());}
   if backend=="arduino-cli" && with_display {return Err("LCDWiki LVGL build requires PlatformIO".into());}
-  let mut sensor_deps=Vec::new();
-  if code.lines().any(|l|l.trim()=="#include <DHT.h>"){sensor_deps.extend(["adafruit/DHT sensor library@1.4.6","adafruit/Adafruit Unified Sensor@1.1.15"]);}
-  if code.lines().any(|l|l.trim()=="#include <DallasTemperature.h>"){sensor_deps.extend(["paulstoffregen/OneWire@2.3.8","milesburton/DallasTemperature@3.11.0"]);}
+  let sensor_deps=sensor_dependencies(&code);
   if backend=="arduino-cli"&&!sensor_deps.is_empty(){return Err("Sensor projects currently require PlatformIO".into());}
   if backend=="arduino-cli" {
    let fqbn=match board.as_str(){
@@ -80,16 +78,11 @@ async fn firmware_build(board: String, code: String, port: Option<String>, displ
   let dir=tempfile::tempdir().map_err(|e|e.to_string())?;
   fs::create_dir(dir.path().join("src")).map_err(|e|e.to_string())?;
   fs::write(dir.path().join("src/main.cpp"), code).map_err(|e|e.to_string())?;
-  if with_display {
+  let base_ini=if with_display {
    fs::write(dir.path().join("src/display.cpp"), include_str!("../firmware/lcdwiki_display.cpp")).map_err(|e|e.to_string())?;
-   fs::write(dir.path().join("platformio.ini"), include_str!("../firmware/lcdwiki_platformio.ini")).map_err(|e|e.to_string())?;
-  } else { fs::write(dir.path().join("platformio.ini"), format!("[env:target]\nplatform = {}\nboard = {}\nframework = arduino\n",platform,target)).map_err(|e|e.to_string())?; }
-  if !sensor_deps.is_empty(){
-   let ini=dir.path().join("platformio.ini");let mut cfg=fs::read_to_string(&ini).map_err(|e|e.to_string())?;
-   let deps=sensor_deps.iter().map(|d|format!("    {}\n",d)).collect::<String>();
-   if with_display{cfg=cfg.replacen("lib_deps =\n",&format!("lib_deps =\n{}",deps),1);}else{cfg.push_str(&format!("\nlib_deps =\n{}",deps));}
-   fs::write(ini,cfg).map_err(|e|e.to_string())?;
-  }
+   include_str!("../firmware/lcdwiki_platformio.ini").to_string()
+  } else { format!("[env:target]\nplatform = {}\nboard = {}\nframework = arduino\n",platform,target) };
+  fs::write(dir.path().join("platformio.ini"), add_lib_deps(&base_ini,&sensor_deps)).map_err(|e|e.to_string())?;
   let mut cmd=Command::new("pio");
   cmd.current_dir(dir.path()).arg("run").stdin(Stdio::null());
   if let Some(name)=port {cmd.args(["-t","upload","--upload-port"]).arg(name);}

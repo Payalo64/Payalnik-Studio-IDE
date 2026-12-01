@@ -1,0 +1,8 @@
+# Sensor libraries resolved automatically for PlatformIO builds.
+# Format: <header included by generated code>|<PlatformIO library spec>
+# Single source of truth for the desktop build (src-tauri/src/firmware_config.rs)
+# and the CI smoke builds (scripts/hardware-smoke.cjs, scripts/firmware-smoke.mjs).
+DHT.h|adafruit/DHT sensor library@1.4.6
+DHT.h|adafruit/Adafruit Unified Sensor@1.1.15
+DallasTemperature.h|paulstoffregen/OneWire@2.3.8
+DallasTemperature.h|milesburton/DallasTemperature@3.11.0
