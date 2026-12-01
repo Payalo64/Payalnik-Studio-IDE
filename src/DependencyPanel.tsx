@@ -1,7 +1,7 @@
 import {useState} from 'react';
 import {invoke,isTauri} from '@tauri-apps/api/core';
 import {libraryCatalog} from './libraryCatalog';
-const cores=[{id:'avr',label:'Arduino AVR 1.8.6'},{id:'esp32',label:'Espressif ESP32 3.2.1'},{id:'esp8266',label:'ESP8266 3.1.2'}];
+const cores=[{id:'avr',label:'Arduino AVR 1.8.6'},{id:'esp32',label:'Espressif ESP32 3.2.1'},{id:'esp8266',label:'ESP8266 3.1.2'},{id:'rp2040',label:'Raspberry Pi Pico (arduino-pico) 6.4.0'}];
 const enabled=new Set(['adafruit-busio','neopixel','dfplayer','encoder','stepper','tft-espi']);
 export function DependencyPanel(){
  const [busy,setBusy]=useState(false),[log,setLog]=useState(''),[status,setStatus]=useState('');

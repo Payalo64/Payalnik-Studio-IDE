@@ -119,7 +119,7 @@ export function servoChannel(total:number,pwmPins:number,index:number):number{
  return ch>=2?ch:-1;
 }
 /** LEDC channel count per espressif32 PlatformIO board target (arduino-esp32 2.x numbering). */
-export const LEDC_CHANNELS:Record<string,number>={esp32dev:16,'esp32-s3-devkitc-1':8,'esp32-c3-devkitm-1':6};
+export const LEDC_CHANNELS:Record<string,number>={esp32dev:16,'esp32-s3-devkitc-1':8,'esp32-c3-devkitm-1':6,'esp32-c6-devkitc-1':6};
 const RT_SERVO=`#if defined(ARDUINO_ARCH_ESP32)
 #include <soc/soc_caps.h>
 #if defined(SOC_LEDC_SUPPORT_HS_MODE)

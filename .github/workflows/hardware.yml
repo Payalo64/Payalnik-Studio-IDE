@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        board: [esp32dev, esp32-s3-devkitc-1, esp32-c3-devkitm-1, esp32-c3-supermini, lcdwiki-e32r40t, nodemcuv2, d1_mini, esp01_1m, nanoatmega328, nanoatmega328new, nanoatmega168, uno, megaatmega2560]
+        board: [esp32dev, esp32-s3-devkitc-1, esp32-c3-devkitm-1, esp32-c3-supermini, lcdwiki-e32r40t, nodemcuv2, d1_mini, esp01_1m, nanoatmega328, nanoatmega328new, nanoatmega168, uno, megaatmega2560, esp32-c6-devkitc-1, rpipico, rpipico2w]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

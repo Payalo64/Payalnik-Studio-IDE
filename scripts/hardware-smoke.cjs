@@ -27,8 +27,8 @@ add('wflag','setBool',{variable:'flag'});wires.push({source:'dig',target:'wflag'
 add('wtotal','setNumber',{variable:'total'});wires.push({source:'adc',target:'wtotal',port:'a'});
 add('wlevel','setNumber',{variable:'level'});wires.push({source:'num',target:'wlevel',port:'a'});
 const project={version:1,blocks,wires,variables};validateBoard(project,id);
-const targets=Object.fromEntries(fs.readFileSync(path.join(__dirname,'..','src-tauri','firmware','boards.txt'),'utf8').split(/\r?\n/).map(l=>l.trim()).filter(l=>l&&!l.startsWith('#')).map(l=>l.split('|').map(x=>x.trim())).map(([bid,platform,target])=>[bid,{platform,target}]));
-if(!targets[id]||targets[id].target!==board.target||targets[id].platform.split('@')[0]!==board.platform)throw Error('boards.txt and src/boards.ts disagree for '+id);
+const targets=Object.fromEntries(fs.readFileSync(path.join(__dirname,'..','src-tauri','firmware','boards.txt'),'utf8').split(/\r?\n/).map(l=>l.trim()).filter(l=>l&&!l.startsWith('#')).map(l=>l.split('|').map(x=>x.trim())).map(([bid,family,platform,target])=>[bid,{family,platform,target}]));
+if(!targets[id]||targets[id].target!==board.target||targets[id].family!==board.platform)throw Error('boards.txt and src/boards.ts disagree for '+id);
 const sink=list=>list.filter(b=>outputType(b.kind)!==null).map(b=>'(double)v_'+b.id).join(' + ');
 function write(name,code,count){
  const dir=path.join('build','hardware-smoke',name);

@@ -2,11 +2,14 @@
 const SENSOR_DEPS: &str = include_str!("../firmware/sensor_deps.txt");
 const BOARDS: &str = include_str!("../firmware/boards.txt");
 
-/// Build target of a studio board: (PlatformIO platform@version, PlatformIO board, Arduino CLI FQBN).
-fn board_target(id: &str) -> Option<(&'static str, &'static str, &'static str)> {
+/// Build target of a studio board, from src-tauri/firmware/boards.txt.
+#[derive(Debug, PartialEq)]
+struct BoardTarget { family: &'static str, platform: &'static str, board: &'static str, fqbn: &'static str }
+
+fn board_target(id: &str) -> Option<BoardTarget> {
  BOARDS.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).find_map(|l| {
   let f: Vec<&'static str> = l.split('|').map(str::trim).collect();
-  (f.len() == 4 && f[0] == id).then(|| (f[1], f[2], f[3]))
+  (f.len() == 5 && f[0] == id).then(|| BoardTarget { family: f[1], platform: f[2], board: f[3], fqbn: f[4] })
  })
 }
 const LIB_DEPS_KEY: &str = "lib_deps =\n";
@@ -62,14 +65,20 @@ mod firmware_config_tests {
  }
  #[test]
  fn resolves_board_targets(){
-  assert_eq!(board_target("nanoatmega328"),Some(("atmelavr@5.1.0","nanoatmega328","arduino:avr:nano:cpu=atmega328old")));
-  assert_eq!(board_target("esp32-c3-supermini"),Some(("espressif32@6.10.0","esp32-c3-devkitm-1","esp32:esp32:esp32c3")));
-  assert_eq!(board_target("lcdwiki-e32r40t").map(|t|t.1),Some("esp32dev"));
+  assert_eq!(board_target("nanoatmega328"),Some(BoardTarget{family:"atmelavr",platform:"atmelavr@5.1.0",board:"nanoatmega328",fqbn:"arduino:avr:nano:cpu=atmega328old"}));
+  assert_eq!(board_target("esp32-c3-supermini").map(|t|(t.board,t.fqbn)),Some(("esp32-c3-devkitm-1","esp32:esp32:esp32c3")));
+  assert_eq!(board_target("lcdwiki-e32r40t").map(|t|t.board),Some("esp32dev"));
+  let pico=board_target("rpipico2w").unwrap();
+  assert_eq!(pico.family,"raspberrypi");assert!(pico.platform.starts_with("https://")&&pico.platform.contains(".git#"));
   assert_eq!(board_target("zx81"),None);
   assert_eq!(board_target("# Format: <studio board id>"),None);
   let ids:Vec<&str>=BOARDS.lines().filter(|l|!l.trim().is_empty()&&!l.starts_with('#')).map(|l|l.split('|').next().unwrap()).collect();
-  assert_eq!(ids.len(),13);
-  for id in ids { let (platform,_,fqbn)=board_target(id).unwrap(); assert!(platform.contains('@')); assert_eq!(fqbn.split(':').count()>=3,true); }
+  assert_eq!(ids.len(),16);
+  for id in ids {
+   let t=board_target(id).unwrap();
+   assert!(t.platform.starts_with(t.family)&&t.platform.contains('@')||t.platform.starts_with("https://"),"{}",id);
+   assert!(t.fqbn.split(':').count()>=3,"{}",id);
+  }
  }
  #[test]
  fn limits_platform_specific_libraries(){
