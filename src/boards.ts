@@ -1,5 +1,6 @@
 import {isSensor} from './sensors';
 import {usesPin,type Block,type Project} from './core';
+import {isPeripheral,peripheralPins,peripherals,type PeripheralKind} from './peripherals';
 export type BoardId='esp32dev'|'esp32-s3-devkitc-1'|'lcdwiki-e32r40t'|'esp32-c3-devkitm-1'|'nodemcuv2'|'nanoatmega328'|'uno'|'megaatmega2560';
 const range=(a:number,b:number)=>Array.from({length:b-a+1},(_,i)=>a+i);
 export type BoardProfile={name:string;gpio:number[];adc:number[];inputOnly:number[];caution:number[];pwm:number[];adcBits:number;platform:string;target:string;voltage:number};
@@ -25,6 +26,18 @@ export function validateBoard(p:Project,id:BoardId):string[]{
   if(b.kind==='input'&&id==='nanoatmega328'&&b.pin>=20)throw Error('A6/A7 are analog-only');
   if(b.kind==='adc'&&!board.adc.includes(b.pin))throw Error('GPIO '+b.pin+' has no ADC on selected profile');
   if(board.caution.includes(b.pin))warnings.push('GPIO '+b.pin+': boot, USB, serial or onboard peripheral conflict possible');
+ }
+ for(const b of p.blocks.filter(b=>isPeripheral(b.kind))){
+  const pb=b as Block&{kind:PeripheralKind};
+  for(const {role,pin} of peripheralPins(pb)){
+   if(!board.gpio.includes(pin))throw Error('GPIO '+pin+' unavailable on selected profile');
+   if(role.mode==='out'&&board.inputOnly.includes(pin))throw Error('GPIO '+pin+' is input-only');
+   if(id==='nodemcuv2'&&pin===17)throw Error('A0 is analog-only');
+   if(id==='nanoatmega328'&&pin>=20)throw Error('A6/A7 are analog-only');
+   if(board.caution.includes(pin))warnings.push('GPIO '+pin+': boot, USB, serial or onboard peripheral conflict possible');
+  }
+  if(pb.kind==='hcsr04'&&board.platform==='espressif32'||pb.kind==='hcsr04'&&board.platform==='espressif8266')warnings.push(peripherals.hcsr04.note!);
+  if(pb.kind==='buzzer'&&board.platform==='atmelavr')warnings.push(peripherals.buzzer.note!);
  }
  return warnings;
 }

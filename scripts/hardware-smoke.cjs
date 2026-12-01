@@ -5,6 +5,7 @@ const {extraBlocks}=require('../build/core-check/extraBlocks');
 const {signalBlocks}=require('../build/core-check/signalBlocks');
 const {statefulBlocks}=require('../build/core-check/statefulBlocks');
 const {sensors}=require('../build/core-check/sensors');
+const {autoPins,peripherals}=require('../build/core-check/peripherals');
 const {sensorDependencies,addLibDeps}=require('./sensor-deps.cjs');
 const id=process.argv[2];
 if(!Object.hasOwn(boards,id))throw Error('Unknown board');
@@ -47,3 +48,18 @@ const sensorProject={version:1,blocks:sensorBlocks,wires:[]};validateBoard(senso
 const sensorCode=generate(sensorProject,{globals:['static volatile double smoke_sink = 0;'],loop:['  smoke_sink = '+sink(sensorBlocks)+';']});
 if(sensorDependencies(sensorCode).length!==4)throw Error('Sensor smoke project must resolve DHT and DallasTemperature libraries');
 write(id+'-sensors',sensorCode,sensorBlocks.length);
+// Peripherals (buzzer, HC-SR04, KY-040, STEP/DIR) in their own project with fresh pins; boards with
+// few free GPIO compile the ones that fit.
+const periphBlocks=[],periphWires=[],periphUsed=new Set(),skipped=[];
+periphBlocks.push({id:'go',kind:'constant',pin:0,value:true,x:0,y:0},{id:'target',kind:'number',pin:0,value:false,number:200,x:0,y:0});
+for(const kind of ['buzzer','hcsr04','encoder','stepper']){
+ const pins=autoPins(kind,{gpio:board.gpio.filter(p=>!(id==='nodemcuv2'&&p===17)&&!(id==='nanoatmega328'&&p>=20)),inputOnly:board.inputOnly,caution:board.caution},periphUsed);
+ if(Object.keys(pins).length!==peripherals[kind].roles.length){skipped.push(kind);continue;}
+ Object.values(pins).forEach(p=>periphUsed.add(p));
+ const prm=peripherals[kind].param;
+ periphBlocks.push({id:'p_'+kind,kind,pin:0,value:false,pins,x:0,y:0,...(prm?{[prm.field]:prm.default}:{})});
+ for(const port of ports(kind))periphWires.push({source:inputType(kind)==='bool'?'go':'target',target:'p_'+kind,port});
+}
+const periphProject={version:1,blocks:periphBlocks,wires:periphWires};validateBoard(periphProject,id);
+if(skipped.length)console.log(id,'peripherals skipped for lack of free GPIO:',skipped.join(', '));
+write(id+'-peripherals',generate(periphProject,{globals:['static volatile double smoke_sink = 0;'],loop:['  smoke_sink = '+(sink(periphBlocks)||'0')+';']}),periphBlocks.length);
