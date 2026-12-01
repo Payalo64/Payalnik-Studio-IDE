@@ -16,7 +16,7 @@ export function generateCombined(logic:Project,display:UIProject):string{
   const b=logic.blocks.find(b=>b.id===w.signal);
   if(!b||!outputType(b.kind))throw Error('Invalid signal binding: '+w.id);
   const v='v_'+b.id;
-  if(w.kind==='label')updates.push('  lv_label_set_text_fmt('+w.id+', "%.2f", (double)'+v+');');
+  if(w.kind==='label')updates.push(outputType(b.kind)==='bool'?'  lv_label_set_text('+w.id+', '+v+' ? "ON" : "OFF");':'  lv_label_set_text_fmt('+w.id+', "%.2f", (double)'+v+');');
   else if(w.kind==='bar'||w.kind==='arc'||w.kind==='slider'||w.kind==='chart'){
    if(outputType(b.kind)!=='number')throw Error('Numeric signal required: '+w.id);
    const value='(int)constrain((double)'+v+', 0.0, 100.0)';

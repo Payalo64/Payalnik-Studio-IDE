@@ -6,10 +6,12 @@ export type UIProject={version:1;width:number;height:number;screens:Screen[]};
 export const newId=()=> 'u'+crypto.randomUUID().replaceAll('-','');
 export const newScreen=():Screen=>({id:newId(),name:'Screen',widgets:[]});
 export const newUI=():UIProject=>({version:1,width:480,height:320,screens:[newScreen()]});
+/** UI ids become C++ identifiers: reject C/C++ keywords and names the generators reserve (ui_init, ui_last, uint32_t, …). */
+export function isReservedUiId(v:string){return v.startsWith('ui_')||/^uint(8|16|32|64|ptr|max)?_t$/.test(v)||['union','unsigned','using','uint'].includes(v);}
 export function validateUI(p: UIProject){
  if(!p||p.version!==1||![p.width,p.height].every(v=>Number.isInteger(v)&&v>=64&&v<=2048)||!Array.isArray(p.screens)||!p.screens.length||p.screens.length>32)throw Error('Invalid UI project');
  const ids=new Set<string>();
- function id(v:string){if(typeof v!=='string'||!/^u[a-zA-Z0-9_]+$/.test(v)||ids.has(v))throw Error('Invalid or duplicate ID');ids.add(v);}
+ function id(v:string){if(typeof v!=='string'||!/^u[a-zA-Z0-9_]+$/.test(v)||isReservedUiId(v)||ids.has(v))throw Error('Invalid or duplicate ID');ids.add(v);}
  for(const s of p.screens){
   id(s.id);if(typeof s.name!=='string'||!Array.isArray(s.widgets)||s.widgets.length>256)throw Error('Invalid screen');
   for(const w of s.widgets){

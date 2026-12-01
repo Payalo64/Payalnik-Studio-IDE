@@ -1,9 +1,14 @@
 name: Hardware FBD smoke
 on:
   pull_request:
+    paths: ['src/**', 'scripts/**', 'src-tauri/firmware/**', 'package.json', '.github/workflows/hardware.yml']
   push:
     branches: [main]
+    paths: ['src/**', 'scripts/**', 'src-tauri/firmware/**', 'package.json', '.github/workflows/hardware.yml']
   workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
