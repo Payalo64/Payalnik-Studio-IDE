@@ -35,7 +35,7 @@ function write(name,code,count){
  fs.mkdirSync(path.join(dir,'src'),{recursive:true});
  fs.writeFileSync(path.join(dir,'src','main.cpp'),code);
  const ini=`[env:target]\nplatform = ${targets[id].platform}\nboard = ${targets[id].target}\nframework = arduino\n`;
- fs.writeFileSync(path.join(dir,'platformio.ini'),addLibDeps(ini,sensorDependencies(code,board.platform)));
+ fs.writeFileSync(path.join(dir,'platformio.ini'),addLibDeps(ini,sensorDependencies(code,[board.platform,board.target])));
  console.log(name,count+' FBD blocks',dir);
 }
 write(id,generate(project,{uiInputs:{switchui:'false',sliderui:'50.0'},globals:['static volatile double smoke_sink = 0;'],loop:['  smoke_sink = '+sink(blocks)+';']}),blocks.length);
@@ -48,7 +48,7 @@ const addSensor=(bid,kind,pin)=>sensorBlocks.push({id:bid,kind,pin,value:false,i
 addSensor('t22','dht22Temp',dht22);addSensor('h22','dht22Humidity',dht22);addSensor('ds','ds18b20Temp',ds18b20);addSensor('t11','dht11Temp',dht11);addSensor('h11','dht11Humidity',dht11);
 const sensorProject={version:1,blocks:sensorBlocks,wires:[]};validateBoard(sensorProject,id);
 const sensorCode=generate(sensorProject,{globals:['static volatile double smoke_sink = 0;'],loop:['  smoke_sink = '+sink(sensorBlocks)+';']});
-if(sensorDependencies(sensorCode,board.platform).length!==4)throw Error('Sensor smoke project must resolve DHT and DallasTemperature libraries');
+if(sensorDependencies(sensorCode,[board.platform,board.target]).length!==4)throw Error('Sensor smoke project must resolve DHT and DallasTemperature libraries');
 write(id+'-sensors',sensorCode,sensorBlocks.length);
 // Peripherals (buzzer, HC-SR04, KY-040, STEP/DIR) in their own project with fresh pins; boards with
 // few free GPIO compile the ones that fit.
@@ -85,5 +85,5 @@ const dispProject={version:1,blocks:dispBlocks,wires:dispWires};validateBoard(di
 if(dispSkipped.length)console.log(id,'displays skipped for lack of free GPIO:',dispSkipped.join(', '));
 const dispCode=generate(dispProject,{globals:['static volatile double smoke_sink = 0;'],loop:['  smoke_sink = (double)v_level;']});
 const wantLibs=(dispBlocks.some(b=>b.kind==='ws2812')?1:0)+(board.platform==='atmelavr'&&dispBlocks.some(b=>b.kind==='servo')?1:0);
-if(sensorDependencies(dispCode,board.platform).length!==wantLibs)throw Error('Display smoke project resolved unexpected libraries');
+if(sensorDependencies(dispCode,[board.platform,board.target]).length!==wantLibs)throw Error('Display smoke project resolved unexpected libraries');
 write(id+'-displays',dispCode,dispBlocks.length);

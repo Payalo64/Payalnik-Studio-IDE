@@ -15,17 +15,23 @@ fn board_target(id: &str) -> Option<BoardTarget> {
 const LIB_DEPS_KEY: &str = "lib_deps =\n";
 
 /// PlatformIO library specs required by the `#include` lines of generated code. A table line may
-/// end with `|platform,platform` to limit it to those PlatformIO platforms (`platform` may carry
-/// a `@version`).
-fn sensor_dependencies(code: &str, platform: &str) -> Vec<&'static str> {
- let platform = platform.split('@').next().unwrap_or("").trim();
+/// end with a filter of comma-separated tags matched against `tags` (the platform family and the
+/// PlatformIO board; a `@version` suffix is ignored): plain tags select, `!tag` excludes.
+fn sensor_dependencies(code: &str, tags: &[&str]) -> Vec<&'static str> {
+ let tags: Vec<&str> = tags.iter().map(|t| t.split('@').next().unwrap_or("").trim()).collect();
  let mut deps: Vec<&'static str> = Vec::new();
  for line in SENSOR_DEPS.lines() {
   let line = line.trim();
   if line.is_empty() || line.starts_with('#') { continue; }
   let mut fields = line.split('|');
   let (Some(header), Some(spec)) = (fields.next(), fields.next()) else { continue; };
-  if let Some(only) = fields.next() { if !only.split(',').any(|p| p.trim() == platform) { continue; } }
+  if let Some(filter) = fields.next() {
+   let (mut any, mut hit, mut excluded) = (false, false, false);
+   for f in filter.split(',').map(str::trim).filter(|f| !f.is_empty()) {
+    match f.strip_prefix('!') { Some(no) => excluded |= tags.contains(&no), None => { any = true; hit |= tags.contains(&f); } }
+   }
+   if excluded || (any && !hit) { continue; }
+  }
   let include = format!("#include <{}>", header.trim());
   let spec = spec.trim();
   if code.lines().any(|l| l.trim() == include) && !deps.contains(&spec) { deps.push(spec); }
@@ -56,10 +62,10 @@ mod firmware_config_tests {
  const DHT: &str = "adafruit/DHT sensor library@1.4.6";
  #[test]
  fn resolves_dependencies_from_exact_include_lines() {
-  assert!(sensor_dependencies("#include <Arduino.h>\n", "espressif32").is_empty());
-  assert!(sensor_dependencies("// #include <DHT.h>\n", "espressif32").is_empty());
-  assert_eq!(sensor_dependencies("#include <DHT.h>\r\n", "espressif32").len(), 2);
-  let both = sensor_dependencies("#include <DHT.h>\n  #include <OneWire.h>\n#include <DallasTemperature.h>\n#include <DHT.h>\n", "atmelavr@5.1.0");
+  assert!(sensor_dependencies("#include <Arduino.h>\n",&["espressif32"]).is_empty());
+  assert!(sensor_dependencies("// #include <DHT.h>\n",&["espressif32"]).is_empty());
+  assert_eq!(sensor_dependencies("#include <DHT.h>\r\n",&["espressif32"]).len(), 2);
+  let both = sensor_dependencies("#include <DHT.h>\n  #include <OneWire.h>\n#include <DallasTemperature.h>\n#include <DHT.h>\n",&["atmelavr@5.1.0"]);
   assert_eq!(both.len(), 4);
   assert_eq!(both[0], DHT);
  }
@@ -81,11 +87,20 @@ mod firmware_config_tests {
   }
  }
  #[test]
+ fn uses_patched_onewire_only_on_esp32_c6(){
+  let code="#include <OneWire.h>\n#include <DallasTemperature.h>\n";
+  let c6=sensor_dependencies(code,&["espressif32","esp32-c6-devkitc-1"]);
+  assert!(c6[0].starts_with("https://github.com/PaulStoffregen/OneWire.git#"),"{:?}",c6);
+  assert_eq!(c6.len(),2);
+  assert_eq!(sensor_dependencies(code,&["espressif32","esp32dev"])[0],"paulstoffregen/OneWire@2.3.8");
+  assert_eq!(sensor_dependencies(code,&["raspberrypi","rpipico"])[0],"paulstoffregen/OneWire@2.3.8");
+ }
+ #[test]
  fn limits_platform_specific_libraries(){
   let code="#if !defined(ARDUINO_ARCH_ESP32)\n#include <Servo.h>\n#endif\n#include <Adafruit_NeoPixel.h>\n";
-  assert_eq!(sensor_dependencies(code,"atmelavr@5.1.0"),vec!["adafruit/Adafruit NeoPixel@1.15.4","arduino-libraries/Servo@1.2.2"]);
-  assert_eq!(sensor_dependencies(code,"espressif32@6.10.0"),vec!["adafruit/Adafruit NeoPixel@1.15.4"]);
-  assert_eq!(sensor_dependencies(code,"espressif8266"),vec!["adafruit/Adafruit NeoPixel@1.15.4"]);
+  assert_eq!(sensor_dependencies(code,&["atmelavr@5.1.0"]),vec!["adafruit/Adafruit NeoPixel@1.15.4","arduino-libraries/Servo@1.2.2"]);
+  assert_eq!(sensor_dependencies(code,&["espressif32@6.10.0"]),vec!["adafruit/Adafruit NeoPixel@1.15.4"]);
+  assert_eq!(sensor_dependencies(code,&["espressif8266"]),vec!["adafruit/Adafruit NeoPixel@1.15.4"]);
  }
  #[test]
  fn inserts_into_crlf_display_config() {

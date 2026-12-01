@@ -1,10 +1,14 @@
 # Sensor and peripheral libraries resolved automatically for PlatformIO builds.
-# Format: <header included by generated code>|<PlatformIO library spec>[|<platform>,<platform>]
+# Format: <header included by generated code>|<PlatformIO library spec>[|<tag>,<tag>]
+# Tags match the platform family or the PlatformIO board; `!tag` excludes. Order matters: a
+# library listed before one that depends on it satisfies that dependency.
 # Single source of truth for the desktop build (src-tauri/src/firmware_config.rs)
 # and the CI smoke builds (scripts/hardware-smoke.cjs, scripts/firmware-smoke.mjs).
 DHT.h|adafruit/DHT sensor library@1.4.6
 DHT.h|adafruit/Adafruit Unified Sensor@1.1.15
-DallasTemperature.h|paulstoffregen/OneWire@2.3.8
+# OneWire 2.3.8 does not build for ESP32-C6; the fix (PR #155) is merged but not released yet.
+DallasTemperature.h|https://github.com/PaulStoffregen/OneWire.git#800f26f3ee6eb446a72e013785cac3700e54cc13|esp32-c6-devkitc-1
+DallasTemperature.h|paulstoffregen/OneWire@2.3.8|!esp32-c6-devkitc-1
 DallasTemperature.h|milesburton/DallasTemperature@3.11.0
 Adafruit_NeoPixel.h|adafruit/Adafruit NeoPixel@1.15.4
 # AVR only (the library declares atmelavr); ESP8266 has Servo.h in its core and ESP32 uses LEDC.
