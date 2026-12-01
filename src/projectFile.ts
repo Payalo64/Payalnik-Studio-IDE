@@ -2,6 +2,7 @@ import type {Project} from './core';
 import {boards,type BoardId} from './boards';
 import {newUI,validateUI,type UIProject} from './uiCore';
 import {isKind} from './kinds';
+import {validateVariables} from './variables';
 
 /** A free-text comment placed on the FBD canvas; it never reaches the firmware. */
 export type Note={id:string;text:string;x:number;y:number;w:number};
@@ -28,6 +29,7 @@ export function validateLogic(q:unknown):Project{
  if(!isObj(q)||q.version!==1||!Array.isArray(q.blocks)||!Array.isArray(q.wires))throw Error('Invalid project');
  for(const b of q.blocks)if(!isObj(b)||!isKind(b.kind)||typeof b.id!=='string'||!finite(b.x)||!finite(b.y))throw Error('Invalid project');
  for(const w of q.wires)if(!isObj(w)||typeof w.source!=='string'||typeof w.target!=='string'||typeof w.port!=='string')throw Error('Invalid project');
+ validateVariables(q.variables);
  return q as unknown as Project;
 }
 

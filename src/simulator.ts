@@ -4,8 +4,9 @@ import {isSignal,signalBlocks,freshSignal,type SignalState} from './signalBlocks
 import {isStateful,statefulBlocks,freshState,type RuntimeState} from './statefulBlocks';
 import {extraBlocks,isExtra,finiteOrZero} from './extraBlocks';
 import {generate,ports,type Project,type Block} from './core';
+import {isVarKind,varKinds,coerce,validateVariables,type Variable} from './variables';
 export type Signal=boolean|number;
-export type Frame={time:number;values:Record<string,Signal>};
+export type Frame={time:number;values:Record<string,Signal>;variables?:Record<string,Signal>};
 const clamp=(n:number,max:number)=>Math.max(0,Math.min(max,Math.trunc(n)));
 export class Simulator {
  private order:Block[]=[];
@@ -17,6 +18,8 @@ export class Simulator {
  private upDown=new Map<string,{up:boolean;down:boolean;count:number}>();
  private states=new Map<string,RuntimeState>();
  private time=0;
+ private varDefs:Variable[]=[];
+ private vars=new Map<string,Signal>();
  constructor(project:Project){
   const p=structuredClone(project);
   generate(p,{uiInputs:Object.fromEntries(p.blocks.filter(b=>b.kind==='uiBool'||b.kind==='uiNumber').map(b=>[b.id,'0']))});
@@ -25,19 +28,25 @@ export class Simulator {
   const done=new Set<string>();
   const visit=(b:Block)=>{if(done.has(b.id))return;for(const port of ports(b.kind))visit(blocks.get(this.sources.get(b.id+':'+port)!)!);done.add(b.id);this.order.push(b);};
   p.blocks.forEach(visit);
+  this.varDefs=validateVariables(p.variables);
+  this.resetVariables();
  }
- reset(){this.time=0;this.timers.clear();this.counters.clear();this.states.clear();this.signalStates.clear();this.pids.clear();this.upDown.clear();}
+ reset(){this.time=0;this.timers.clear();this.counters.clear();this.states.clear();this.signalStates.clear();this.pids.clear();this.upDown.clear();this.resetVariables();}
+ private resetVariables(){this.vars=new Map(this.varDefs.map(v=>[v.name,v.initial]));}
+ /** Values every variable holds now (after the last step). */
+ variables():Record<string,Signal>{return Object.fromEntries(this.vars);}
  step(inputs:Record<string,Signal>={},delta=100):Frame{
   if(!Number.isSafeInteger(delta)||delta<0||delta>60000||!Number.isSafeInteger(this.time+delta))throw Error('Invalid simulation time step');
   this.time+=delta;
   const values:Record<string,Signal>=Object.create(null);
+  const start=new Map(this.vars);
   for(const b of this.order){
    const arg=(port:string)=>values[this.sources.get(b.id+':'+port)!];
    const n=(port:string)=>Number(arg(port));
    const external=Object.hasOwn(inputs,b.id)?inputs[b.id]:undefined;
    const analog=(max:number)=>typeof external==='number'&&Number.isFinite(external)?clamp(external,max):0;
    let v:Signal=false;
-   if(isSensor(b.kind)){const d=sensors[b.kind];v=typeof external==='number'&&Number.isFinite(external)?Math.max(d.min,Math.min(d.max,external)):Math.max(0,d.min);}else if(b.kind==='pid'){const s=this.pids.get(b.id)??freshPID();v=pidStep(s,n('a'),n('b'),this.time,b.interval!,pidConfig(b.pid));this.pids.set(b.id,s);}else if(b.kind==='counterUD'){const s=this.upDown.get(b.id)??{up:false,down:false,count:0};const up=Boolean(arg('a')),down=Boolean(arg('b'));if(arg('reset'))s.count=0;else if((up&&!s.up)!==(down&&!s.down))s.count=Math.max(-2147483648,Math.min(2147483647,s.count+(up&&!s.up?1:-1)));s.up=up;s.down=down;v=s.count;this.upDown.set(b.id,s);}else if(isSignal(b.kind)){const state=this.signalStates.get(b.id)??freshSignal();v=finiteOrZero(signalBlocks[b.kind].evaluate(n('a'),state,this.time,b.interval!));this.signalStates.set(b.id,state);}else if(isStateful(b.kind)){const state=this.states.get(b.id)??freshState();v=statefulBlocks[b.kind].evaluate(Boolean(arg('a')),Boolean(arg('b')),state,this.time,b.interval??1);this.states.set(b.id,state);}else if(isExtra(b.kind)){v=extraBlocks[b.kind].evaluate(arg('a'),arg('b'));if(typeof v==='number')v=finiteOrZero(v);}else switch(b.kind){
+   if(isVarKind(b.kind)){const def=this.varDefs.find(d=>d.name===b.variable)!;if(varKinds[b.kind].read)v=start.get(def.name)!;else{v=coerce(def.type,arg('a'));this.vars.set(def.name,v);}}else if(isSensor(b.kind)){const d=sensors[b.kind];v=typeof external==='number'&&Number.isFinite(external)?Math.max(d.min,Math.min(d.max,external)):Math.max(0,d.min);}else if(b.kind==='pid'){const s=this.pids.get(b.id)??freshPID();v=pidStep(s,n('a'),n('b'),this.time,b.interval!,pidConfig(b.pid));this.pids.set(b.id,s);}else if(b.kind==='counterUD'){const s=this.upDown.get(b.id)??{up:false,down:false,count:0};const up=Boolean(arg('a')),down=Boolean(arg('b'));if(arg('reset'))s.count=0;else if((up&&!s.up)!==(down&&!s.down))s.count=Math.max(-2147483648,Math.min(2147483647,s.count+(up&&!s.up?1:-1)));s.up=up;s.down=down;v=s.count;this.upDown.set(b.id,s);}else if(isSignal(b.kind)){const state=this.signalStates.get(b.id)??freshSignal();v=finiteOrZero(signalBlocks[b.kind].evaluate(n('a'),state,this.time,b.interval!));this.signalStates.set(b.id,state);}else if(isStateful(b.kind)){const state=this.states.get(b.id)??freshState();v=statefulBlocks[b.kind].evaluate(Boolean(arg('a')),Boolean(arg('b')),state,this.time,b.interval??1);this.states.set(b.id,state);}else if(isExtra(b.kind)){v=extraBlocks[b.kind].evaluate(arg('a'),arg('b'));if(typeof v==='number')v=finiteOrZero(v);}else switch(b.kind){
     case 'input':case 'uiBool':v=external===true;break;
     case 'adc':v=analog(4095);break;
     case 'uiNumber':v=analog(100);break;
@@ -69,6 +78,6 @@ export class Simulator {
    if(typeof v==='number'&&!Number.isFinite(v))throw Error('Nonfinite signal: '+b.id);
    values[b.id]=v;
   }
-  return {time:this.time,values};
+  return {time:this.time,values,variables:this.variables()};
  }
 }
