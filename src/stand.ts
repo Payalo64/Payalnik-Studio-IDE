@@ -24,9 +24,11 @@ export type StandPart=
  |{kind:'stepper';id:string;pin:number;blockId:string}
  |{kind:'servo';id:string;pin:number;blockId:string}
  |{kind:'i2c';id:string;pin:number;model:string;address:number;element:string|null;channels:I2cChannel[]}
+ |{kind:'rfid';id:string;pin:number;blockId:string}
+ |{kind:'sd';id:string;pin:number;blockId:string}
  |{kind:'motion';id:string;pin:number;blockId:string}
  |{kind:'scale';id:string;pin:number;blockId:string;max:number}
- |{kind:'shift';id:string;pin:number;blockId:string}
+ |{kind:'shift';id:string;pin:number;blockId:string;label:string}
  |{kind:'strip';id:string;pin:number;blockId:string;count:number;color:string}
  |{kind:'digits';id:string;pin:number;blockId:string;model:'TM1637'|'MAX7219';digits:4|8;decimals:number};
 
@@ -48,9 +50,11 @@ export function standParts(p:Project):{inputs:StandPart[];outputs:StandPart[]}{
    case 'encoder':inputs.push({kind:'encoder',id:b.id,pin:pinOf(b),blockId:b.id});break;
    case 'buzzer':outputs.push({kind:'buzzer',id:b.id,pin:pinOf(b),blockId:b.id});break;
    case 'stepper':case 'uln2003':outputs.push({kind:'stepper',id:b.id,pin:pinOf(b),blockId:b.id});break;
+   case 'rfid':inputs.push({kind:'rfid',id:b.id,pin:pinOf(b),blockId:b.id});break;
+   case 'sdlog':inputs.push({kind:'sd',id:b.id,pin:pinOf(b),blockId:b.id});break;
    case 'pir':inputs.push({kind:'motion',id:b.id,pin:pinOf(b),blockId:b.id});break;
    case 'hx711':inputs.push({kind:'scale',id:b.id,pin:pinOf(b),blockId:b.id,max:SCALE_MAX});break;
-   case 'hc595':outputs.push({kind:'shift',id:b.id,pin:pinOf(b),blockId:b.id});break;
+   case 'hc595':outputs.push({kind:'shift',id:b.id,pin:pinOf(b),blockId:b.id,label:'74HC595 GPIO '+pinOf(b)});break;
    case 'servo':outputs.push({kind:'servo',id:b.id,pin:pinOf(b),blockId:b.id});break;
    case 'ws2812':outputs.push({kind:'strip',id:b.id,pin:pinOf(b),blockId:b.id,count:b.number??8,color:b.color??DEFAULT_COLOR});break;
    case 'tm1637':outputs.push({kind:'digits',id:b.id,pin:pinOf(b),blockId:b.id,model:'TM1637',digits:4,decimals:0});break;
@@ -60,6 +64,7 @@ export function standParts(p:Project):{inputs:StandPart[];outputs:StandPart[]}{
   }
  }
  addI2c(p,inputs);
+ for(const b of p.blocks)if(b.kind==='i2cPort'){const d=p.i2c?.devices.find(x=>x.id===b.device);outputs.push({kind:'shift',id:b.id,pin:p.i2c?.bus.sda??0,blockId:b.id,label:'PCF8574 0x'+(d?.address??0).toString(16)});}
  return {inputs,outputs};
 }
 

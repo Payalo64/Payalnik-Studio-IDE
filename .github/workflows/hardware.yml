@@ -36,6 +36,7 @@ jobs:
       - run: for d in build/hardware-smoke/${{ matrix.board }}-peripherals*; do pio run -d "$d" || exit 1; done
       - run: pio run -d build/hardware-smoke/${{ matrix.board }}-displays
       - run: for d in build/hardware-smoke/${{ matrix.board }}-i2c*; do [ -d "$d" ] || continue; pio run -d "$d" || exit 1; done
+      - run: if [ -d build/hardware-smoke/${{ matrix.board }}-spi ]; then pio run -d build/hardware-smoke/${{ matrix.board }}-spi; fi
       - uses: actions/upload-artifact@v4
         with:
           name: firmware-smoke-${{ matrix.board }}

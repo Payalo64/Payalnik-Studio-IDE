@@ -57,7 +57,7 @@ describe('I2C validation',()=>{
 describe('I2C drivers and measurements',()=>{
  for(const model of Object.keys(i2cCatalog) as I2cModel[])it(model+' generates initialization',()=>{
   const r=i2cDrivers([{id:'test',model,address:i2cCatalog[model].addresses[0]}]);
-  expect(r.includes).toHaveLength(model==='BH1750'?0:1);expect(r.globals.join(' ')).toContain('studio_i2c_0_ready = false');expect(r.setup[0]).toContain('studio_i2c_0.begin(');
+  expect(r.includes).toHaveLength(i2cCatalog[model].header?1:0);expect(r.globals.join(' ')).toContain('studio_i2c_0_ready = false');expect(r.setup[0]).toContain('studio_i2c_0.begin(');
  });
  it('deduplicates headers but not instances',()=>{
   const r=i2cDrivers([{id:'a',model:'BME280',address:118},{id:'b',model:'BME280',address:119}]);
