@@ -50,7 +50,8 @@ export function validateTftDisplays(list:unknown):TftDisplay[]{
 export function tftFirmware(list:TftDisplay[]){
  if(!list.length)return {includes:[],globals:[],setup:[]};
  const includes=['#include <Adafruit_GFX.h>',...new Set(list.map(d=>'#include <'+tftModels[d.model].header+'>'))];
- const globals=list.map((d,i)=>'static '+tftModels[d.model].cls+' studio_tft_'+i+'('+d.pins.cs+', '+d.pins.dc+', '+d.pins.rst+');');
+ // Casts keep GPIO 0 from reading as a null SPIClass* (the (SPIClass*, dc, cs, rst) constructor).
+ const globals=list.map((d,i)=>'static '+tftModels[d.model].cls+' studio_tft_'+i+'((int16_t)'+d.pins.cs+', (int16_t)'+d.pins.dc+', (int16_t)'+d.pins.rst+');');
  globals.push('static void studio_tft_text(Adafruit_GFX &d, uint8_t col, uint8_t row, const char *s, uint16_t fg) { d.setTextColor(fg, 0x0000); d.setCursor(col * '+TFT_CELL.w+', row * '+TFT_CELL.h+'); d.print(s); }');
  const setup=list.flatMap((d,i)=>{const n='studio_tft_'+i;return ['  '+n+'.begin();','  '+n+'.setRotation('+d.rotation+');','  '+n+'.fillScreen(0x0000);','  '+n+'.setTextSize(2);','  '+n+'.setTextWrap(false);'];});
  return {includes,globals,setup};

@@ -19,6 +19,9 @@ describe('colour display geometry',()=>{
   expect(tftGeometry({...ili,rotation:0})).toEqual({kind:'tft',cols:20,rows:20});
   expect(tftGeometry(gc)).toEqual({kind:'tft',cols:20,rows:15});
  });
+ it('does not let GPIO 0 pick the SPIClass* constructor',()=>{
+  expect(generate({version:1,blocks:[],wires:[],displays:[{...ili,pins:{cs:0,dc:1,rst:2}}]})).toContain('studio_tft_0((int16_t)0, (int16_t)1, (int16_t)2);');
+ });
  it('converts colours to RGB565',()=>{expect(rgb565('#ffffff')).toBe(0xffff);expect(rgb565('#ff0000')).toBe(0xf800);expect(rgb565('#00ff00')).toBe(0x07e0);expect(rgb565('#0000ff')).toBe(0x001f);});
  it('validates the display list',()=>{
   expect(validateTftDisplays(undefined)).toEqual([]);
@@ -33,7 +36,7 @@ describe('colour display text',()=>{
  it('prints through Adafruit GFX with the field colour',()=>{
   const c=generate(scheme([text('a','ili',{row:2,col:3,width:8,text:'Pi=',decimals:3,color:'#ff8000'}),text('b','gc')]));
   expect(c).toContain('#include <Adafruit_GFX.h>');expect(c).toContain('#include <Adafruit_ILI9341.h>');expect(c).toContain('#include <Adafruit_GC9A01A.h>');
-  expect(c).toContain('static Adafruit_ILI9341 studio_tft_0(5, 16, 17);');expect(c).toContain('static Adafruit_GC9A01A studio_tft_1(25, 26, 27);');
+  expect(c).toContain('static Adafruit_ILI9341 studio_tft_0((int16_t)5, (int16_t)16, (int16_t)17);');expect(c).toContain('static Adafruit_GC9A01A studio_tft_1((int16_t)25, (int16_t)26, (int16_t)27);');
   expect(c).toContain('studio_tft_0.setRotation(1);');expect(c).toContain('studio_tft_0.setTextSize(2);');
   expect(c).toContain('studio_tft_text(studio_tft_0, 3, 2, line, 0xFC00);');expect(c).toContain('studio_tft_text(studio_tft_1, 0, 0, line, 0xFFFF);');
  });
