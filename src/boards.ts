@@ -17,7 +17,7 @@ const esp8266={gpio:[0,1,2,3,4,5,12,13,14,15,16,17],adc:[17],inputOnly:[17],anal
 /** Pico boards: GP0–GP22 and GP26–GP28 on the header (GP23–25 and GP29 are internal). */
 const pico=(name:string,target:string):BoardProfile=>({name,gpio:[...range(0,22),26,27,28],adc:[26,27,28],inputOnly:[],analogOnly:[],caution:[],pwm:[...range(0,22),26,27,28],adcBits:12,platform:'raspberrypi',target,voltage:3.3});
 /** Peripheral kinds a limited board (ATtiny85: 8 KB flash, 512 B RAM) can host: no libraries. */
-export const LIMITED_PERIPHERALS=['buzzer','hcsr04','encoder','stepper','pir','hx711','uln2003','hc595','tm1637','max7219','dfplayer'];
+export const LIMITED_PERIPHERALS=['buzzer','hcsr04','encoder','stepper','pir','hx711','uln2003','hc595','tm1637','max7219','dfplayer','keypad','hc165'];
 export const LIMITED_BLOCKS=24;
 export const boards:Record<BoardId,BoardProfile>={
  attiny85:{name:'ATtiny85 8 МГц (ISP-програматор, базові блоки)',gpio:[0,1,2,3,4],adc:[2,3,4],inputOnly:[],analogOnly:[],caution:[],pwm:[0,1,4],adcBits:10,platform:'atmelavr',target:'attiny85',voltage:5,limited:true},

@@ -3,7 +3,7 @@ import type {Project} from './core';
 import type {Frame,Signal} from './simulator';
 import {boards,type BoardId} from './boards';
 import {standParts,sensorDefault,asBool,duty,ledColor,segments,rgbLevels,STRIP_SHOWN,type StandPart} from './stand';
-import {tm1637Text,max7219Text} from './peripherals';
+import {tm1637Text,max7219Text,KEYPAD_KEYS,keypadCode} from './peripherals';
 import {displayText} from './displayText';
 import {glyph} from './font5x7';
 
@@ -70,6 +70,12 @@ export function StandView({project,board,inputs,setInput,frame}:{project:Project
     <WokwiPart tag="wokwi-hx711" label={'HX711 GPIO '+part.pin} props={{type:'5kg'}}/>
     <label className="stand-slider">Навантаження <b className="mono">{v}</b><input type="range" min={0} max={part.max} value={v} onChange={e=>setInput(part.blockId,Number(e.target.value))}/></label>
     <span className="stand-state mono">{Number(value(part.blockId)??0).toFixed(1)}</span></>;}
+   case 'keypad':{const held=Number(inputs[part.blockId]??-1),out=Number(value(part.blockId)??-1);return <>
+    <span className="stand-keypad" role="group" aria-label={'Клавіатура 4×4 GPIO '+part.pin}>{KEYPAD_KEYS.map(k=>{const code=keypadCode(k);return <button key={k} className={held===code?'on':''} aria-pressed={held===code} onPointerDown={()=>setInput(part.blockId,code)} onPointerUp={()=>setInput(part.blockId,-1)} onPointerLeave={()=>{if(held===code)setInput(part.blockId,-1);}} onKeyDown={e=>{if(e.key===' '||e.key==='Enter')setInput(part.blockId,code);}} onKeyUp={()=>setInput(part.blockId,-1)}>{k}</button>;})}</span>
+    <span className={'stand-state mono'+(out>=0?' on':'')}>{out>=0?'код '+out:'—'}</span></>;}
+   case 'switches':{const v=Number(inputs[part.blockId]??0);return <>
+    <span className="stand-switches" role="group" aria-label={'74HC165 GPIO '+part.pin}>{Array.from({length:part.count},(_,k)=><label key={k} title={'Регістр '+(Math.floor(k/8)+1)+', D'+(k%8)}><input type="checkbox" checked={Boolean(v>>>k&1)} onChange={e=>setInput(part.blockId,(e.target.checked?v|1<<k:v&~(1<<k))>>>0)}/>{k}</label>)}</span>
+    <span className="stand-state mono">{Number(value(part.blockId)??0)}</span></>;}
    default:return null;
   }
  };

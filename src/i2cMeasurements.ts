@@ -9,13 +9,14 @@ const expressions:Record<I2cModel,Record<string,string>>={
  MPU6050:{accelX:'a.acceleration.x',accelY:'a.acceleration.y',accelZ:'a.acceleration.z',gyroX:'g.gyro.x',gyroY:'g.gyro.y',gyroZ:'g.gyro.z'},
  PCF8574:{port:'@.read()'},
  LCD1602:{},LCD2004:{},SSD1306:{},
- DS3231:{hour:'now.hour()',minute:'now.minute()',second:'now.second()'}
+ DS3231:{hour:'now.hour()',minute:'now.minute()',second:'now.second()'},
+ DS1307:{hour:'now.hour()',minute:'now.minute()',second:'now.second()'}
 };
 /** A function returning one measurement of device <index>, NAN when the device is absent or the read fails. */
 export function i2cMeasurement(model:I2cModel,index:number,measurement:string){
  if(!Number.isSafeInteger(index)||index<0||!Object.hasOwn(i2cCatalog,model)||!Object.hasOwn(expressions[model],measurement))throw Error('Invalid I2C measurement');
  const n='studio_i2c_'+index;
- const prefix=model==='AHT20'?'sensors_event_t h, t; if (!'+n+'.getEvent(&h, &t)) return NAN; ':model==='MPU6050'?'sensors_event_t a, g, t; if (!'+n+'.getEvent(&a, &g, &t)) return NAN; ':model==='DS3231'?'DateTime now = '+n+'.now(); ':'';
+ const prefix=model==='AHT20'?'sensors_event_t h, t; if (!'+n+'.getEvent(&h, &t)) return NAN; ':model==='MPU6050'?'sensors_event_t a, g, t; if (!'+n+'.getEvent(&a, &g, &t)) return NAN; ':model==='DS3231'||model==='DS1307'?'DateTime now = '+n+'.now(); ':'';
  const expr=expressions[model][measurement].replaceAll('@',n);
  const name=n+'_'+measurement;
  return {name,code:'static double '+name+'() { if (!'+n+'_ready) return NAN; '+prefix+'double v = '+expr+'; return isfinite(v)'+(model==='BH1750'?' && v >= 0':'')+' ? v : NAN; }'};

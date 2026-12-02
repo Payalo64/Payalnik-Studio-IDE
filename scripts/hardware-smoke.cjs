@@ -7,6 +7,7 @@ const {statefulBlocks}=require('../build/core-check/statefulBlocks');
 const {sensors}=require('../build/core-check/sensors');
 const {autoPins,peripherals}=require('../build/core-check/peripherals');
 const {sensorDependencies,addLibDeps}=require('./sensor-deps.cjs');
+const {inoSketch}=require('../build/core-check/inoExport');
 const id=process.argv[2];
 if(!Object.hasOwn(boards,id))throw Error('Unknown board');
 const board=boards[id],used=new Set();
@@ -50,6 +51,10 @@ function write(name,code,count){
  fs.mkdirSync(path.join(dir,'sketch'),{recursive:true});
  fs.writeFileSync(path.join(dir,'sketch','sketch.ino'),'// Payalnik Studio: firmware is in studio_main.cpp\n');
  fs.writeFileSync(path.join(dir,'sketch','studio_main.cpp'),code);
+ // The «Експорт INO» file: one .ino with forward declarations (see src/inoExport.ts).
+ fs.mkdirSync(path.join(dir,'ino'),{recursive:true});
+ fs.writeFileSync(path.join(dir,'ino','ino.ino'),inoSketch(code));
+ fs.writeFileSync(path.join(dir,'libs.txt'),sensorDependencies(code,[board.platform,board.target]).length+'\n');
  if(!cliOnly){
   fs.mkdirSync(path.join(dir,'src'),{recursive:true});
   fs.writeFileSync(path.join(dir,'src','main.cpp'),code);
@@ -79,7 +84,7 @@ write(id+'-sensors',sensorCode,sensorBlocks.length);
 // Peripherals (buzzer, HC-SR04, KY-040, STEP/DIR, PIR, HX711, ULN2003, 74HC595, DFPlayer) with fresh pins. What
 // does not fit goes into further projects (-peripherals2, -peripherals3, …) so every kind is compiled
 // on every board that can host it at all; kinds that need more pins than the board has are reported.
-let pending=['buzzer','hcsr04','encoder','stepper','pir','hx711','uln2003','hc595','dfplayer'];
+let pending=['buzzer','hcsr04','encoder','stepper','pir','hx711','uln2003','hc595','dfplayer','keypad','hc165'];
 const tooBig=[];
 for(let round=1;pending.length;round++){
  const periphBlocks=[],periphWires=[],periphUsed=new Set(),skipped=[];
@@ -125,10 +130,11 @@ write(id+'-displays',dispCode,dispBlocks.length);
 if(id!=='lcdwiki-e32r40t'&&!restricted){
  const {i2cCatalog}=require('../build/core-check/i2cCatalog');
  const {i2cDefaultPins}=require('../build/core-check/i2cBus');
- const address={BME280:0x76,BMP280:0x77,AHT20:0x38,BH1750:0x23,INA219:0x40,ADS1115:0x48,MPU6050:0x69,DS3231:0x68,PCF8574:0x20,LCD1602:0x27,LCD2004:0x3f,SSD1306:0x3c};
+ const address={BME280:0x76,BMP280:0x77,AHT20:0x38,BH1750:0x23,INA219:0x40,ADS1115:0x48,MPU6050:0x69,DS3231:0x68,DS1307:0x68,PCF8574:0x20,LCD1602:0x27,LCD2004:0x3f,SSD1306:0x3c};
  const [sda,scl]=i2cDefaultPins(id);
  const models=Object.keys(i2cCatalog);
- const groups=board.platform==='atmelavr'?models.map(m=>[m]):[models];
+ // DS1307 and DS3231 share address 0x68, so DS1307 gets its own project everywhere.
+ const groups=board.platform==='atmelavr'?models.map(m=>[m]):[models.filter(m=>m!=='DS1307'),['DS1307']];
  for(const group of groups){
   const devices=group.map(model=>({id:'dev_'+model,model,address:address[model]}));
   const i2cBlocks=devices.flatMap(d=>Object.keys(i2cCatalog[d.model].measurements).map(m=>({id:'i2c_'+d.model+'_'+m,kind:'i2cRead',pin:0,value:false,device:d.id,measurement:m,interval:500,x:0,y:0})));
@@ -151,7 +157,7 @@ if(id!=='lcdwiki-e32r40t'&&!restricted){
   const i2cProject={version:1,blocks:i2cBlocks,wires:i2cWires,i2c:{bus:{sda,scl,frequency:100000},devices}};
   validateBoard(i2cProject,id);
   const code=generate(i2cProject,{globals:['static volatile double smoke_sink = 0;'],loop:['  smoke_sink = '+sink(i2cBlocks)+';']});
-  write(id+'-i2c'+(groups.length>1?'-'+group[0].toLowerCase():''),code,i2cBlocks.length);
+  write(id+'-i2c'+(group.length===1?'-'+group[0].toLowerCase():''),code,i2cBlocks.length);
  }
 }
 // SPI modules (MFRC522, SD logger) on the board's hardware SPI bus.

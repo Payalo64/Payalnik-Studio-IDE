@@ -33,6 +33,8 @@ export type StandPart=
  |{kind:'motion';id:string;pin:number;blockId:string}
  |{kind:'scale';id:string;pin:number;blockId:string;max:number}
  |{kind:'shift';id:string;pin:number;blockId:string;label:string}
+ |{kind:'keypad';id:string;pin:number;blockId:string}
+ |{kind:'switches';id:string;pin:number;blockId:string;count:number}
  |{kind:'strip';id:string;pin:number;blockId:string;count:number;color:string}
  |{kind:'digits';id:string;pin:number;blockId:string;model:'TM1637'|'MAX7219';digits:4|8;decimals:number};
 
@@ -58,6 +60,8 @@ export function standParts(p:Project):{inputs:StandPart[];outputs:StandPart[]}{
    case 'rfid':inputs.push({kind:'rfid',id:b.id,pin:pinOf(b),blockId:b.id});break;
    case 'sdlog':inputs.push({kind:'sd',id:b.id,pin:pinOf(b),blockId:b.id});break;
    case 'pir':inputs.push({kind:'motion',id:b.id,pin:pinOf(b),blockId:b.id});break;
+   case 'keypad':inputs.push({kind:'keypad',id:b.id,pin:pinOf(b),blockId:b.id});break;
+   case 'hc165':inputs.push({kind:'switches',id:b.id,pin:pinOf(b),blockId:b.id,count:8*(b.number??1)});break;
    case 'hx711':inputs.push({kind:'scale',id:b.id,pin:pinOf(b),blockId:b.id,max:SCALE_MAX});break;
    case 'hc595':outputs.push({kind:'shift',id:b.id,pin:pinOf(b),blockId:b.id,label:'74HC595 GPIO '+pinOf(b)});break;
    case 'servo':outputs.push({kind:'servo',id:b.id,pin:pinOf(b),blockId:b.id});break;
@@ -75,7 +79,7 @@ export function standParts(p:Project):{inputs:StandPart[];outputs:StandPart[]}{
  return {inputs,outputs};
 }
 
-const I2C_ELEMENTS:Record<string,string>={MPU6050:'wokwi-mpu6050',DS3231:'wokwi-ds1307'};
+const I2C_ELEMENTS:Record<string,string>={MPU6050:'wokwi-mpu6050',DS3231:'wokwi-ds1307',DS1307:'wokwi-ds1307'};
 function addI2c(p:Project,inputs:StandPart[]){
  if(!p.i2c)return;
  for(const d of p.i2c.devices){
