@@ -148,3 +148,24 @@ if(id!=='lcdwiki-e32r40t'){
   write(id+'-spi',code,spiBlocks.length);
  }
 }
+// Colour SPI displays (ILI9341, GC9A01) with two text fields each. AVR builds one display per
+// project (flash); ATmega168 has no room for GFX.
+{
+ const {spiPins}=require('../build/core-check/spiBus');
+ const s=spiPins[id];
+ if(s&&id!=='nanoatmega168'){
+  const groups=board.platform==='atmelavr'?[['ILI9341'],['GC9A01']]:[['ILI9341','GC9A01']];
+  for(const group of groups){
+   const reserved=new Set([s.mosi,s.miso,s.sck,...(board.platform==='atmelavr'?[board.target==='megaatmega2560'?53:10]:[])]);
+   const free=digitalPins(board).filter(p=>!board.inputOnly.includes(p)&&!reserved.has(p));
+   const pick=[...free.filter(p=>!board.caution.includes(p)),...free.filter(p=>board.caution.includes(p))];
+   if(pick.length<3*group.length){console.log(id,'TFT smoke skips',group.join('+'),'(not enough GPIO)');continue;}
+   const displays=group.map((model,i)=>({id:'tft_'+model,model,rotation:i%2?0:1,pins:{cs:pick[3*i],dc:pick[3*i+1],rst:pick[3*i+2]}}));
+   const tftBlocks=[{id:'val',kind:'number',pin:0,value:false,number:21.5,x:0,y:0}],tftWires=[];
+   for(const d of displays)for(const row of [0,1]){const bid='txt_'+d.model+'_'+row;tftBlocks.push({id:bid,kind:'i2cText',pin:0,value:false,device:d.id,interval:250,screen:{row,col:0,width:10,text:row?'T=':'',decimals:1,...(row?{color:'#ffd166'}:{})},x:0,y:0});tftWires.push({source:'val',target:bid,port:'a'});}
+   const proj={version:1,blocks:tftBlocks,wires:tftWires,displays};
+   validateBoard(proj,id);
+   write(id+'-tft'+(groups.length>1?'-'+group[0].toLowerCase():''),generate(proj,{globals:['static volatile double smoke_sink = 0;'],loop:['  smoke_sink = (double)v_val;']}),tftBlocks.length);
+  }
+ }
+}

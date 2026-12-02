@@ -4,7 +4,7 @@
  * min/max/initial are the virtual stand's slider range and starting value.
  */
 /** Text displays: HD44780 behind a PCF8574 backpack (lcd) or SSD1306 128×64 with a 6×8 character grid (oled). */
-export type DisplayGeometry={kind:'lcd'|'oled';cols:number;rows:number};
+export type DisplayGeometry={kind:'lcd'|'oled'|'tft';cols:number;rows:number};
 export type Measurement={label:string;unit:string;min:number;max:number;initial:number;step:number};
 const m=(label:string,unit:string,min:number,max:number,initial:number,step=0.1):Measurement=>({label,unit,min,max,initial,step});
 const temperature=m('Температура','°C',-40,85,22),humidity=m('Вологість','%RH',0,100,45),pressure=m('Тиск','гПа',300,1100,1013);

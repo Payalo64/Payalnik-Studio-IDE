@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Colour SPI displays ILI9341 (320×240) and GC9A01 (240×240 round), up to two per scheme, through Adafruit GFX 1.13.0 / ILI9341 1.7.0 / GC9A01A 1.2.0 (released together). «Кольорові дисплеї (SPI)» in the sidebar sets CS/DC/RST (free pins suggested) and rotation; the same «ДИСПЛЕЙ ◂ ТЕКСТ» fields work on them with a per-field colour on a 12×16 character grid (text size 2). Pins are checked against every other use and the SPI bus; ATmega168 is rejected (flash). The stand draws the screen at real resolution, round for GC9A01.
 - Text displays on the I²C bus without libraries: LCD1602/LCD2004 (HD44780 behind a PCF8574 backpack) and SSD1306 128×64 OLED (own page-mode driver, 5×7 font, 21×8 characters). «ДИСПЛЕЙ ◂ ТЕКСТ» blocks show «label + number» at a row/column with a field width and decimals, redraw only on change and at most every N ms; fields are checked against the display size and for overlaps. The virtual stand draws the LCD characters and the OLED pixels with the same font as the firmware; a host harness decoded the generated drivers' bus traffic back into the expected screens.
 - DFPlayer Mini MP3 block without a library: the track number input plays the N-th file on change (0 = stop), volume 0–30, output TRUE while BUSY is low. Commands are sent at 9600 8N1 by a bit-banged TX on any GPIO (no SoftwareSerial / UART conflicts on any core), after the player's ~1.5 s boot; frames were checked against the DFPlayer manual and decoded back from the generated sender on a host.
 - Fixes from the first hands-on test of 0.9.6 on Windows:

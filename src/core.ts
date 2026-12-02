@@ -8,13 +8,14 @@ import {i2cFirmware,i2cReadName} from './i2cFirmware';
 import {validateI2cConfig,type I2cConfig} from './i2cBus';
 import {isI2cModel,isMeasurement,isI2cWritable,displayOf} from './i2cCatalog';
 import {displayTextCpp,isAsciiText,type ScreenText} from './displayText';
+import {validateTftDisplays,tftFirmware,tftGeometry,tftPrint,type TftDisplay} from './tftDisplays';
 /** Ports of the PCF8574 output block, d0 = P0. */
 export const I2C_PORT_BITS=['d0','d1','d2','d3','d4','d5','d6','d7'];
 import {isVarKind,varKinds,fits,validateVariables,varHelpers,varGlobals,varSnapshots,varBlockCpp,type VarKind,type Variable} from './variables';
 export type Kind = SensorKind|VarKind|PeripheralKind|'pid'|'counterUD'|SignalKind|StatefulKind|ExtraKind| 'input'|'output'|'constant'|'not'|'and'|'or'|'xor'|'adc'|'number'|'add'|'subtract'|'multiply'|'greater'|'pwm'|'timer'|'counter'|'uiBool'|'uiNumber'|'i2cRead'|'i2cPort'|'i2cText';
 export type Block = {id:string; kind:Kind; pin:number; value:boolean; number?:number; interval?:number; widget?:string; pid?:PIDConfig; variable?:string; pins?:Record<string,number>; color?:string; device?:string; measurement?:string; screen?:ScreenText; x:number; y:number};
 export type Wire = {source:string; target:string; port:string};
-export type Project = {version:1; blocks:Block[]; wires:Wire[]; variables?:Variable[]; i2c?:I2cConfig};
+export type Project = {version:1; blocks:Block[]; wires:Wire[]; variables?:Variable[]; i2c?:I2cConfig; displays?:TftDisplay[]};
 /** Minimum period between two reads of one I²C measurement block, ms. */
 export const I2C_MIN_INTERVAL=10;
 export const ports=(kind:Kind):string[]=>kind==='i2cPort'?I2C_PORT_BITS:kind==='i2cText'?['a']:isPeripheral(kind)?peripherals[kind].ports:isVarKind(kind)?(varKinds[kind].read?[]:['a']):kind==='pid'?['a','b']:kind==='counterUD'?['a','b','reset']:isSignal(kind)?['a'].slice(0,signalBlocks[kind].arity):isStateful(kind)?['a','b'].slice(0,statefulBlocks[kind].arity):isExtra(kind)?(extraBlocks[kind].arity===2?['a','b']:['a']):['and','or','xor','add','subtract','multiply','greater'].includes(kind)?['a','b']:['not','output','pwm','timer','counter'].includes(kind)?['a']:[];
@@ -63,11 +64,13 @@ export function generate(p:Project,hooks:GenerateHooks={}):string {
   if(portWriters.has(d.id))throw Error('I2C device has more than one writer: '+b.id);
   portWriters.add(d.id);
  }
+ const tfts=validateTftDisplays(p.displays);
  const cells=new Map<string,{id:string;row:number;from:number;to:number}[]>();
  for(const b of p.blocks){
   if(b.kind!=='i2cText')continue;
-  const d=i2cCfg?.devices.find(x=>x.id===b.device),g=displayOf(d?.model),t=b.screen;
+  const d=i2cCfg?.devices.find(x=>x.id===b.device)??tfts.find(x=>x.id===b.device),tft=tfts.find(x=>x.id===b.device),g=tft?tftGeometry(tft):displayOf(d?.model),t=b.screen;
   if(!d||!g||!t)throw Error('Invalid I2C binding: '+b.id);
+  if(t.color!==undefined&&!(tft&&typeof t.color==='string'&&/^#[0-9a-fA-F]{6}$/.test(t.color)))throw Error('Invalid text field: '+b.id);
   const int=(v:unknown,lo:number,hi:number)=>Number.isInteger(v)&&(v as number)>=lo&&(v as number)<=hi;
   if(!int(t.row,0,g.rows-1)||!int(t.col,0,g.cols-1)||!int(t.width,1,g.cols-t.col)||!int(t.decimals,0,4)||typeof t.text!=='string'||t.text.length>t.width||!isAsciiText(t.text))throw Error('Invalid text field: '+b.id);
   if(!Number.isInteger(b.interval)||b.interval!<50||b.interval!>60000)throw Error('Invalid I2C interval: '+b.id);
@@ -75,6 +78,7 @@ export function generate(p:Project,hooks:GenerateHooks={}):string {
   if(list.some(o=>o.row===t.row&&o.from<t.col+t.width&&t.col<o.to))throw Error('Text fields overlap: '+b.id);
   list.push({id:b.id,row:t.row,from:t.col,to:t.col+t.width});cells.set(d.id,list);
  }
+ const tft=tftFirmware(validateTftDisplays(p.displays));
  const i2c=i2cCfg?i2cFirmware(i2cCfg,p.blocks.filter(b=>b.kind==='i2cRead').map(b=>({device:b.device!,measurement:b.measurement!}))):undefined;
  const variables=validateVariables(p.variables);
  const varByName=new Map(variables.map(v=>[v.name,v]));
@@ -132,9 +136,9 @@ export function generate(p:Project,hooks:GenerateHooks={}):string {
  '  prev_'+b.id+' = '+arg(b,'a')+';',
  '  double v_'+b.id+' = count_'+b.id+';'].join('\n');
  case 'output':return '  digitalWrite('+b.pin+', '+arg(b,'a')+' ? HIGH : LOW);';
- case 'i2cText':{const n='studio_i2c_'+i2cCfg!.devices.findIndex(d=>d.id===b.device),t=b.screen!;return '  if ('+n+'_ready && (!txt_s_'+b.id+' || (uint32_t)(studio_now - txt_t_'+b.id+') >= '+b.interval+'UL)) {\n'+displayTextCpp(t,arg(b,'a'))+'\n    txt_s_'+b.id+' = true; txt_t_'+b.id+' = studio_now;\n    if (strcmp(line, txt_last_'+b.id+') != 0) { strcpy(txt_last_'+b.id+', line); '+n+'.print('+t.col+', '+t.row+', line); }\n  }';}
+ case 'i2cText':{const t=b.screen!,ti=tfts.findIndex(d=>d.id===b.device);if(ti>=0)return '  if (!txt_s_'+b.id+' || (uint32_t)(studio_now - txt_t_'+b.id+') >= '+b.interval+'UL) {\n'+displayTextCpp(t,arg(b,'a'))+'\n    txt_s_'+b.id+' = true; txt_t_'+b.id+' = studio_now;\n    if (strcmp(line, txt_last_'+b.id+') != 0) { strcpy(txt_last_'+b.id+', line); '+tftPrint(ti,t)+' }\n  }';const n='studio_i2c_'+i2cCfg!.devices.findIndex(d=>d.id===b.device);return '  if ('+n+'_ready && (!txt_s_'+b.id+' || (uint32_t)(studio_now - txt_t_'+b.id+') >= '+b.interval+'UL)) {\n'+displayTextCpp(t,arg(b,'a'))+'\n    txt_s_'+b.id+' = true; txt_t_'+b.id+' = studio_now;\n    if (strcmp(line, txt_last_'+b.id+') != 0) { strcpy(txt_last_'+b.id+', line); '+n+'.print('+t.col+', '+t.row+', line); }\n  }';}
  case 'i2cPort':{const n='studio_i2c_'+i2cCfg!.devices.findIndex(d=>d.id===b.device);return '  { const uint8_t v = (uint8_t)('+I2C_PORT_BITS.map((k,i)=>'('+arg(b,k)+' ? '+(1<<i)+' : 0)').join(' | ')+'); if ('+n+'_ready && v != i2c_w_'+b.id+') { i2c_w_'+b.id+' = v; if (!'+n+'.write(v)) i2c_w_'+b.id+' = -1; } }';}
  case 'i2cRead':return '  if (!i2c_s_'+b.id+' || (uint32_t)(studio_now - i2c_t_'+b.id+') >= '+b.interval+'UL) { i2c_s_'+b.id+' = true; i2c_t_'+b.id+' = studio_now; const double r = '+i2cReadName(i2cCfg!,b.device!,b.measurement!)+'(); if (isfinite(r)) i2c_v_'+b.id+' = r; }\n  double v_'+b.id+' = i2c_v_'+b.id+';';
  }});
- return ['#include <Arduino.h>','#include <math.h>',...new Set(sensorCode.flatMap(s=>s.includes)),...(periph.some(x=>x.spi)?['#include <SPI.h>']:[]),...new Set(periph.flatMap(x=>x.includes??[])),...(i2c?.includes??[]),'#if defined(ESP8266) || defined(ARDUINO_ARCH_AVR)','#define STUDIO_ADC_MAX 1023.0','#else','#define STUDIO_ADC_MAX 4095.0','#endif','static inline double studio_adc(int pin) { return analogRead(pin) * (4095.0 / STUDIO_ADC_MAX); }','static inline void studio_pwm(int pin, int value) { analogWrite(pin, value); }','struct StudioState { bool prev; bool q; uint32_t start; };','struct StudioSignal { bool ready; uint32_t last; uint32_t phase; double value; uint8_t count; double samples[5]; };','static inline void studio_phase(StudioSignal &s,uint32_t now,uint32_t period){ if(s.ready) s.phase=(s.phase+(uint32_t)(now-s.last)%period)%period; else s.ready=true; s.last=now; }','static inline void studio_window_push(StudioSignal &s,double a,uint32_t now,uint32_t period){if(!s.ready||(uint32_t)(now-s.last)>=period){s.ready=true;s.last=now;if(s.count<5)s.samples[s.count++]=a;else{for(uint8_t i=1;i<5;i++)s.samples[i-1]=s.samples[i];s.samples[4]=a;}}}','static inline double studio_finite(double n) { return isfinite(n) ? n : 0.0; }',pidRuntime,varHelpers,...(hooks.includes??[]),...state,...new Set(periph.flatMap(x=>x.runtime?[x.runtime]:[])),...varGlobals(variables),...periph.flatMap(x=>x.globals),...new Set(sensorCode.flatMap(s=>s.globals)),...(i2c?.globals??[]),...(hooks.globals??[]),'void setup() {','#if defined(ARDUINO_ARCH_RP2040)','  analogReadResolution(12);','#endif','#ifdef ESP8266','  analogWriteRange(255);','#endif',...setup,...(i2c?.setup??[]),...new Set(sensorCode.flatMap(s=>s.setup)),...(hooks.setup??[]),'}','void loop() {','  const uint32_t studio_now = millis();',...varSnapshots(variables,reads),...body,...(hooks.loop??[]),'}',''].join('\n');
+ return ['#include <Arduino.h>','#include <math.h>',...new Set(sensorCode.flatMap(s=>s.includes)),...(periph.some(x=>x.spi)?['#include <SPI.h>']:[]),...new Set(periph.flatMap(x=>x.includes??[])),...(i2c?.includes??[]),...tft.includes,'#if defined(ESP8266) || defined(ARDUINO_ARCH_AVR)','#define STUDIO_ADC_MAX 1023.0','#else','#define STUDIO_ADC_MAX 4095.0','#endif','static inline double studio_adc(int pin) { return analogRead(pin) * (4095.0 / STUDIO_ADC_MAX); }','static inline void studio_pwm(int pin, int value) { analogWrite(pin, value); }','struct StudioState { bool prev; bool q; uint32_t start; };','struct StudioSignal { bool ready; uint32_t last; uint32_t phase; double value; uint8_t count; double samples[5]; };','static inline void studio_phase(StudioSignal &s,uint32_t now,uint32_t period){ if(s.ready) s.phase=(s.phase+(uint32_t)(now-s.last)%period)%period; else s.ready=true; s.last=now; }','static inline void studio_window_push(StudioSignal &s,double a,uint32_t now,uint32_t period){if(!s.ready||(uint32_t)(now-s.last)>=period){s.ready=true;s.last=now;if(s.count<5)s.samples[s.count++]=a;else{for(uint8_t i=1;i<5;i++)s.samples[i-1]=s.samples[i];s.samples[4]=a;}}}','static inline double studio_finite(double n) { return isfinite(n) ? n : 0.0; }',pidRuntime,varHelpers,...(hooks.includes??[]),...state,...new Set(periph.flatMap(x=>x.runtime?[x.runtime]:[])),...varGlobals(variables),...periph.flatMap(x=>x.globals),...new Set(sensorCode.flatMap(s=>s.globals)),...(i2c?.globals??[]),...tft.globals,...(hooks.globals??[]),'void setup() {','#if defined(ARDUINO_ARCH_RP2040)','  analogReadResolution(12);','#endif','#ifdef ESP8266','  analogWriteRange(255);','#endif',...setup,...(i2c?.setup??[]),...tft.setup,...new Set(sensorCode.flatMap(s=>s.setup)),...(hooks.setup??[]),'}','void loop() {','  const uint32_t studio_now = millis();',...varSnapshots(variables,reads),...body,...(hooks.loop??[]),'}',''].join('\n');
 }
