@@ -12,7 +12,8 @@
   - «Розкласти» lays out the whole scheme when fewer than two blocks are selected; clicking the empty canvas clears the selection;
   - in-app confirmation dialogs replace the browser ones titled «tauri.localhost»;
   - the palette is grouped (inputs/outputs, logic, maths, timers, memory, signal processing, sensors, modules, screen); search still lists everything flat;
-  - an open check panel follows edits; the generated code is collapsible.
+  - an open check panel follows edits; the generated code is collapsible;
+  - minimap shows blocks (teal) and comments (yellow); consecutive new blocks stay inside the visible canvas.
 - SPI modules on the board's hardware SPI bus: RFID MFRC522 (UID of the card as a number, held for a set time after the card is removed; WUPA polling keeps a card left on the reader detected) and an SD CSV logger (four numbers every period to /LOG.CSV, closed after each row, output TRUE while the card works). SPI pins are reserved per board and checked against every GPIO, peripheral and I²C pin; AVR SS cannot be an input; SD is rejected on the ATmega168 (RAM). ESP-01 and LCDWiki have no SPI for modules.
 - PCF8574/PCF8574A I/O expander on the I²C bus (own driver): «I²C ◂ 8×BOOL» writes P0–P7 (one writer per expander), «I²C ▸ NUM» reads the port byte.
 - ESP32-C3 I²C now starts on GPIO0/1 so it does not collide with the default SPI pins (4/5/6).

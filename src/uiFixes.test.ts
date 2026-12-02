@@ -34,6 +34,15 @@ describe('Ukrainian messages',()=>{
 
 describe('new block placement',()=>{
  it('uses the requested spot when it is free and snaps it',()=>expect(freeSpot([],{x:101,y:59})).toEqual({x:100,y:60}));
+ it('keeps a second new block inside the visible part of the canvas',()=>{
+  const view={x:0,y:0,w:800,h:260};
+  const first=freeSpot([],{x:325,y:80},BLOCK_W,70,view);
+  const second=freeSpot([{id:'a',...first,w:BLOCK_W,h:70}],{x:325,y:80},BLOCK_W,70,view);
+  expect(second.y+70<=260&&second.x+BLOCK_W<=800).toBe(true);
+  expect(second.x+BLOCK_W+20<=first.x||second.x>=first.x+BLOCK_W+20||second.y>=first.y+70+20||second.y+70+20<=first.y).toBe(true);
+  const full=freeSpot([{id:'b',x:0,y:0,w:800,h:260}],{x:325,y:80},BLOCK_W,70,view);
+  expect(full.y>=260+20||full.x>=800+20).toBe(true);
+ });
  it('steps past existing blocks without overlap',()=>{
   const boxes:Box[]=[{id:'a',x:100,y:60,w:BLOCK_W,h:70}];
   const s=freeSpot(boxes,{x:100,y:60});
