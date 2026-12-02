@@ -63,3 +63,5 @@
 .modal.help dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0}
 .modal.help dt{font-weight:700;opacity:.8}.modal.help dd{margin:0}
 .modal.help button.active{background:#50c6c0;color:#0f1620}
+.wiring-view{overflow:auto;margin-top:8px;border:1px solid #4b617a;border-radius:8px;max-height:75vh}
+.wiring-view svg{display:block}

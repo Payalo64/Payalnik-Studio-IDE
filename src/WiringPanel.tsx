@@ -1,0 +1,48 @@
+import {useMemo,useState} from 'react';
+import type {Kind,Project} from './core';
+import type {BoardId} from './boards';
+import {wiringModel,wiringSvg,jpegPdf} from './wiring';
+import {errorMessage} from './messages';
+
+function saveBlob(blob:Blob,name:string){
+ const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();
+ window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+/** Draws the SVG on a canvas at 2× for PNG and PDF export. */
+async function raster(svg:string):Promise<{canvas:HTMLCanvasElement;w:number;h:number}>{
+ const w=Number(/width="(\d+)"/.exec(svg)![1]),h=Number(/height="(\d+)"/.exec(svg)![1]);
+ const url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml;charset=utf-8'}));
+ try{
+  const img=new Image();img.decoding='sync';
+  await new Promise<void>((ok,fail)=>{img.onload=()=>ok();img.onerror=()=>fail(Error('SVG render failed'));img.src=url;});
+  const canvas=document.createElement('canvas');canvas.width=w*2;canvas.height=h*2;
+  const g=canvas.getContext('2d')!;g.fillStyle='#ffffff';g.fillRect(0,0,canvas.width,canvas.height);g.scale(2,2);g.drawImage(img,0,0,w,h);
+  return {canvas,w,h};
+ }finally{URL.revokeObjectURL(url);}
+}
+
+/** «Схема підключення»: board, module cards and wires generated from the project. */
+export function WiringPanel({project,board,label,fileName}:{project:Project;board:BoardId;label:(k:Kind)=>string;fileName:string}){
+ const [error,setError]=useState('');
+ const svg=useMemo(()=>wiringSvg(wiringModel(project,board,label),board,'Схема підключення — '+fileName),[project,board,label,fileName]);
+ const base=(fileName||'project')+'-wiring';
+ async function png(){try{const {canvas}=await raster(svg);canvas.toBlob(b=>{if(b)saveBlob(b,base+'.png');},'image/png');setError('');}catch(e){setError(errorMessage(e));}}
+ async function pdf(){
+  try{
+   const {canvas,w,h}=await raster(svg);
+   const jpeg=Uint8Array.from(atob(canvas.toDataURL('image/jpeg',0.92).split(',')[1]),c=>c.charCodeAt(0));
+   saveBlob(new Blob([jpegPdf(jpeg,canvas.width,canvas.height,w,h).buffer as ArrayBuffer],{type:'application/pdf'}),base+'.pdf');setError('');
+  }catch(e){setError(errorMessage(e));}
+ }
+ return <section className="wiring-panel" style={{display:'block'}}>
+  <h3>Схема підключення</h3>
+  <p>Будується з проєкту: піни плати ліворуч, модулі праворуч, колір дроту — напрямок сигналу. Перед підключенням звірте живлення кожного модуля.</p>
+  <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+   <button onClick={()=>saveBlob(new Blob([svg],{type:'image/svg+xml;charset=utf-8'}),base+'.svg')}>SVG</button>
+   <button onClick={()=>void png()}>PNG</button>
+   <button onClick={()=>void pdf()}>PDF</button>
+  </div>
+  {error&&<p role="alert">{error}</p>}
+  <div className="wiring-view" dangerouslySetInnerHTML={{__html:svg}}/>
+ </section>;
+}
