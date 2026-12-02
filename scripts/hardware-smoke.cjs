@@ -43,11 +43,13 @@ const cliOnly=targets[id]?.platform==='-';
 if(!targets[id]||(cliOnly?board.cliOnly!==true:targets[id].target!==board.target)||targets[id].family!==board.platform)throw Error('boards.txt and src/boards.ts disagree for '+id);
 const sink=list=>list.filter(b=>outputType(b.kind)!==null).map(b=>'(double)v_'+b.id).join(' + ');
 // Every project is written as a PlatformIO project (unless the board has no PlatformIO platform)
-// and as an Arduino CLI sketch (sketch/sketch.ino) for the Arduino CLI smoke job.
+// and as an Arduino CLI sketch for the Arduino CLI smoke job, laid out like the desktop app does it:
+// an empty sketch.ino plus the code in studio_main.cpp (no .ino prototype generation).
 function write(name,code,count){
  const dir=path.join('build','hardware-smoke',name);
  fs.mkdirSync(path.join(dir,'sketch'),{recursive:true});
- fs.writeFileSync(path.join(dir,'sketch','sketch.ino'),code);
+ fs.writeFileSync(path.join(dir,'sketch','sketch.ino'),'// Payalnik Studio: firmware is in studio_main.cpp\n');
+ fs.writeFileSync(path.join(dir,'sketch','studio_main.cpp'),code);
  if(!cliOnly){
   fs.mkdirSync(path.join(dir,'src'),{recursive:true});
   fs.writeFileSync(path.join(dir,'src','main.cpp'),code);

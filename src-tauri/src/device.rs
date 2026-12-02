@@ -71,7 +71,10 @@ async fn firmware_build(board: String, code: String, port: Option<String>, displ
    let sketch=dir.path().join("StudioSketch");
    let build=dir.path().join("build");
    fs::create_dir(&sketch).map_err(|e|e.to_string())?;
-   fs::write(sketch.join("StudioSketch.ino"),code).map_err(|e|e.to_string())?;
+   // The generated code goes into a .cpp file: Arduino's .ino preprocessing would insert function
+   // prototypes above the struct types they use (e.g. StudioSignal) and break the build.
+   fs::write(sketch.join("StudioSketch.ino"),"// Payalnik Studio: firmware is in studio_main.cpp\n").map_err(|e|e.to_string())?;
+   fs::write(sketch.join("studio_main.cpp"),code).map_err(|e|e.to_string())?;
    let out=Command::new("arduino-cli").args(["compile","--fqbn",fqbn,"--build-path"]).arg(&build).arg(&sketch).stdin(Stdio::null()).output().map_err(|e|format!("Install Arduino CLI and the matching Arduino core: {}",e))?;
    let mut log=format!("{}\n{}",String::from_utf8_lossy(&out.stdout),String::from_utf8_lossy(&out.stderr));
    if !out.status.success(){return Ok(FirmwareResult{success:false,log,artifacts:vec![]});}

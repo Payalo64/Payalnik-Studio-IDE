@@ -16,7 +16,7 @@ async fn dependency_action(action:String, id:Option<String>) -> Result<BuildResu
     "esp8266"=>("arduino-cli",vec!["core","install","esp8266:esp8266@3.1.2","--additional-urls","https://arduino.esp8266.com/stable/package_esp8266com_index.json"]),
     "rp2040"=>("arduino-cli",vec!["core","install","rp2040:rp2040@6.4.0","--additional-urls","https://github.com/earlephilhower/arduino-pico/releases/download/global/package_rp2040_index.json"]),
     "attiny"=>("arduino-cli",vec!["core","install","ATTinyCore:avr@1.5.2","--additional-urls","http://drazzy.com/package_drazzy.com_index.json"]),
-    "lgt8fx"=>("arduino-cli",vec!["core","install","lgt8fx:avr@2.0.7","--additional-urls","https://raw.githubusercontent.com/dbuezas/lgt8fx/master/package_lgt8fx_index.json"]),
+    "lgt8fx"=>("arduino-cli",vec!["core","install","arduino:avr@1.8.6","lgt8fx:avr@2.0.7","--additional-urls","https://raw.githubusercontent.com/dbuezas/lgt8fx/master/package_lgt8fx_index.json"]),
     _=>return Err("Unknown core".into())
    },
    "library_install"=>{

@@ -61,7 +61,8 @@ jobs:
             core: ATTinyCore:avr@1.5.2
             url: http://drazzy.com/package_drazzy.com_index.json
           - board: lgt8f328p
-            core: lgt8fx:avr@2.0.7
+            # lgt8fx uses the avr-gcc of the Arduino AVR core.
+            core: arduino:avr@1.8.6 lgt8fx:avr@2.0.7
             url: https://raw.githubusercontent.com/dbuezas/lgt8fx/master/package_lgt8fx_index.json
     steps:
       - uses: actions/checkout@v4
