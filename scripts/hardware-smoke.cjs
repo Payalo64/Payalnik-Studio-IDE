@@ -201,3 +201,10 @@ if(id!=='lcdwiki-e32r40t'&&!restricted){
   }
  }
 }
+
+// Examples from the «Приклади» menu compile on their own board (their scenarios run in vitest).
+const {examples}=require('../build/core-check/examples');
+for(const e of examples.filter(x=>x.board===id)){
+ validateBoard(e.project,id);
+ write(id+'-example-'+e.id,generate(e.project),e.project.blocks.length);
+}
