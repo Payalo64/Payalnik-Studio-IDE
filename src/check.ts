@@ -1,5 +1,6 @@
 import {generate,inputType,outputType,ports,type Kind,type Project} from './core';
 import {validateBoard,type BoardId} from './boards';
+import {localize} from './messages';
 
 export type Issue={level:'error'|'warning';message:string;blockId?:string};
 export const shortId=(id:string)=>id.length>8?id.slice(0,7)+'…':id;
@@ -23,10 +24,10 @@ export function checkProject(p:Project,board:BoardId,label:(k:Kind)=>string=k=>k
  }
  for(const b of p.blocks)for(const port of ports(b.kind))
   if(!p.wires.some(w=>w.target===b.id&&w.port===port))issues.push({level:'error',message:name(b.id)+': вхід «'+port+'» не під\'єднано',blockId:b.id});
- try{for(const message of validateBoard(p,board))issues.push({level:'warning',message});}
- catch(e){issues.push({level:'error',message:errorText(e),blockId:blameBlock(p,e)});}
+ try{for(const message of validateBoard(p,board))issues.push({level:'warning',message:localize(message)});}
+ catch(e){issues.push({level:'error',message:localize(errorText(e)),blockId:blameBlock(p,e)});}
  if(!issues.some(i=>i.level==='error')){
-  try{generate(p);}catch(e){issues.push({level:'error',message:errorText(e),blockId:blameBlock(p,e)});}
+  try{generate(p);}catch(e){issues.push({level:'error',message:localize(errorText(e)),blockId:blameBlock(p,e)});}
  }
  return issues;
 }

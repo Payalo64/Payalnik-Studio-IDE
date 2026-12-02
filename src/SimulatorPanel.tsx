@@ -6,6 +6,7 @@ import {appendFrame} from './trace';
 import {Simulator,type Frame,type Signal} from './simulator';
 import type {Project} from './core';
 import {validateBoard,type BoardId} from './boards';
+import {errorMessage} from './messages';
 export function SimulatorPanel({project,board}:{project:Project;board:BoardId}){
  const runtime=useRef<Simulator|null>(null);
  const [inputs,setInputs]=useState<Record<string,Signal>>({});
@@ -21,7 +22,7 @@ export function SimulatorPanel({project,board}:{project:Project;board:BoardId}){
   try{
    if(!runtime.current){validateBoard(project,board);runtime.current=new Simulator(project);}
    const next=runtime.current.step(inputRef.current,period);setFrame(next);setHistory(h=>appendFrame(h,next));setError('');
-  }catch(e){setError(String(e));setRunning(false);runtime.current=null;}
+  }catch(e){setError(errorMessage(e));setRunning(false);runtime.current=null;}
  }
  useEffect(()=>{if(!running)return;const timer=window.setInterval(step,period);return()=>window.clearInterval(timer);},[running,period,project,board]);
  const sources=project.blocks.filter(b=>isSensor(b.kind)||['input','adc','uiBool','uiNumber'].includes(b.kind));
