@@ -3,6 +3,7 @@
  * messages (tests and blame matching rely on them); the UI shows them through `localize`.
  * Unknown messages are returned unchanged.
  */
+import {getLang} from './i18n';
 const id=(s:string)=>s.length>8?s.slice(0,7)+'…':s;
 type Rule=[RegExp,(...m:string[])=>string];
 const rules:Rule[]=[
@@ -67,6 +68,8 @@ const rules:Rule[]=[
 ];
 export function localize(message:string):string{
  const text=message.replace(/^Error:\s*/,'');
+ // Messages are written in English; the Ukrainian interface translates them here.
+ if(getLang()==='en')return text;
  for(const [re,fn] of rules){const m=re.exec(text);if(m)return fn(...m);}
  return text;
 }
