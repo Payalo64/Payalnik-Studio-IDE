@@ -78,3 +78,12 @@
 .board-art svg{width:120px;height:72px}
 .usb-drivers{margin:6px 0}.usb-drivers summary{cursor:pointer;color:var(--muted)}.usb-drivers table{border-collapse:collapse;margin-top:6px}.usb-drivers td,.usb-drivers th{padding:3px 8px;text-align:left;border-bottom:1px solid var(--border2)}
 .emulation ul{list-style:none;padding:0;margin:6px 0}.emulation li.passed{color:var(--ok)}.emulation li.failed{color:var(--bad)}.emulation li.skipped{color:var(--muted2)}
+.block{position:relative}
+.live-badge{position:absolute;top:-10px;right:-6px;background:var(--panel);border:1px solid var(--accent);color:var(--accent2);font:600 11px ui-monospace,monospace;padding:1px 6px;border-radius:9px;pointer-events:none}
+.live-badge.on{background:var(--ok);color:var(--on-accent);border-color:var(--ok)}
+.live-badge.forced{border-color:var(--warn);color:var(--warn);background:var(--panel)}
+.live-badge.forced::after{content:' F'}
+.debug-panel .debug-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.debug-panel .ok{color:var(--ok)}.debug-panel .bad{color:var(--bad)}
+.debug-table{border-collapse:collapse;margin:8px 0}.debug-table td,.debug-table th{padding:3px 8px;border-bottom:1px solid var(--border2);text-align:left}
+.debug-table tr.forced td{color:var(--warn)}.debug-table button{margin:0 2px;padding:3px 8px}
