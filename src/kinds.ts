@@ -6,6 +6,6 @@ import {isExtra} from './extraBlocks';
 import {isVarKind} from './variables';
 import {isPeripheral} from './peripherals';
 
-const base=['input','output','constant','not','and','or','xor','adc','number','add','subtract','multiply','greater','pwm','timer','counter','uiBool','uiNumber','pid','counterUD','i2cRead','i2cPort'];
+const base=['input','output','constant','not','and','or','xor','adc','number','add','subtract','multiply','greater','pwm','timer','counter','uiBool','uiNumber','pid','counterUD','i2cRead','i2cPort','i2cText'];
 /** Every block kind the generator understands; used to validate files and clipboard data. */
 export const isKind=(k:unknown):k is Kind=>typeof k==='string'&&(base.includes(k)||isSensor(k)||isSignal(k)||isStateful(k)||isExtra(k)||isVarKind(k)||isPeripheral(k));

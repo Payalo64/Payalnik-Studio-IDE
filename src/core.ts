@@ -6,20 +6,21 @@ import {isStateful,statefulBlocks,type StatefulKind} from './statefulBlocks';
 import {isPeripheral,peripherals,peripheralPins,validatePeripheral,peripheralCpp,type PeripheralKind} from './peripherals';
 import {i2cFirmware,i2cReadName} from './i2cFirmware';
 import {validateI2cConfig,type I2cConfig} from './i2cBus';
-import {isI2cModel,isMeasurement,isI2cWritable} from './i2cCatalog';
+import {isI2cModel,isMeasurement,isI2cWritable,displayOf} from './i2cCatalog';
+import {displayTextCpp,isAsciiText,type ScreenText} from './displayText';
 /** Ports of the PCF8574 output block, d0 = P0. */
 export const I2C_PORT_BITS=['d0','d1','d2','d3','d4','d5','d6','d7'];
 import {isVarKind,varKinds,fits,validateVariables,varHelpers,varGlobals,varSnapshots,varBlockCpp,type VarKind,type Variable} from './variables';
-export type Kind = SensorKind|VarKind|PeripheralKind|'pid'|'counterUD'|SignalKind|StatefulKind|ExtraKind| 'input'|'output'|'constant'|'not'|'and'|'or'|'xor'|'adc'|'number'|'add'|'subtract'|'multiply'|'greater'|'pwm'|'timer'|'counter'|'uiBool'|'uiNumber'|'i2cRead'|'i2cPort';
-export type Block = {id:string; kind:Kind; pin:number; value:boolean; number?:number; interval?:number; widget?:string; pid?:PIDConfig; variable?:string; pins?:Record<string,number>; color?:string; device?:string; measurement?:string; x:number; y:number};
+export type Kind = SensorKind|VarKind|PeripheralKind|'pid'|'counterUD'|SignalKind|StatefulKind|ExtraKind| 'input'|'output'|'constant'|'not'|'and'|'or'|'xor'|'adc'|'number'|'add'|'subtract'|'multiply'|'greater'|'pwm'|'timer'|'counter'|'uiBool'|'uiNumber'|'i2cRead'|'i2cPort'|'i2cText';
+export type Block = {id:string; kind:Kind; pin:number; value:boolean; number?:number; interval?:number; widget?:string; pid?:PIDConfig; variable?:string; pins?:Record<string,number>; color?:string; device?:string; measurement?:string; screen?:ScreenText; x:number; y:number};
 export type Wire = {source:string; target:string; port:string};
 export type Project = {version:1; blocks:Block[]; wires:Wire[]; variables?:Variable[]; i2c?:I2cConfig};
 /** Minimum period between two reads of one I²C measurement block, ms. */
 export const I2C_MIN_INTERVAL=10;
-export const ports=(kind:Kind):string[]=>kind==='i2cPort'?I2C_PORT_BITS:isPeripheral(kind)?peripherals[kind].ports:isVarKind(kind)?(varKinds[kind].read?[]:['a']):kind==='pid'?['a','b']:kind==='counterUD'?['a','b','reset']:isSignal(kind)?['a'].slice(0,signalBlocks[kind].arity):isStateful(kind)?['a','b'].slice(0,statefulBlocks[kind].arity):isExtra(kind)?(extraBlocks[kind].arity===2?['a','b']:['a']):['and','or','xor','add','subtract','multiply','greater'].includes(kind)?['a','b']:['not','output','pwm','timer','counter'].includes(kind)?['a']:[];
+export const ports=(kind:Kind):string[]=>kind==='i2cPort'?I2C_PORT_BITS:kind==='i2cText'?['a']:isPeripheral(kind)?peripherals[kind].ports:isVarKind(kind)?(varKinds[kind].read?[]:['a']):kind==='pid'?['a','b']:kind==='counterUD'?['a','b','reset']:isSignal(kind)?['a'].slice(0,signalBlocks[kind].arity):isStateful(kind)?['a','b'].slice(0,statefulBlocks[kind].arity):isExtra(kind)?(extraBlocks[kind].arity===2?['a','b']:['a']):['and','or','xor','add','subtract','multiply','greater'].includes(kind)?['a','b']:['not','output','pwm','timer','counter'].includes(kind)?['a']:[];
 export const usesPin=(k:Kind)=>isSensor(k)||['input','output','adc','pwm'].includes(k);
-export const outputType=(k:Kind):'bool'|'number'|null=>k==='i2cPort'?null:isPeripheral(k)?peripherals[k].output:isVarKind(k)?(varKinds[k].read?varKinds[k].signal:null):isSensor(k)||k==='pid'||k==='counterUD'?'number':isSignal(k)?'number':isExtra(k)?extraBlocks[k].output:['output','pwm'].includes(k)?null:['adc','number','add','subtract','multiply','counter','uiNumber','i2cRead'].includes(k)?'number':'bool';
-export const inputType=(k:Kind)=>isPeripheral(k)?peripherals[k].input:isVarKind(k)?varKinds[k].signal:k==='pid'?'number':isSignal(k)?'number':isExtra(k)?extraBlocks[k].input:['add','subtract','multiply','greater','pwm'].includes(k)?'number':'bool';
+export const outputType=(k:Kind):'bool'|'number'|null=>k==='i2cPort'||k==='i2cText'?null:isPeripheral(k)?peripherals[k].output:isVarKind(k)?(varKinds[k].read?varKinds[k].signal:null):isSensor(k)||k==='pid'||k==='counterUD'?'number':isSignal(k)?'number':isExtra(k)?extraBlocks[k].output:['output','pwm'].includes(k)?null:['adc','number','add','subtract','multiply','counter','uiNumber','i2cRead'].includes(k)?'number':'bool';
+export const inputType=(k:Kind)=>k==='i2cText'?'number':isPeripheral(k)?peripherals[k].input:isVarKind(k)?varKinds[k].signal:k==='pid'?'number':isSignal(k)?'number':isExtra(k)?extraBlocks[k].input:['add','subtract','multiply','greater','pwm'].includes(k)?'number':'bool';
 export const empty=():Project=>({version:1,blocks:[],wires:[]});
 export type GenerateHooks={includes?:string[]; globals?:string[]; setup?:string[]; loop?:string[]; uiInputs?:Record<string,string>};
 export function generate(p:Project,hooks:GenerateHooks={}):string {
@@ -27,7 +28,7 @@ export function generate(p:Project,hooks:GenerateHooks={}):string {
  const map=new Map<string,Block>(), pins=new Map<number,Block[]>();
  for(const b of p.blocks){
   // Generated C++ names are <prefix>_<id>: a sensor or PID block with id "t" would declare time_t, sensor_t or pid_t.
-  if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(b.id)||(b.id==='t'&&(isSensor(b.kind)||b.kind==='pid'))||map.has(b.id)||(!isSensor(b.kind)&&b.kind!=='pid'&&b.kind!=='counterUD'&&!isSignal(b.kind)&&!isStateful(b.kind)&&!isExtra(b.kind)&&!isVarKind(b.kind)&&!isPeripheral(b.kind)&&!['input','output','constant','not','and','or','xor','adc','number','add','subtract','multiply','greater','pwm','timer','counter','uiBool','uiNumber','i2cRead','i2cPort'].includes(b.kind))||typeof b.value!=='boolean'||!Number.isFinite(b.x)||!Number.isFinite(b.y)) throw Error('Invalid block');
+  if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(b.id)||(b.id==='t'&&(isSensor(b.kind)||b.kind==='pid'))||map.has(b.id)||(!isSensor(b.kind)&&b.kind!=='pid'&&b.kind!=='counterUD'&&!isSignal(b.kind)&&!isStateful(b.kind)&&!isExtra(b.kind)&&!isVarKind(b.kind)&&!isPeripheral(b.kind)&&!['input','output','constant','not','and','or','xor','adc','number','add','subtract','multiply','greater','pwm','timer','counter','uiBool','uiNumber','i2cRead','i2cPort','i2cText'].includes(b.kind))||typeof b.value!=='boolean'||!Number.isFinite(b.x)||!Number.isFinite(b.y)) throw Error('Invalid block');
   map.set(b.id,b);
   if((b.kind==='uiBool'||b.kind==='uiNumber')&&!Object.hasOwn(hooks.uiInputs??{},b.id))throw Error('UI input requires combined firmware: '+b.id);
   if(b.kind==='pid')pidConfig(b.pid);
@@ -62,6 +63,18 @@ export function generate(p:Project,hooks:GenerateHooks={}):string {
   if(portWriters.has(d.id))throw Error('I2C device has more than one writer: '+b.id);
   portWriters.add(d.id);
  }
+ const cells=new Map<string,{id:string;row:number;from:number;to:number}[]>();
+ for(const b of p.blocks){
+  if(b.kind!=='i2cText')continue;
+  const d=i2cCfg?.devices.find(x=>x.id===b.device),g=displayOf(d?.model),t=b.screen;
+  if(!d||!g||!t)throw Error('Invalid I2C binding: '+b.id);
+  const int=(v:unknown,lo:number,hi:number)=>Number.isInteger(v)&&(v as number)>=lo&&(v as number)<=hi;
+  if(!int(t.row,0,g.rows-1)||!int(t.col,0,g.cols-1)||!int(t.width,1,g.cols-t.col)||!int(t.decimals,0,4)||typeof t.text!=='string'||t.text.length>t.width||!isAsciiText(t.text))throw Error('Invalid text field: '+b.id);
+  if(!Number.isInteger(b.interval)||b.interval!<50||b.interval!>60000)throw Error('Invalid I2C interval: '+b.id);
+  const list=cells.get(d.id)??[];
+  if(list.some(o=>o.row===t.row&&o.from<t.col+t.width&&t.col<o.to))throw Error('Text fields overlap: '+b.id);
+  list.push({id:b.id,row:t.row,from:t.col,to:t.col+t.width});cells.set(d.id,list);
+ }
  const i2c=i2cCfg?i2cFirmware(i2cCfg,p.blocks.filter(b=>b.kind==='i2cRead').map(b=>({device:b.device!,measurement:b.measurement!}))):undefined;
  const variables=validateVariables(p.variables);
  const varByName=new Map(variables.map(v=>[v.name,v]));
@@ -95,7 +108,7 @@ export function generate(p:Project,hooks:GenerateHooks={}):string {
  const periph=p.blocks.flatMap(b=>isPeripheral(b.kind)?[peripheralCpp(b as Block&{kind:PeripheralKind},port=>arg(b,port),p.blocks.filter(x=>x.kind===b.kind).indexOf(b),p.blocks.filter(x=>x.kind==='pwm').length)]:[]);
  if(periph.some(x=>x.spi))setup.push('  SPI.begin();');
  setup.push(...periph.flatMap(x=>x.setup));
- const state=p.blocks.flatMap(b=>b.kind==='pid'?['static StudioPID pid_'+b.id+' = {};']:b.kind==='counterUD'?['static int32_t ud_'+b.id+' = 0;','static bool up_'+b.id+' = false, down_'+b.id+' = false;']:isSignal(b.kind)?['static StudioSignal sg_'+b.id+' = {false,0,0,0};']:isStateful(b.kind)?['static StudioState st_'+b.id+' = {false,false,0};']:b.kind==='timer'?['static uint32_t started_'+b.id+' = 0;', 'static bool running_'+b.id+' = false;']:b.kind==='counter'?['static uint32_t count_'+b.id+' = 0;', 'static bool prev_'+b.id+' = false;']:b.kind==='i2cPort'?['static int16_t i2c_w_'+b.id+' = -1;']:b.kind==='i2cRead'?['static double i2c_v_'+b.id+' = 0;','static uint32_t i2c_t_'+b.id+' = 0;','static bool i2c_s_'+b.id+' = false;']:[]);
+ const state=p.blocks.flatMap(b=>b.kind==='pid'?['static StudioPID pid_'+b.id+' = {};']:b.kind==='counterUD'?['static int32_t ud_'+b.id+' = 0;','static bool up_'+b.id+' = false, down_'+b.id+' = false;']:isSignal(b.kind)?['static StudioSignal sg_'+b.id+' = {false,0,0,0};']:isStateful(b.kind)?['static StudioState st_'+b.id+' = {false,false,0};']:b.kind==='timer'?['static uint32_t started_'+b.id+' = 0;', 'static bool running_'+b.id+' = false;']:b.kind==='counter'?['static uint32_t count_'+b.id+' = 0;', 'static bool prev_'+b.id+' = false;']:b.kind==='i2cPort'?['static int16_t i2c_w_'+b.id+' = -1;']:b.kind==='i2cText'?['static char txt_last_'+b.id+'['+(b.screen!.width+1)+'] = "";','static uint32_t txt_t_'+b.id+' = 0;','static bool txt_s_'+b.id+' = false;']:b.kind==='i2cRead'?['static double i2c_v_'+b.id+' = 0;','static uint32_t i2c_t_'+b.id+' = 0;','static bool i2c_s_'+b.id+' = false;']:[]);
  const body=order.map(b=>{const v='  bool v_'+b.id+' = ';if(isPeripheral(b.kind))return peripheralCpp(b as Block&{kind:PeripheralKind},port=>arg(b,port)).body;if(isVarKind(b.kind))return varBlockCpp(b.id,b.kind,varByName.get(b.variable!)!,isVarKind(b.kind)&&!varKinds[b.kind].read?arg(b,'a'):'');if(isSensor(b.kind))return sensorCpp(b.kind,b.id,b.pin,b.interval!).body;if(b.kind==='pid')return '  double v_'+b.id+' = '+pidCpp('pid_'+b.id,arg(b,'a'),arg(b,'b'),b.interval!,pidConfig(b.pid))+';';if(b.kind==='counterUD')return '  if ('+arg(b,'reset')+') ud_'+b.id+'=0; else if(('+arg(b,'a')+'&&!up_'+b.id+')!=('+arg(b,'b')+'&&!down_'+b.id+')) { if('+arg(b,'a')+'&&!up_'+b.id+'&&ud_'+b.id+'<INT32_MAX) ++ud_'+b.id+'; else if('+arg(b,'b')+'&&!down_'+b.id+'&&ud_'+b.id+'>INT32_MIN) --ud_'+b.id+'; } up_'+b.id+'='+arg(b,'a')+'; down_'+b.id+'='+arg(b,'b')+'; double v_'+b.id+'=ud_'+b.id+';';if(isSignal(b.kind)){return '  double v_'+b.id+'; { '+signalCpp(b.kind,arg(b,'a'),'sg_'+b.id,b.interval!)+' v_'+b.id+' = studio_finite(q); }';}if(isStateful(b.kind)){const d=statefulBlocks[b.kind];return '  bool v_'+b.id+'; { '+d.cpp(arg(b,'a'),arg(b,'b'),'st_'+b.id,b.interval??1)+' v_'+b.id+' = q; }';}if(isExtra(b.kind)){const d=extraBlocks[b.kind];const expr=d.cpp(arg(b,'a'),arg(b,'b'));return d.output==='bool'?v+'('+expr+');':'  double v_'+b.id+' = studio_finite('+expr+');';}switch(b.kind){
  case 'uiBool':return v+hooks.uiInputs![b.id]+';';
  case 'uiNumber':return '  double v_'+b.id+' = '+hooks.uiInputs![b.id]+';';
@@ -119,6 +132,7 @@ export function generate(p:Project,hooks:GenerateHooks={}):string {
  '  prev_'+b.id+' = '+arg(b,'a')+';',
  '  double v_'+b.id+' = count_'+b.id+';'].join('\n');
  case 'output':return '  digitalWrite('+b.pin+', '+arg(b,'a')+' ? HIGH : LOW);';
+ case 'i2cText':{const n='studio_i2c_'+i2cCfg!.devices.findIndex(d=>d.id===b.device),t=b.screen!;return '  if ('+n+'_ready && (!txt_s_'+b.id+' || (uint32_t)(studio_now - txt_t_'+b.id+') >= '+b.interval+'UL)) {\n'+displayTextCpp(t,arg(b,'a'))+'\n    txt_s_'+b.id+' = true; txt_t_'+b.id+' = studio_now;\n    if (strcmp(line, txt_last_'+b.id+') != 0) { strcpy(txt_last_'+b.id+', line); '+n+'.print('+t.col+', '+t.row+', line); }\n  }';}
  case 'i2cPort':{const n='studio_i2c_'+i2cCfg!.devices.findIndex(d=>d.id===b.device);return '  { const uint8_t v = (uint8_t)('+I2C_PORT_BITS.map((k,i)=>'('+arg(b,k)+' ? '+(1<<i)+' : 0)').join(' | ')+'); if ('+n+'_ready && v != i2c_w_'+b.id+') { i2c_w_'+b.id+' = v; if (!'+n+'.write(v)) i2c_w_'+b.id+' = -1; } }';}
  case 'i2cRead':return '  if (!i2c_s_'+b.id+' || (uint32_t)(studio_now - i2c_t_'+b.id+') >= '+b.interval+'UL) { i2c_s_'+b.id+' = true; i2c_t_'+b.id+' = studio_now; const double r = '+i2cReadName(i2cCfg!,b.device!,b.measurement!)+'(); if (isfinite(r)) i2c_v_'+b.id+' = r; }\n  double v_'+b.id+' = i2c_v_'+b.id+';';
  }});
