@@ -24,6 +24,7 @@ export type StandPart=
  |{kind:'stepper';id:string;pin:number;blockId:string}
  |{kind:'servo';id:string;pin:number;blockId:string}
  |{kind:'i2c';id:string;pin:number;model:string;address:number;element:string|null;channels:I2cChannel[]}
+ |{kind:'player';id:string;pin:number;blockId:string;volume:number;trackFrom:string|null}
  |{kind:'rfid';id:string;pin:number;blockId:string}
  |{kind:'sd';id:string;pin:number;blockId:string}
  |{kind:'motion';id:string;pin:number;blockId:string}
@@ -50,6 +51,7 @@ export function standParts(p:Project):{inputs:StandPart[];outputs:StandPart[]}{
    case 'encoder':inputs.push({kind:'encoder',id:b.id,pin:pinOf(b),blockId:b.id});break;
    case 'buzzer':outputs.push({kind:'buzzer',id:b.id,pin:pinOf(b),blockId:b.id});break;
    case 'stepper':case 'uln2003':outputs.push({kind:'stepper',id:b.id,pin:pinOf(b),blockId:b.id});break;
+   case 'dfplayer':outputs.push({kind:'player',id:b.id,pin:pinOf(b),blockId:b.id,volume:b.number??20,trackFrom:p.wires.find(w=>w.target===b.id&&w.port==='a')?.source??null});break;
    case 'rfid':inputs.push({kind:'rfid',id:b.id,pin:pinOf(b),blockId:b.id});break;
    case 'sdlog':inputs.push({kind:'sd',id:b.id,pin:pinOf(b),blockId:b.id});break;
    case 'pir':inputs.push({kind:'motion',id:b.id,pin:pinOf(b),blockId:b.id});break;

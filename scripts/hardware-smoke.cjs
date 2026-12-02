@@ -50,10 +50,10 @@ const sensorProject={version:1,blocks:sensorBlocks,wires:[]};validateBoard(senso
 const sensorCode=generate(sensorProject,{globals:['static volatile double smoke_sink = 0;'],loop:['  smoke_sink = '+sink(sensorBlocks)+';']});
 if(sensorDependencies(sensorCode,[board.platform,board.target]).length!==4)throw Error('Sensor smoke project must resolve DHT and DallasTemperature libraries');
 write(id+'-sensors',sensorCode,sensorBlocks.length);
-// Peripherals (buzzer, HC-SR04, KY-040, STEP/DIR, PIR, HX711, ULN2003, 74HC595) with fresh pins. What
+// Peripherals (buzzer, HC-SR04, KY-040, STEP/DIR, PIR, HX711, ULN2003, 74HC595, DFPlayer) with fresh pins. What
 // does not fit goes into further projects (-peripherals2, -peripherals3, …) so every kind is compiled
 // on every board that can host it at all; kinds that need more pins than the board has are reported.
-let pending=['buzzer','hcsr04','encoder','stepper','pir','hx711','uln2003','hc595'];
+let pending=['buzzer','hcsr04','encoder','stepper','pir','hx711','uln2003','hc595','dfplayer'];
 const tooBig=[];
 for(let round=1;pending.length;round++){
  const periphBlocks=[],periphWires=[],periphUsed=new Set(),skipped=[];
