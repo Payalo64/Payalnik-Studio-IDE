@@ -9,3 +9,6 @@ tauri = { version = "2", features = [] }
 serialport = { version = "4", default-features = false }
 tempfile = "3"
 serde = { version = "1", features = ["derive"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(standalone)'] }

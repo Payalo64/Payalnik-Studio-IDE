@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- «Драйвери USB» in the device panel: finds USB-serial adapters (CH340/CH341/CH9102, CP210x, FTDI) and native-USB boards (Arduino 16U2, ESP32 USB, RP2040/RP2350) with VID:PID and COM port. On Windows it reads the Plug and Play list (PowerShell `Get-PnpDevice`, no console window), so an adapter without a driver is shown as «не встановлено» with a button that opens the vendor's official driver page (WCH, Silicon Labs, FTDI; only these fixed URLs can be opened). On Linux and macOS it lists working ports.
 - Interface language: Ukrainian (main) or English, chosen in the header and remembered; no Russian. Every user-visible string in the components goes through `tr()` with the Ukrainian text as the key and `src/locales/en.ts` as the English table (324 strings, placeholders `{0}` for numbers in sentences). Error messages, written in English by the generator, are shown as is in English and translated in Ukrainian. Example titles and block help follow the language. Not yet translated: module and sensor notes and example descriptions.
 - Light theme: the header button cycles dark → light → system theme (remembered); all interface colours are CSS variables, and the FBD canvas and minimap follow the theme. Device-like parts of the stand (LCD, OLED, TFT) keep their real colours.
 - Board picker with pictures («▦» next to the board list): drawn pictures of all 18 boards grouped by family (Arduino AVR, ESP32, ESP8266, Raspberry Pi Pico, others) with radio, voltage, GPIO and ADC counts and limits, and search («Wi-Fi», «3,3 В», «Nano»).
