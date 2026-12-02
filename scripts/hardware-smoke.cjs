@@ -1,6 +1,6 @@
 const fs=require('node:fs'),path=require('node:path');
 const {generate,ports,inputType,outputType}=require('../build/core-check/core');
-const {boards,validateBoard,digitalPins}=require('../build/core-check/boards');
+const {boards,validateBoard,digitalPins,LIMITED_PERIPHERALS}=require('../build/core-check/boards');
 const {extraBlocks}=require('../build/core-check/extraBlocks');
 const {signalBlocks}=require('../build/core-check/signalBlocks');
 const {statefulBlocks}=require('../build/core-check/statefulBlocks');
@@ -13,33 +13,56 @@ const board=boards[id],used=new Set();
 function pick(candidates){const pin=candidates.find(p=>!used.has(p)&&!board.caution.includes(p))??candidates.find(p=>!used.has(p));if(pin===undefined)throw Error('No free pin');used.add(pin);return pin;}
 // Boards without ADC (ESP-01) feed numeric inputs from a NUMBER block instead.
 const adc=board.adc.length?pick([...board.adc.filter(p=>board.inputOnly.includes(p)),...board.adc]):null,pwm=pick(board.pwm),input=pick(digitalPins(board).filter(p=>!board.inputOnly.includes(p))),out=pick(digitalPins(board).filter(p=>!board.inputOnly.includes(p)));
-const blocks=[],wires=[];
-const add=(id,kind,extra={})=>blocks.push({id,kind,pin:0,value:false,number:2,interval:100,x:0,y:0,...extra});
-add('dig','input',{pin:input});if(adc===null)add('adc','number',{number:512});else add('adc','adc',{pin:adc});add('truth','constant',{value:true});add('num','number');add('switchui','uiBool');add('sliderui','uiNumber');
-const kinds=['not','and','or','xor','add','subtract','multiply','greater','timer','counter',...Object.keys(extraBlocks),...Object.keys(statefulBlocks),...Object.keys(signalBlocks),'pid','counterUD'];
-for(const kind of kinds){const bid='b_'+kind;add(bid,kind);for(const port of ports(kind))wires.push({source:inputType(kind)==='bool'?(port==='a'?'dig':'truth'):(port==='a'?'adc':'num'),target:bid,port});}
-add('digitalout','output',{pin:out});wires.push({source:'b_toggle',target:'digitalout',port:'a'});
-add('pwmout','pwm',{pin:pwm});wires.push({source:'b_adcToPwm',target:'pwmout',port:'a'});
-// Project variables of every type, read and written (int32 conversion, lround, snapshots).
-const variables=[{name:'flag',type:'bool',initial:false},{name:'total',type:'int',initial:-1},{name:'level',type:'real',initial:0.5}];
-add('vflag','getBool',{variable:'flag'});add('vtotal','getNumber',{variable:'total'});add('vlevel','getNumber',{variable:'level'});
-add('wflag','setBool',{variable:'flag'});wires.push({source:'dig',target:'wflag',port:'a'});
-add('wtotal','setNumber',{variable:'total'});wires.push({source:'adc',target:'wtotal',port:'a'});
-add('wlevel','setNumber',{variable:'level'});wires.push({source:'num',target:'wlevel',port:'a'});
-const project={version:1,blocks,wires,variables};validateBoard(project,id);
-const targets=Object.fromEntries(fs.readFileSync(path.join(__dirname,'..','src-tauri','firmware','boards.txt'),'utf8').split(/\r?\n/).map(l=>l.trim()).filter(l=>l&&!l.startsWith('#')).map(l=>l.split('|').map(x=>x.trim())).map(([bid,family,platform,target])=>[bid,{family,platform,target}]));
-if(!targets[id]||targets[id].target!==board.target||targets[id].family!==board.platform)throw Error('boards.txt and src/boards.ts disagree for '+id);
+// Boards without room for libraries (ATtiny85) or without a PlatformIO platform (LGT8F328P) build
+// the library-free projects only; ATtiny85 also gets the FBD blocks in small chunks (8 KB flash).
+const restricted=board.limited===true||board.cliOnly===true;
+const allKinds=['not','and','or','xor','add','subtract','multiply','greater','timer','counter',...Object.keys(extraBlocks),...Object.keys(statefulBlocks),...Object.keys(signalBlocks),'pid','counterUD'];
+const chunks=board.limited?Array.from({length:Math.ceil(allKinds.length/10)},(_,i)=>allKinds.slice(10*i,10*i+10)):[allKinds];
+function mainProject(kinds,first){
+ const blocks=[],wires=[];
+ const add=(id,kind,extra={})=>blocks.push({id,kind,pin:0,value:false,number:2,interval:100,x:0,y:0,...extra});
+ add('dig','input',{pin:input});if(adc===null)add('adc','number',{number:512});else add('adc','adc',{pin:adc});add('truth','constant',{value:true});add('num','number');
+ // ATtiny85 has no serial UI; the dashboard inputs become constants there.
+ if(board.limited){add('switchui','constant',{value:false});add('sliderui','number',{number:50});}else{add('switchui','uiBool');add('sliderui','uiNumber');}
+ for(const kind of kinds){const bid='b_'+kind;add(bid,kind);for(const port of ports(kind))wires.push({source:inputType(kind)==='bool'?(port==='a'?'dig':'truth'):(port==='a'?'adc':'num'),target:bid,port});}
+ add('digitalout','output',{pin:out});wires.push({source:kinds.includes('toggle')?'b_toggle':'dig',target:'digitalout',port:'a'});
+ add('pwmout','pwm',{pin:pwm});wires.push({source:kinds.includes('adcToPwm')?'b_adcToPwm':'adc',target:'pwmout',port:'a'});
+ // Project variables of every type, read and written (int32 conversion, lround, snapshots).
+ const variables=first?[{name:'flag',type:'bool',initial:false},{name:'total',type:'int',initial:-1},{name:'level',type:'real',initial:0.5}]:[];
+ if(first){
+  add('vflag','getBool',{variable:'flag'});add('vtotal','getNumber',{variable:'total'});add('vlevel','getNumber',{variable:'level'});
+  add('wflag','setBool',{variable:'flag'});wires.push({source:'dig',target:'wflag',port:'a'});
+  add('wtotal','setNumber',{variable:'total'});wires.push({source:'adc',target:'wtotal',port:'a'});
+  add('wlevel','setNumber',{variable:'level'});wires.push({source:'num',target:'wlevel',port:'a'});
+ }
+ const project={version:1,blocks,wires,variables};validateBoard(project,id);
+ return project;
+}
+const targets=Object.fromEntries(fs.readFileSync(path.join(__dirname,'..','src-tauri','firmware','boards.txt'),'utf8').split(/\r?\n/).map(l=>l.trim()).filter(l=>l&&!l.startsWith('#')).map(l=>l.split('|').map(x=>x.trim())).map(([bid,family,platform,target,fqbn])=>[bid,{family,platform,target,fqbn}]));
+const cliOnly=targets[id]?.platform==='-';
+if(!targets[id]||(cliOnly?board.cliOnly!==true:targets[id].target!==board.target)||targets[id].family!==board.platform)throw Error('boards.txt and src/boards.ts disagree for '+id);
 const sink=list=>list.filter(b=>outputType(b.kind)!==null).map(b=>'(double)v_'+b.id).join(' + ');
+// Every project is written as a PlatformIO project (unless the board has no PlatformIO platform)
+// and as an Arduino CLI sketch (sketch/sketch.ino) for the Arduino CLI smoke job.
 function write(name,code,count){
  const dir=path.join('build','hardware-smoke',name);
- fs.mkdirSync(path.join(dir,'src'),{recursive:true});
- fs.writeFileSync(path.join(dir,'src','main.cpp'),code);
- const ini=`[env:target]\nplatform = ${targets[id].platform}\nboard = ${targets[id].target}\nframework = arduino\n`;
- fs.writeFileSync(path.join(dir,'platformio.ini'),addLibDeps(ini,sensorDependencies(code,[board.platform,board.target])));
+ fs.mkdirSync(path.join(dir,'sketch'),{recursive:true});
+ fs.writeFileSync(path.join(dir,'sketch','sketch.ino'),code);
+ if(!cliOnly){
+  fs.mkdirSync(path.join(dir,'src'),{recursive:true});
+  fs.writeFileSync(path.join(dir,'src','main.cpp'),code);
+  const ini=`[env:target]\nplatform = ${targets[id].platform}\nboard = ${targets[id].target}\nframework = arduino\n`;
+  fs.writeFileSync(path.join(dir,'platformio.ini'),addLibDeps(ini,sensorDependencies(code,[board.platform,board.target])));
+ }
+ fs.writeFileSync(path.join(dir,'fqbn.txt'),targets[id].fqbn+'\n');
  console.log(name,count+' FBD blocks',dir);
 }
-write(id,generate(project,{uiInputs:{switchui:'false',sliderui:'50.0'},globals:['static volatile double smoke_sink = 0;'],loop:['  smoke_sink = '+sink(blocks)+';']}),blocks.length);
+chunks.forEach((kinds,i)=>{
+ const project=mainProject(kinds,i===0);
+ write(id+(i?'-blocks'+(i+1):''),generate(project,{uiInputs:board.limited?{}:{switchui:'false',sliderui:'50.0'},globals:['static volatile double smoke_sink = 0;'],loop:['  smoke_sink = '+sink(project.blocks)+';']}),project.blocks.length);
+});
 // Sensor blocks need output-capable GPIO, so they get their own project with fresh pins.
+if(!restricted){
 used.clear();
 const sensorPin=()=>pick(digitalPins(board).filter(p=>!board.inputOnly.includes(p)));
 const dht22=sensorPin(),ds18b20=sensorPin(),dht11=sensorPin();
@@ -50,6 +73,7 @@ const sensorProject={version:1,blocks:sensorBlocks,wires:[]};validateBoard(senso
 const sensorCode=generate(sensorProject,{globals:['static volatile double smoke_sink = 0;'],loop:['  smoke_sink = '+sink(sensorBlocks)+';']});
 if(sensorDependencies(sensorCode,[board.platform,board.target]).length!==4)throw Error('Sensor smoke project must resolve DHT and DallasTemperature libraries');
 write(id+'-sensors',sensorCode,sensorBlocks.length);
+}
 // Peripherals (buzzer, HC-SR04, KY-040, STEP/DIR, PIR, HX711, ULN2003, 74HC595, DFPlayer) with fresh pins. What
 // does not fit goes into further projects (-peripherals2, -peripherals3, …) so every kind is compiled
 // on every board that can host it at all; kinds that need more pins than the board has are reported.
@@ -80,7 +104,7 @@ const freePins={gpio:digitalPins(board),inputOnly:board.inputOnly,caution:board.
 const servoLost=board.platform==='atmelavr'?(board.target==='megaatmega2560'?[44,45,46]:[9,10]):[];
 const pwmPin=board.pwm.find(p=>!servoLost.includes(p)&&!board.inputOnly.includes(p)&&!board.caution.includes(p));
 if(pwmPin!==undefined){dispUsed.add(pwmPin);dispBlocks.push({id:'pwmout',kind:'pwm',pin:pwmPin,value:false,x:0,y:0});dispWires.push({source:'level',target:'pwmout',port:'a'});}
-for(const [bid,kind] of [['servo1','servo'],['servo2','servo'],['strip','ws2812'],['tm','tm1637'],['mx','max7219']]){
+for(const [bid,kind] of [['servo1','servo'],['servo2','servo'],['strip','ws2812'],['tm','tm1637'],['mx','max7219']].filter(([,k])=>!restricted||LIMITED_PERIPHERALS.includes(k))){
  const pins=autoPins(kind,freePins,dispUsed);
  if(Object.keys(pins).length!==peripherals[kind].roles.length){dispSkipped.push(bid);continue;}
  Object.values(pins).forEach(p=>dispUsed.add(p));
@@ -96,7 +120,7 @@ if(sensorDependencies(dispCode,[board.platform,board.target]).length!==wantLibs)
 write(id+'-displays',dispCode,dispBlocks.length);
 // I²C: every catalog model with a block per measurement. AVR builds one project per model (small
 // flash, fast builds); the others build all models on one bus. LCDWiki has no verified I²C pins.
-if(id!=='lcdwiki-e32r40t'){
+if(id!=='lcdwiki-e32r40t'&&!restricted){
  const {i2cCatalog}=require('../build/core-check/i2cCatalog');
  const {i2cDefaultPins}=require('../build/core-check/i2cBus');
  const address={BME280:0x76,BMP280:0x77,AHT20:0x38,BH1750:0x23,INA219:0x40,ADS1115:0x48,MPU6050:0x69,DS3231:0x68,PCF8574:0x20,LCD1602:0x27,LCD2004:0x3f,SSD1306:0x3c};

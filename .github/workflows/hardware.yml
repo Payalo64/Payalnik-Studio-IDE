@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        board: [esp32dev, esp32-s3-devkitc-1, esp32-c3-devkitm-1, esp32-c3-supermini, lcdwiki-e32r40t, nodemcuv2, d1_mini, esp01_1m, nanoatmega328, nanoatmega328new, nanoatmega168, uno, megaatmega2560, esp32-c6-devkitc-1, rpipico, rpipico2w]
+        board: [esp32dev, esp32-s3-devkitc-1, esp32-c3-devkitm-1, esp32-c3-supermini, lcdwiki-e32r40t, nodemcuv2, d1_mini, esp01_1m, nanoatmega328, nanoatmega328new, nanoatmega168, uno, megaatmega2560, esp32-c6-devkitc-1, rpipico, rpipico2w, attiny85]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,9 +32,10 @@ jobs:
       - run: pip install platformio==6.1.19
       - run: node scripts/hardware-smoke.cjs ${{ matrix.board }}
       - run: pio run -d build/hardware-smoke/${{ matrix.board }}
-      - run: pio run -d build/hardware-smoke/${{ matrix.board }}-sensors
+      - run: for d in build/hardware-smoke/${{ matrix.board }}-blocks*; do [ -d "$d" ] || continue; pio run -d "$d" || exit 1; done
+      - run: if [ -d build/hardware-smoke/${{ matrix.board }}-sensors ]; then pio run -d build/hardware-smoke/${{ matrix.board }}-sensors; fi
       - run: for d in build/hardware-smoke/${{ matrix.board }}-peripherals*; do pio run -d "$d" || exit 1; done
-      - run: pio run -d build/hardware-smoke/${{ matrix.board }}-displays
+      - run: if [ -d build/hardware-smoke/${{ matrix.board }}-displays ]; then pio run -d build/hardware-smoke/${{ matrix.board }}-displays; fi
       - run: for d in build/hardware-smoke/${{ matrix.board }}-i2c*; do [ -d "$d" ] || continue; pio run -d "$d" || exit 1; done
       - run: if [ -d build/hardware-smoke/${{ matrix.board }}-spi ]; then pio run -d build/hardware-smoke/${{ matrix.board }}-spi; fi
       - run: for d in build/hardware-smoke/${{ matrix.board }}-tft*; do [ -d "$d" ] || continue; pio run -d "$d" || exit 1; done
@@ -48,3 +49,35 @@ jobs:
             build/hardware-smoke/${{ matrix.board }}-sensors/.pio/build/target/firmware.bin
             build/hardware-smoke/${{ matrix.board }}-sensors/.pio/build/target/firmware.hex
           if-no-files-found: error
+  # Arduino CLI path: ATtiny85 (ATTinyCore) and LGT8F328P (lgt8fx, no PlatformIO platform).
+  arduino-cli:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - board: attiny85
+            core: ATTinyCore:avr@1.5.2
+            url: http://drazzy.com/package_drazzy.com_index.json
+          - board: lgt8f328p
+            core: lgt8fx:avr@2.0.7
+            url: https://raw.githubusercontent.com/dbuezas/lgt8fx/master/package_lgt8fx_index.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: npm run test:core
+      - uses: arduino/setup-arduino-cli@v2
+      - run: arduino-cli core update-index --additional-urls ${{ matrix.url }}
+      - run: arduino-cli core install ${{ matrix.core }} --additional-urls ${{ matrix.url }}
+      - run: node scripts/hardware-smoke.cjs ${{ matrix.board }}
+      - run: |
+          for d in build/hardware-smoke/${{ matrix.board }} build/hardware-smoke/${{ matrix.board }}-*; do
+            [ -d "$d/sketch" ] || continue
+            echo "::group::$d"
+            arduino-cli compile --fqbn "$(cat "$d/fqbn.txt")" --warnings default "$d/sketch" || exit 1
+            echo "::endgroup::"
+          done

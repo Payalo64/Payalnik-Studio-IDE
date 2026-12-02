@@ -8,13 +8,15 @@ async fn dependency_action(action:String, id:Option<String>) -> Result<BuildResu
    "pio_version"=>("pio",vec!["--version"]),
    "core_list"=>("arduino-cli",vec!["core","list"]),
    "library_list"=>("arduino-cli",vec!["lib","list"]),
-   "core_index"=>("arduino-cli",vec!["core","update-index","--additional-urls","https://espressif.github.io/arduino-esp32/package_esp32_index.json,https://arduino.esp8266.com/stable/package_esp8266com_index.json,https://github.com/earlephilhower/arduino-pico/releases/download/global/package_rp2040_index.json"]),
+   "core_index"=>("arduino-cli",vec!["core","update-index","--additional-urls","https://espressif.github.io/arduino-esp32/package_esp32_index.json,https://arduino.esp8266.com/stable/package_esp8266com_index.json,https://github.com/earlephilhower/arduino-pico/releases/download/global/package_rp2040_index.json,http://drazzy.com/package_drazzy.com_index.json,https://raw.githubusercontent.com/dbuezas/lgt8fx/master/package_lgt8fx_index.json"]),
    "library_index"=>("arduino-cli",vec!["lib","update-index"]),
    "core_install"=>match id {
     "avr"=>("arduino-cli",vec!["core","install","arduino:avr@1.8.6"]),
     "esp32"=>("arduino-cli",vec!["core","install","esp32:esp32@3.2.1","--additional-urls","https://espressif.github.io/arduino-esp32/package_esp32_index.json"]),
     "esp8266"=>("arduino-cli",vec!["core","install","esp8266:esp8266@3.1.2","--additional-urls","https://arduino.esp8266.com/stable/package_esp8266com_index.json"]),
     "rp2040"=>("arduino-cli",vec!["core","install","rp2040:rp2040@6.4.0","--additional-urls","https://github.com/earlephilhower/arduino-pico/releases/download/global/package_rp2040_index.json"]),
+    "attiny"=>("arduino-cli",vec!["core","install","ATTinyCore:avr@1.5.2","--additional-urls","http://drazzy.com/package_drazzy.com_index.json"]),
+    "lgt8fx"=>("arduino-cli",vec!["core","install","lgt8fx:avr@2.0.7","--additional-urls","https://raw.githubusercontent.com/dbuezas/lgt8fx/master/package_lgt8fx_index.json"]),
     _=>return Err("Unknown core".into())
    },
    "library_install"=>{

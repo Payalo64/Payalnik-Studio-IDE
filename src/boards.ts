@@ -5,18 +5,23 @@ import {spiReserved} from './spiBus';
 import {pinUses} from './pinMap';
 import {tftPins} from './tftDisplays';
 import {isPeripheral,peripheralPins,peripherals,servoChannel,LEDC_CHANNELS,type PeripheralKind} from './peripherals';
-export type BoardId='esp32dev'|'esp32-s3-devkitc-1'|'lcdwiki-e32r40t'|'esp32-c3-devkitm-1'|'esp32-c3-supermini'|'nodemcuv2'|'d1_mini'|'esp01_1m'|'nanoatmega328'|'nanoatmega328new'|'nanoatmega168'|'uno'|'megaatmega2560'|'esp32-c6-devkitc-1'|'rpipico'|'rpipico2w';
+export type BoardId='esp32dev'|'esp32-s3-devkitc-1'|'lcdwiki-e32r40t'|'esp32-c3-devkitm-1'|'esp32-c3-supermini'|'nodemcuv2'|'d1_mini'|'esp01_1m'|'nanoatmega328'|'nanoatmega328new'|'nanoatmega168'|'uno'|'megaatmega2560'|'esp32-c6-devkitc-1'|'rpipico'|'rpipico2w'|'attiny85'|'lgt8f328p';
 const range=(a:number,b:number)=>Array.from({length:b-a+1},(_,i)=>a+i);
 /**
  * analogOnly: pins usable only by ADC blocks (ESP8266 A0, Nano A6/A7). target is the PlatformIO board; the platform version and
  * the Arduino CLI FQBN live in src-tauri/firmware/boards.txt.
  */
-export type BoardProfile={name:string;gpio:number[];adc:number[];inputOnly:number[];analogOnly:number[];caution:number[];pwm:number[];adcBits:number;platform:string;target:string;voltage:number};
+export type BoardProfile={name:string;gpio:number[];adc:number[];inputOnly:number[];analogOnly:number[];caution:number[];pwm:number[];adcBits:number;platform:string;target:string;voltage:number;limited?:boolean;cliOnly?:boolean};
 const nano=(name:string,target:string):BoardProfile=>({name,gpio:range(0,21),adc:range(14,21),inputOnly:[20,21],analogOnly:[20,21],caution:[0,1,13],pwm:[3,5,6,9,10,11],adcBits:10,platform:'atmelavr',target,voltage:5});
 const esp8266={gpio:[0,1,2,3,4,5,12,13,14,15,16,17],adc:[17],inputOnly:[17],analogOnly:[17],caution:[0,1,2,3,15,16],pwm:[0,1,2,3,4,5,12,13,14,15],adcBits:10,platform:'espressif8266',voltage:3.3};
 /** Pico boards: GP0–GP22 and GP26–GP28 on the header (GP23–25 and GP29 are internal). */
 const pico=(name:string,target:string):BoardProfile=>({name,gpio:[...range(0,22),26,27,28],adc:[26,27,28],inputOnly:[],analogOnly:[],caution:[],pwm:[...range(0,22),26,27,28],adcBits:12,platform:'raspberrypi',target,voltage:3.3});
+/** Peripheral kinds a limited board (ATtiny85: 8 KB flash, 512 B RAM) can host: no libraries. */
+export const LIMITED_PERIPHERALS=['buzzer','hcsr04','encoder','stepper','pir','hx711','uln2003','hc595','tm1637','max7219','dfplayer'];
+export const LIMITED_BLOCKS=24;
 export const boards:Record<BoardId,BoardProfile>={
+ attiny85:{name:'ATtiny85 8 МГц (ISP-програматор, базові блоки)',gpio:[0,1,2,3,4],adc:[2,3,4],inputOnly:[],analogOnly:[],caution:[],pwm:[0,1,4],adcBits:10,platform:'atmelavr',target:'attiny85',voltage:5,limited:true},
+ lgt8f328p:{name:'LGT8F328P Nano-сумісна (лише Arduino CLI)',gpio:range(0,21),adc:range(14,21),inputOnly:[],analogOnly:[],caution:[0,1,13],pwm:[3,5,6,9,10,11],adcBits:10,platform:'atmelavr',target:'lgt8f328p',voltage:5,cliOnly:true},
  uno:{name:'Arduino Uno R3',gpio:range(0,19),adc:range(14,19),inputOnly:[],analogOnly:[],caution:[0,1,13],pwm:[3,5,6,9,10,11],adcBits:10,platform:'atmelavr',target:'uno',voltage:5},
  megaatmega2560:{name:'Arduino Mega 2560',gpio:range(0,69),adc:range(54,69),inputOnly:[],analogOnly:[],caution:[0,1,13,14,15,16,17,18,19,20,21,50,51,52,53],pwm:[...range(2,13),44,45,46],adcBits:10,platform:'atmelavr',target:'megaatmega2560',voltage:5},
  nanoatmega328:nano('Arduino Nano ATmega328P (old bootloader)','nanoatmega328'),
@@ -40,6 +45,12 @@ export function validateBoard(p:Project,id:BoardId):string[]{
  const board=boards[id];if(!board)throw Error('Unknown board');
  const warnings:string[]=[];
  if(id==='lcdwiki-e32r40t')warnings.push('Experimental profile: verify physical pin access and board revision; display and onboard peripherals reserved.');
+ if(board.limited||board.cliOnly){
+  // ATtiny85 has no room for libraries or the serial UI; the Arduino CLI path builds no lib_deps.
+  const bad=p.blocks.find(b=>isSensor(b.kind)||b.kind==='i2cRead'||b.kind==='i2cPort'||b.kind==='i2cText'||board.limited&&(b.kind==='uiBool'||b.kind==='uiNumber')||isPeripheral(b.kind)&&!LIMITED_PERIPHERALS.includes(b.kind));
+  if(bad||p.i2c||p.displays?.length)throw Error('This board supports only blocks without libraries: '+(bad?bad.kind:p.i2c?'i2c':'display'));
+  if(board.limited&&p.blocks.length>LIMITED_BLOCKS)warnings.push('ATtiny85 has 8 KB flash and 512 B RAM: '+p.blocks.length+' blocks may not fit (about '+LIMITED_BLOCKS+' is safe)');
+ }
  if(p.i2c)warnings.push(...validateI2c(id,p.i2c.bus,p.i2c.devices,p));
  if(id==='rpipico2w'&&p.blocks.some(b=>b.kind==='input'))warnings.push('RP2350 erratum E9: a floating input or a pull-down weaker than 8.2 kΩ can latch high; use a pull-up or a strong external pull-down.');
  for(const b of p.blocks.filter(b=>usesPin(b.kind))){

@@ -1,6 +1,7 @@
 # Board targets for firmware builds.
 # Format: <studio board id>|<platform family>|<PlatformIO platform spec>|<PlatformIO board>|<Arduino CLI FQBN>
-# The platform spec is either name@version or a pinned URL (release zip or git commit).
+# The platform spec is either name@version or a pinned URL (release zip or git commit); `-` in the
+# PlatformIO columns means the board builds only with Arduino CLI.
 # Single source of truth for the desktop build (src-tauri/src/firmware_config.rs), the CI smoke
 # builds (scripts/hardware-smoke.cjs) and the pin profiles in src/boards.ts (checked by tests).
 esp32dev|espressif32|espressif32@6.10.0|esp32dev|esp32:esp32:esp32
@@ -19,3 +20,5 @@ megaatmega2560|atmelavr|atmelavr@5.1.0|megaatmega2560|arduino:avr:mega:cpu=atmeg
 esp32-c6-devkitc-1|espressif32|https://github.com/pioarduino/platform-espressif32/releases/download/55.03.311/platform-espressif32.zip|esp32-c6-devkitc-1|esp32:esp32:esp32c6
 rpipico|raspberrypi|https://github.com/maxgerhardt/platform-raspberrypi.git#caa384ac0e15195c163f0e69dcb153aae781e0b6|rpipico|rp2040:rp2040:rpipico
 rpipico2w|raspberrypi|https://github.com/maxgerhardt/platform-raspberrypi.git#caa384ac0e15195c163f0e69dcb153aae781e0b6|rpipico2w|rp2040:rp2040:rpipico2w
+attiny85|atmelavr|atmelavr@5.1.0|attiny85|ATTinyCore:avr:attinyx5:chip=85,clock=8internal
+lgt8f328p|atmelavr|-|-|lgt8fx:avr:328
