@@ -50,7 +50,7 @@ const sc=(name:string,...steps:ScenarioStep[]):Scenario=>({name,steps});
 
 const defs:Def[]=[
  {id:'button-led',group:'Основи',title:'Кнопка → світлодіод',en:'Button → LED',
-  about:'Найпростіша схема: поки кнопку на D2 натиснуто, світиться світлодіод на D9. Кнопка між D2 і GND, у налаштуваннях входу — підтяжка (або резистор 10 кОм до 5 В).',
+  about:'Найпростіша схема: поки кнопку на D2 натиснуто, світиться світлодіод на D9. Блок «GPIO IN» читає рівень як є (TRUE = 5 В), тому кнопка — між D2 і 5 В, а резистор 10 кОм тягне D2 до GND; так само підключені кнопки й датчики в усіх прикладах.',
   blocks:[['btn','input',{pin:2}],['led','output',{pin:9}]],wires:['btn>led'],
   scenarios:[sc('Світить лише під час натискання',is('led',false),set('btn',true),is('led',true),set('btn',false),is('led',false))]},
  {id:'start-stop',group:'Основи',title:'Пуск / стоп із самоутриманням',en:'Start / stop with latching',
