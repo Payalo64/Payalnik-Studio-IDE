@@ -1,3 +1,4 @@
+import {modulePins} from './customModules';
 import {usesPin,type Block,type Kind,type Project} from './core';
 import {isPeripheral,peripheralPins,peripherals,type PeripheralKind} from './peripherals';
 import {spiPins,usesSpi} from './spiBus';
@@ -21,6 +22,7 @@ export function pinUses(p:Project,board:BoardId,label:(k:Kind)=>string):PinUse[]
  for(const d of p.displays??[])for(const {role,pin} of tftPins(d))out.push({pin,use:d.model+' · '+role.toUpperCase(),kind:'tft.'+role});
  for(const {pin,role} of modbusPins(p))out.push({pin,use:'Modbus '+role.toUpperCase()+(role==='de'?' (RS-485 DE/RE)':role==='tx'?' (→ DI / RX)':' (← RO / TX)'),kind:'modbus.'+role});
  for(const {pin,role} of linkPins(p))out.push({pin,use:'UART '+role.toUpperCase()+' ('+(role==='tx'?'→ RX':'← TX')+')',kind:'link.'+role});
+ for(const {module:m,pin} of modulePins(p))out.push({pin:pin.gpio,use:m.name+' · '+pin.label,kind:'module.'+m.id+'.'+pin.role});
  if(p.i2c){out.push({pin:p.i2c.bus.sda,use:'I²C SDA',kind:'i2c.sda'},{pin:p.i2c.bus.scl,use:'I²C SCL',kind:'i2c.scl'});}
  const spi=spiPins[board];
  if(spi&&usesSpi(p))out.push({pin:spi.mosi,use:'SPI MOSI',kind:'spi.mosi'},{pin:spi.miso,use:'SPI MISO',kind:'spi.miso'},{pin:spi.sck,use:'SPI SCK',kind:'spi.sck'});

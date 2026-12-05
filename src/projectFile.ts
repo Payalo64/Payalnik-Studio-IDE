@@ -9,6 +9,7 @@ import {validateScenarios} from './scenarios';
 import {validateWebPanel} from './webPanel';
 import {validateBlePanel} from './ble';
 import {validateMacros} from './macros';
+import {validateModules} from './customModules';
 import {validateLinkConfig} from './link';
 import {validateModbusConfig} from './modbus';
 
@@ -51,6 +52,7 @@ export function validateLogic(q:unknown):Project{
  validateLinkConfig(q.link);
  validateModbusConfig(q.modbus);
  validateMacros(q.macros,validBlock,validWire);
+ validateModules(q.modules);
  return q as unknown as Project;
 }
 

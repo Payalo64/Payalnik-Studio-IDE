@@ -9,6 +9,7 @@ const {autoPins,peripherals}=require('../build/core-check/peripherals');
 const {sensorDependencies,addLibDeps}=require('./sensor-deps.cjs');
 const {inoSketch}=require('../build/core-check/inoExport');
 const {BLE_BOARDS}=require('../build/core-check/ble');
+const {exampleModule}=require('../build/core-check/customModules');
 const id=process.argv[2];
 if(!Object.hasOwn(boards,id))throw Error('Unknown board');
 const board=boards[id],used=new Set();
@@ -286,4 +287,20 @@ if(board.platform==='espressif32'||board.platform==='espressif8266'){
    write(id+'-ble',generate(bleProject,{web:{wifiSsid:'',wifiPassword:'',apPassword:'',viewPassword:'',controlPassword:'',blePasskey:'482915'}}),bleProject.blocks.length);
   }
  }
+}
+// Custom module (the editor's sample rangefinder plus a command): every board with libraries.
+if(!restricted){
+ used.clear();
+ const free=digitalPins(board).filter(p=>!board.inputOnly.includes(p)&&!board.analogOnly.includes(p));
+ const trig=pick(free),echo=pick(free),out=pick(free);
+ const B=(id,kind,extra={})=>({id,kind,pin:0,value:false,number:2,interval:100,x:0,y:0,...extra});
+ const sonar=exampleModule('sonar');
+ sonar.pins=sonar.pins.map(p=>({...p,gpio:p.role==='trig'?trig:echo}));
+ sonar.commands=[{name:'gain'}];
+ sonar.code={...sonar.code,loop:sonar.code.loop+'\n{{value.distance}} *= ({{command.gain}} > 0.0 ? {{command.gain}} : 1.0);'};
+ const project={version:1,modules:[sonar],
+  blocks:[B('d','modRead',{device:'sonar',measurement:'distance'}),B('lim','number',{number:30}),B('near','greater'),B('led','output',{pin:out}),B('g','number',{number:1}),B('gw','modWrite',{device:'sonar',measurement:'gain'})],
+  wires:[{source:'lim',target:'near',port:'a'},{source:'d',target:'near',port:'b'},{source:'near',target:'led',port:'a'},{source:'g',target:'gw',port:'a'}]};
+ validateBoard(project,id);
+ write(id+'-module',generate(project),project.blocks.length);
 }
