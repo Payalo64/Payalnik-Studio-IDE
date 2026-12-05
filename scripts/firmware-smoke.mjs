@@ -22,7 +22,7 @@ void loop(){uint32_t now=millis();lv_tick_inc(now-last);last=now;
  if((uint32_t)(now-sample)>=2000){sample=now;dallas.requestTemperatures();lv_label_set_text_fmt(label,"%.1f C  %.1f %%  %.1f C",(double)dht.readTemperature(),(double)dht.readHumidity(),(double)dallas.getTempCByIndex(0));}
  lv_timer_handler();delay(5);}
 `;
-const deps=sensorDependencies(main,'espressif32');
+const deps=sensorDependencies(main,['espressif32','esp32dev']);
 if(deps.length!==4)throw Error('Firmware smoke must resolve DHT and DallasTemperature libraries');
 writeFileSync(root+'/src/main.cpp',main);
 writeFileSync(root+'/platformio.ini',addLibDeps(readFileSync('src-tauri/firmware/lcdwiki_platformio.ini','utf8'),deps));

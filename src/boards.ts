@@ -1,7 +1,7 @@
 import {isSensor} from './sensors';
 import {usesPin,type Block,type Project} from './core';
 import {isPeripheral,peripheralPins,peripherals,servoChannel,LEDC_CHANNELS,type PeripheralKind} from './peripherals';
-export type BoardId='esp32dev'|'esp32-s3-devkitc-1'|'lcdwiki-e32r40t'|'esp32-c3-devkitm-1'|'esp32-c3-supermini'|'nodemcuv2'|'d1_mini'|'esp01_1m'|'nanoatmega328'|'nanoatmega328new'|'nanoatmega168'|'uno'|'megaatmega2560';
+export type BoardId='esp32dev'|'esp32-s3-devkitc-1'|'lcdwiki-e32r40t'|'esp32-c3-devkitm-1'|'esp32-c3-supermini'|'nodemcuv2'|'d1_mini'|'esp01_1m'|'nanoatmega328'|'nanoatmega328new'|'nanoatmega168'|'uno'|'megaatmega2560'|'esp32-c6-devkitc-1'|'rpipico'|'rpipico2w';
 const range=(a:number,b:number)=>Array.from({length:b-a+1},(_,i)=>a+i);
 /**
  * analogOnly: pins usable only by ADC blocks (ESP8266 A0, Nano A6/A7). target is the PlatformIO board; the platform version and
@@ -10,6 +10,8 @@ const range=(a:number,b:number)=>Array.from({length:b-a+1},(_,i)=>a+i);
 export type BoardProfile={name:string;gpio:number[];adc:number[];inputOnly:number[];analogOnly:number[];caution:number[];pwm:number[];adcBits:number;platform:string;target:string;voltage:number};
 const nano=(name:string,target:string):BoardProfile=>({name,gpio:range(0,21),adc:range(14,21),inputOnly:[20,21],analogOnly:[20,21],caution:[0,1,13],pwm:[3,5,6,9,10,11],adcBits:10,platform:'atmelavr',target,voltage:5});
 const esp8266={gpio:[0,1,2,3,4,5,12,13,14,15,16,17],adc:[17],inputOnly:[17],analogOnly:[17],caution:[0,1,2,3,15,16],pwm:[0,1,2,3,4,5,12,13,14,15],adcBits:10,platform:'espressif8266',voltage:3.3};
+/** Pico boards: GP0–GP22 and GP26–GP28 on the header (GP23–25 and GP29 are internal). */
+const pico=(name:string,target:string):BoardProfile=>({name,gpio:[...range(0,22),26,27,28],adc:[26,27,28],inputOnly:[],analogOnly:[],caution:[],pwm:[...range(0,22),26,27,28],adcBits:12,platform:'raspberrypi',target,voltage:3.3});
 export const boards:Record<BoardId,BoardProfile>={
  uno:{name:'Arduino Uno R3',gpio:range(0,19),adc:range(14,19),inputOnly:[],analogOnly:[],caution:[0,1,13],pwm:[3,5,6,9,10,11],adcBits:10,platform:'atmelavr',target:'uno',voltage:5},
  megaatmega2560:{name:'Arduino Mega 2560',gpio:range(0,69),adc:range(54,69),inputOnly:[],analogOnly:[],caution:[0,1,13,14,15,16,17,18,19,20,21,50,51,52,53],pwm:[...range(2,13),44,45,46],adcBits:10,platform:'atmelavr',target:'megaatmega2560',voltage:5},
@@ -23,6 +25,9 @@ export const boards:Record<BoardId,BoardProfile>={
  'esp32-c3-supermini':{name:'ESP32-C3 SuperMini',gpio:[...range(0,10),20,21],adc:[0,1,2,3,4],inputOnly:[],analogOnly:[],caution:[2,8,9,20,21],pwm:[...range(0,10),20,21],adcBits:12,platform:'espressif32',target:'esp32-c3-devkitm-1',voltage:3.3},
  'lcdwiki-e32r40t':{name:'LCDWiki E32R40T 4-inch (experimental)',gpio:[21,25,32,35,39],adc:[25,32,35,39],inputOnly:[35,39],analogOnly:[],caution:[21,25,32,35,39],pwm:[21,25,32],adcBits:12,platform:'espressif32',target:'esp32dev',voltage:3.3},
  esp32dev:{name:'ESP32 Dev Module (generic WROOM)',gpio:[0,1,2,3,4,5,...range(12,19),21,22,23,25,26,27,32,33,34,35,36,39],adc:[0,2,4,12,13,14,15,25,26,27,32,33,34,35,36,39],inputOnly:[34,35,36,39],analogOnly:[],caution:[0,1,2,3,5,12,15],pwm:[0,1,2,3,4,5,...range(12,19),21,22,23,25,26,27,32,33],adcBits:12,platform:'espressif32',target:'esp32dev',voltage:3.3},
+ 'esp32-c6-devkitc-1':{name:'ESP32-C6 DevKitC-1 (Arduino core 3.x)',gpio:[...range(0,9),...range(12,23)],adc:range(0,6),inputOnly:[],analogOnly:[],caution:[4,5,8,9,12,13,15,16,17],pwm:[...range(0,9),...range(12,23)],adcBits:12,platform:'espressif32',target:'esp32-c6-devkitc-1',voltage:3.3},
+ rpipico:pico('Raspberry Pi Pico (RP2040)','rpipico'),
+ rpipico2w:pico('Raspberry Pi Pico 2 W (RP2350)','rpipico2w'),
  'esp32-s3-devkitc-1':{name:'ESP32-S3 DevKitC-1 (conservative)',gpio:[...range(0,21),...range(38,48)],adc:range(1,20),inputOnly:[46],analogOnly:[],caution:[0,3,19,20,45,46,43,44,48],pwm:[...range(0,21),...range(38,45),47,48],adcBits:12,platform:'espressif32',target:'esp32-s3-devkitc-1',voltage:3.3}
 };
 /** Pins a digital block (input, output, PWM, sensor, peripheral role) may use. */
@@ -31,6 +36,7 @@ export function validateBoard(p:Project,id:BoardId):string[]{
  const board=boards[id];if(!board)throw Error('Unknown board');
  const warnings:string[]=[];
  if(id==='lcdwiki-e32r40t')warnings.push('Experimental profile: verify physical pin access and board revision; display and onboard peripherals reserved.');
+ if(id==='rpipico2w'&&p.blocks.some(b=>b.kind==='input'))warnings.push('RP2350 erratum E9: a floating input or a pull-down weaker than 8.2 kΩ can latch high; use a pull-up or a strong external pull-down.');
  for(const b of p.blocks.filter(b=>usesPin(b.kind))){
   if(!board.gpio.includes(b.pin))throw Error('GPIO '+b.pin+' unavailable on selected profile');
   if((b.kind==='output'||b.kind==='pwm'||isSensor(b.kind))&&board.inputOnly.includes(b.pin))throw Error('GPIO '+b.pin+' is input-only');

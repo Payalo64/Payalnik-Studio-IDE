@@ -51,7 +51,8 @@ async fn list_ports() -> Result<Vec<String>, String> {
 async fn firmware_build(board: String, code: String, port: Option<String>, display: Option<bool>, backend: Option<String>, export_artifacts:Option<bool>) -> Result<FirmwareResult,String> {
  tauri::async_runtime::spawn_blocking(move || {
   let _guard=device_lock()?;
-  let (platform,target,fqbn)=board_target(&board).ok_or("Unsupported board")?;
+  let bt=board_target(&board).ok_or("Unsupported board")?;
+  let (platform,target,fqbn)=(bt.platform,bt.board,bt.fqbn);
   let with_display=display.unwrap_or(false);
   if with_display && board!="lcdwiki-e32r40t" {return Err("Display driver only available for LCDWiki E32R40T".into());}
   if code.len()>1_000_000 {return Err("Sketch too large".into());}
@@ -62,7 +63,7 @@ async fn firmware_build(board: String, code: String, port: Option<String>, displ
   let backend=backend.as_deref().unwrap_or("platformio");
   if backend!="platformio" && backend!="arduino-cli" {return Err("Unknown compiler backend".into());}
   if backend=="arduino-cli" && with_display {return Err("LCDWiki LVGL build requires PlatformIO".into());}
-  let sensor_deps=sensor_dependencies(&code,platform);
+  let sensor_deps=sensor_dependencies(&code,&[bt.family,bt.board]);
   if backend=="arduino-cli"&&!sensor_deps.is_empty(){return Err("Projects with sensor or peripheral libraries currently require PlatformIO".into());}
   if backend=="arduino-cli" {
    let dir=tempfile::tempdir().map_err(|e|e.to_string())?;

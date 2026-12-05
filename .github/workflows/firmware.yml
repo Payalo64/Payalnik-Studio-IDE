@@ -23,7 +23,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install platformio==6.1.18
+      - run: pip install platformio==6.1.19
       - run: node scripts/firmware-smoke.mjs
       - run: pio run -d build/firmware-smoke
       - uses: actions/upload-artifact@v4
