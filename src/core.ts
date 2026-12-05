@@ -4,6 +4,7 @@ import {validateWeb,validateWebSecrets,webPanelCpp,type WebPanel,type WebSecrets
 import {bleFirmware,validateBle,validateBlePasskey,type BlePanel} from './ble';
 import {expandMacros,isMacroKind,type MacroDef,type MacroKind} from './macros';
 import {isModuleKind,moduleFirmware,validateModuleBlocks,type CustomModule,type ModuleKind} from './customModules';
+import type {FpgaConfig} from './fpga';
 import {isSensor,sensors,sensorCpp,type SensorKind} from './sensors';
 import {pidConfig,pidCpp,pidRuntime,type PIDConfig} from './pid';
 import {isSignal,isThreshold,signalBlocks,signalCpp,type SignalKind} from './signalBlocks';
@@ -24,7 +25,7 @@ export type Kind = MacroKind|ModuleKind|SensorKind|VarKind|PeripheralKind|LinkKi
 export type Block = {id:string; kind:Kind; pin:number; value:boolean; number?:number; interval?:number; widget?:string; pid?:PIDConfig; variable?:string; pins?:Record<string,number>; color?:string; device?:string; measurement?:string; screen?:ScreenText; macro?:string; port?:string; x:number; y:number};
 /** `from` names the output of a macro block (other blocks have one output). */
 export type Wire = {source:string; target:string; port:string; from?:string};
-export type Project = {version:1; blocks:Block[]; wires:Wire[]; variables?:Variable[]; i2c?:I2cConfig; displays?:TftDisplay[]; scenarios?:Scenario[]; web?:WebPanel; ble?:BlePanel; macros?:MacroDef[]; modules?:CustomModule[]; link?:LinkConfig; modbus?:ModbusConfig};
+export type Project = {version:1; blocks:Block[]; wires:Wire[]; variables?:Variable[]; i2c?:I2cConfig; displays?:TftDisplay[]; scenarios?:Scenario[]; web?:WebPanel; ble?:BlePanel; macros?:MacroDef[]; modules?:CustomModule[]; fpga?:FpgaConfig; link?:LinkConfig; modbus?:ModbusConfig};
 /** Minimum period between two reads of one I²C measurement block, ms. */
 export const I2C_MIN_INTERVAL=10;
 export const ports=(kind:Kind):string[]=>kind==='macroOut'||kind==='modWrite'?['a']:kind==='modRead'?[]:kind==='macro'||kind==='macroIn'?[]:kind==='linkSend'||kind==='mbWrite'?['a']:isLinkKind(kind)||isModbusKind(kind)?[]:kind==='i2cPort'?I2C_PORT_BITS:kind==='i2cText'?['a']:isPeripheral(kind)?peripherals[kind].ports:isVarKind(kind)?(varKinds[kind].read?[]:['a']):kind==='pid'?['a','b']:kind==='counterUD'?['a','b','reset']:isSignal(kind)?['a'].slice(0,signalBlocks[kind].arity):isStateful(kind)?['a','b'].slice(0,statefulBlocks[kind].arity):isExtra(kind)?(extraBlocks[kind].arity===2?['a','b']:['a']):['and','or','xor','add','subtract','multiply','greater'].includes(kind)?['a','b']:['not','output','pwm','timer','counter'].includes(kind)?['a']:[];

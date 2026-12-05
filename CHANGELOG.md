@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **FPGA (stage 7, first step): the scheme as Verilog for the Sipeed Tang Nano 9K and 20K.** The new «FPGA» tab sets the board, the FPGA pin of every input and output (assigned automatically to the on-board buttons and LEDs, or to header pins) and the debounce. It shows which blocks have no hardware yet and downloads an archive with:
+  - `payalnik_logic.v`, the board top `payalnik_top.v` (27 MHz clock, active-low LEDs and buttons) and the constraints `payalnik.cst`;
+  - `build.sh` / `build.bat` for the open toolchain: Yosys → nextpnr-himbaechel → gowin_pack → openFPGALoader;
+  - Icarus Verilog testbenches of the project's scenarios.
+  - **How it works:** every block runs in parallel. BOOL is a wire, NUM a signed 32-bit integer, and time a millisecond counter from the crystal. Each block repeats the FBD simulator's algorithm on that counter, and inputs pass a 2-flip-flop synchroniser and a debounce.
+  - **Blocks:** logic, triggers and edges, TON / TOF / TP, BLINK / CLOCK, MEMORY / TOGGLE, counters, integer arithmetic and comparisons. Macros are expanded.
+  - **CI:** a new `fpga` job runs every FPGA-ready example's scenarios on Icarus against the generated Verilog (10 examples, 13 scenarios) and synthesises each example for both boards with Yosys.
+  - **Next:** one-click building from the studio, a synthesis report, more FPGA blocks.
 - **Custom modules: a sensor or device the studio has no block for.** On the «Обладнання» tab under «Власні модулі»:
   - **Description:** pins (role, label, input/output/set by code, GPIO), numeric parameters, values for the scheme (with a value for simulation) and commands from it.
   - **Code:** headers, PlatformIO libraries and C++ for globals, `setup()` and `loop()`, with placeholders `{{pin.x}}`, `{{param.x}}`, `{{value.x}}`, `{{command.x}}`, `{{id}}`.

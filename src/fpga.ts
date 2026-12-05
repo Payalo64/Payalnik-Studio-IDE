@@ -1,0 +1,327 @@
+import {inputType,outputType,ports,type Block,type Kind,type Project} from './core';
+import {expandMacros} from './macros';
+import type {Scenario} from './scenarios';
+
+/**
+ * FPGA target (stage 7): the same FBD scheme as Verilog for a Gowin FPGA (Sipeed Tang Nano 9K and
+ * 20K), built with the open toolchain Yosys → nextpnr-himbaechel → gowin_pack → openFPGALoader.
+ *
+ * Every block works in parallel. Signals: BOOL is one wire, NUM is a signed 32-bit integer (whole
+ * numbers; fixed point comes later). Time runs on a millisecond counter from the board clock, and
+ * every block repeats the FBD simulator's algorithm with it, so the simulator's scenarios also run
+ * against the Verilog (Icarus in CI). Inputs pass a 2-flip-flop synchroniser and a debounce.
+ *
+ * Generated: module payalnik_logic (logical ports, 1 = on/pressed) and a board top payalnik_top
+ * that adds the clock pin and the active-low LEDs and buttons; a .cst constraints file; build
+ * scripts.
+ */
+export type FpgaBoardId='tangnano9k'|'tangnano20k';
+export type FpgaPin={pin:number;name:string;kind:'led'|'button'|'io';activeLow:boolean;ioType:string};
+export type FpgaBoard={name:string;device:string;family:string;loader:string;clockPin:number;clockHz:number;clockIo:string;pins:FpgaPin[];luts:number;ffs:number};
+const io=(pins:number[],ioType='LVCMOS33'):FpgaPin[]=>pins.map(pin=>({pin,name:'IO '+pin,kind:'io',activeLow:false,ioType}));
+export const fpgaBoards:Record<FpgaBoardId,FpgaBoard>={
+ tangnano9k:{name:'Sipeed Tang Nano 9K',device:'GW1NR-LV9QN88PC6/I5',family:'GW1N-9C',loader:'tangnano9k',clockPin:52,clockHz:27_000_000,clockIo:'LVCMOS33',luts:8640,ffs:6480,pins:[
+  ...[10,11,13,14,15,16].map((pin,i)=>({pin,name:'LED'+i,kind:'led' as const,activeLow:true,ioType:'LVCMOS18'})),
+  {pin:3,name:'Кнопка (пін 3)',kind:'button',activeLow:true,ioType:'LVCMOS18'},{pin:4,name:'Кнопка (пін 4)',kind:'button',activeLow:true,ioType:'LVCMOS18'},
+  ...io([17,18,19,20,25,26,27,28,29,30])]},
+ tangnano20k:{name:'Sipeed Tang Nano 20K',device:'GW2AR-LV18QN88C8/I7',family:'GW2A-18C',loader:'tangnano20k',clockPin:4,clockHz:27_000_000,clockIo:'LVCMOS33',luts:20736,ffs:15552,pins:[
+  ...[15,16,17,18,19,20].map((pin,i)=>({pin,name:'LED'+i,kind:'led' as const,activeLow:true,ioType:'LVCMOS33'})),
+  {pin:88,name:'Кнопка S1 (пін 88)',kind:'button',activeLow:false,ioType:'LVCMOS33'},{pin:87,name:'Кнопка S2 (пін 87)',kind:'button',activeLow:false,ioType:'LVCMOS33'},
+  ...io([25,26,27,28,29,52,53,71,72])]},
+};
+export const isFpgaBoard=(v:unknown):v is FpgaBoardId=>typeof v==='string'&&Object.hasOwn(fpgaBoards,v);
+/** Project setting: the FPGA board and the FPGA pin of each input/output block (MCU pins stay as they are). */
+export type FpgaConfig={board:FpgaBoardId;pins:Record<string,number>;debounceMs?:number};
+export const FPGA_DEBOUNCE_MS=10;
+
+const BOOL_LOGIC:Partial<Record<Kind,(a:string,b:string)=>string>>={not:a=>'!'+a,and:(a,b)=>a+' && '+b,or:(a,b)=>a+' || '+b,xor:(a,b)=>a+' ^ '+b,
+ nand:(a,b)=>'!('+a+' && '+b+')',nor:(a,b)=>'!('+a+' || '+b+')',xnor:(a,b)=>'!('+a+' ^ '+b+')'};
+const NUM_MATH:Partial<Record<Kind,(a:string,b:string)=>string>>={add:(a,b)=>a+' + '+b,subtract:(a,b)=>a+' - '+b,multiply:(a,b)=>a+' * '+b,
+ minimum:(a,b)=>'('+a+' < '+b+') ? '+a+' : '+b,maximum:(a,b)=>'('+a+' > '+b+') ? '+a+' : '+b,absolute:a=>'('+a+' < 0) ? -'+a+' : '+a,negate:a=>'-'+a,
+ boolToNumber:a=>a+" ? 32'sd1 : 32'sd0",sign:a=>'('+a+" > 0) ? 32'sd1 : ("+a+" < 0) ? -32'sd1 : 32'sd0"};
+const NUM_COMPARE:Partial<Record<Kind,string>>={greater:'>',less:'<',equal:'==',notEqual:'!=',greaterEqual:'>=',lessEqual:'<='};
+const TIMED=new Set<Kind>(['timer','tof','tp','blink','clock']);
+const STATE=new Set<Kind>(['rising','falling','sr','rs','memory','toggle','counter','counterUD',...TIMED]);
+/** Blocks with a hardware implementation. */
+export const fpgaSupported=(k:Kind)=>k==='input'||k==='output'||k==='constant'||k==='number'||k==='numberToBool'||k in BOOL_LOGIC||k in NUM_MATH||k in NUM_COMPARE||STATE.has(k);
+
+/** Blocks that keep a project off the FPGA, for the editor to mark. */
+export function fpgaUnsupported(p:Project):Block[]{
+ let q:Project;try{q=expandMacros(p);}catch{q=p;}
+ return q.blocks.filter(b=>!fpgaSupported(b.kind));
+}
+const ident=(id:string)=>id.replace(/[^A-Za-z0-9_]/g,'_');
+const lit=(n:number)=>n<0?"-32'sd"+(-n):"32'sd"+n;
+const ms=(n:number)=>"32'd"+n;
+
+/** Checks the project for the FPGA; returns the expanded project. */
+export function fpgaProject(p:Project):Project{
+ const q=expandMacros(p);
+ const bad=q.blocks.find(b=>!fpgaSupported(b.kind));
+ if(bad)throw Error('Block not available on FPGA: '+bad.id);
+ for(const b of q.blocks){
+  if(b.kind==='number'&&!(Number.isInteger(b.number)&&Math.abs(b.number!)<=2147483647))throw Error('FPGA numbers are whole numbers: '+b.id);
+  if(TIMED.has(b.kind)&&!(Number.isInteger(b.interval)&&b.interval!>=1&&b.interval!<=2147483647))throw Error('Invalid timer interval');
+ }
+ return q;
+}
+
+/**
+ * The logic module. Inputs in_<id>, outputs out_<id> (logical levels); every block value is a
+ * wire v_<id>, so a testbench can read any of them.
+ */
+export function verilogLogic(p:Project):string{
+ const q=fpgaProject(p);
+ const byId=new Map(q.blocks.map(b=>[b.id,b]));
+ const incoming=new Map<string,string>();
+ for(const w of q.wires){
+  const s=byId.get(w.source),t=byId.get(w.target);
+  if(!s||!t||!ports(t.kind).includes(w.port)||incoming.has(w.target+':'+w.port))throw Error('Invalid or duplicate connection');
+  if(outputType(s.kind)!==inputType(t.kind))throw Error('Signal type mismatch');
+  incoming.set(w.target+':'+w.port,w.source);
+ }
+ // Topological order (the scheme has no cycles; MEMORY breaks none either, as in the FBD core).
+ const order:Block[]=[],state=new Map<string,number>();
+ const visit=(b:Block)=>{const s=state.get(b.id);if(s===2)return;if(s===1)throw Error('Cycle detected');state.set(b.id,1);
+  for(const port of ports(b.kind)){const src=incoming.get(b.id+':'+port);if(!src)throw Error('Missing input: '+b.id+'.'+port);visit(byId.get(src)!);}
+  state.set(b.id,2);order.push(b);};
+ q.blocks.forEach(visit);
+ const v=(b:Block)=>'v_'+ident(b.id);
+ const arg=(b:Block,port:string)=>'v_'+ident(incoming.get(b.id+':'+port)!);
+ const inputs=q.blocks.filter(b=>b.kind==='input'),outputs=q.blocks.filter(b=>b.kind==='output');
+ const decl:string[]=[],comb:string[]=[],seq:string[]=[];
+ for(const b of order){
+  const id=ident(b.id),a=ports(b.kind).length?arg(b,ports(b.kind)[0]):'',bb=ports(b.kind)[1]?arg(b,ports(b.kind)[1]):'';
+  const T=ms(b.interval??0);
+  const wireB=(e:string)=>comb.push('  wire '+v(b)+' = '+e+';');
+  const wireN=(e:string)=>comb.push('  wire signed [31:0] '+v(b)+' = '+e+';');
+  const reg=(name:string,width='',init='0')=>decl.push('  reg '+width+(width?' ':'')+name+'_'+id+' = '+init+';');
+  const k=b.kind;
+  if(k==='input'){
+   decl.push('  reg [1:0] sy_'+id+' = 2\'b00;','  reg db_'+id+' = 1\'b0;','  reg [31:0] dc_'+id+' = 32\'d0;');
+   seq.push('    sy_'+id+' <= {sy_'+id+'[0], in_'+id+'};',
+    '    if (sy_'+id+'[1] == db_'+id+') dc_'+id+' <= 32\'d0;',
+    '    else if (dc_'+id+' >= DEBOUNCE_MS) begin db_'+id+' <= sy_'+id+'[1]; dc_'+id+' <= 32\'d0; end',
+    '    else if (tick) dc_'+id+' <= dc_'+id+' + 32\'d1;');
+   wireB('SYNC ? db_'+id+' : in_'+id);
+  }
+  else if(k==='output')comb.push('  assign out_'+id+' = '+a+';');
+  else if(k==='constant')wireB(b.value?"1'b1":"1'b0");
+  else if(k==='number')wireN(lit(b.number!));
+  else if(k==='numberToBool')wireB(a+' != 0');
+  else if(BOOL_LOGIC[k])wireB(BOOL_LOGIC[k]!(a,bb));
+  else if(NUM_MATH[k])wireN(NUM_MATH[k]!(a,bb));
+  else if(NUM_COMPARE[k])wireB(a+' '+NUM_COMPARE[k]+' '+bb);
+  else switch(k){
+   case 'rising':reg('pr');wireB(a+' && !pr_'+id);seq.push('    pr_'+id+' <= '+a+';');break;
+   case 'falling':reg('pr');wireB('!'+a+' && pr_'+id);seq.push('    pr_'+id+' <= '+a+';');break;
+   case 'sr':reg('q');wireB(a+' || (q_'+id+' && !'+bb+')');seq.push('    q_'+id+' <= '+v(b)+';');break;
+   case 'rs':reg('q');wireB('!'+bb+' && ('+a+' || q_'+id+')');seq.push('    q_'+id+' <= '+v(b)+';');break;
+   case 'memory':reg('q');wireB('q_'+id);seq.push('    q_'+id+' <= '+a+';');break;
+   case 'toggle':reg('q');reg('pr');wireB('('+a+' && !pr_'+id+') ? !q_'+id+' : q_'+id);seq.push('    q_'+id+' <= '+v(b)+';','    pr_'+id+' <= '+a+';');break;
+   case 'timer':reg('run');reg('st','[31:0]',"32'd0");
+    comb.push('  wire [31:0] stn_'+id+' = ('+a+' && !run_'+id+') ? ms : st_'+id+';');
+    wireB(a+' && (ms - stn_'+id+') >= '+T);seq.push('    run_'+id+' <= '+a+';','    st_'+id+' <= stn_'+id+';');break;
+   case 'tof':reg('q');reg('pr');reg('st','[31:0]',"32'd0");
+    comb.push('  wire [31:0] stn_'+id+' = ('+a+' || pr_'+id+') ? ms : st_'+id+';');
+    wireB('('+a+' || q_'+id+') && !(!'+a+' && (ms - stn_'+id+') >= '+T+')');
+    seq.push('    q_'+id+' <= '+v(b)+';','    pr_'+id+' <= '+a+';','    st_'+id+' <= stn_'+id+';');break;
+   case 'tp':reg('q');reg('pr');reg('st','[31:0]',"32'd0");
+    comb.push('  wire q1_'+id+' = q_'+id+' && !((ms - st_'+id+') >= '+T+');','  wire fire_'+id+' = '+a+' && !pr_'+id+' && !q1_'+id+';');
+    wireB('fire_'+id+' || q1_'+id);
+    seq.push('    q_'+id+' <= '+v(b)+';','    pr_'+id+' <= '+a+';','    if (fire_'+id+') st_'+id+' <= ms;');break;
+   case 'blink':case 'clock':{
+    const en=k==='blink'?a:"1'b1";
+    reg('q');reg('pr');reg('st','[31:0]',"32'd0");
+    // Parity of (now − start) / T, stepped every millisecond: toggle each time T more have passed.
+    comb.push('  wire flip_'+id+' = pr_'+id+' && (ms - st_'+id+') >= '+T+';');
+    wireB(en+' && (!pr_'+id+' ? 1\'b1 : (flip_'+id+' ? !q_'+id+' : q_'+id+'))');
+    seq.push('    q_'+id+' <= '+v(b)+';','    pr_'+id+' <= '+en+';','    if ('+en+' && !pr_'+id+') st_'+id+' <= ms; else if (flip_'+id+') st_'+id+' <= st_'+id+' + '+T+';');break;}
+   case 'counter':reg('pr');reg('cnt','[31:0]',"32'd0");
+    comb.push('  wire [31:0] cn_'+id+' = ('+a+' && !pr_'+id+" && cnt_"+id+" != 32'hFFFFFFFF) ? cnt_"+id+" + 32'd1 : cnt_"+id+';');
+    wireN('$signed(cn_'+id+')');seq.push('    pr_'+id+' <= '+a+';','    cnt_'+id+' <= cn_'+id+';');break;
+   case 'counterUD':{reg('up');reg('dn');reg('ud','signed [31:0]',"32'sd0");
+    const up=a+' && !up_'+id,dn=bb+' && !dn_'+id,rst=arg(b,'reset');
+    wireN(rst+" ? 32'sd0 : (("+up+') != ('+dn+')) ? (('+up+") && ud_"+id+" != 32'sh7FFFFFFF) ? ud_"+id+" + 32'sd1 : (("+dn+") && ud_"+id+" != 32'sh80000000) ? ud_"+id+" - 32'sd1 : ud_"+id+' : ud_'+id);
+    seq.push('    up_'+id+' <= '+a+';','    dn_'+id+' <= '+bb+';','    ud_'+id+' <= '+v(b)+';');break;}
+   default:throw Error('Block not available on FPGA: '+b.id);
+  }
+ }
+ const portList=['  input wire clk',...inputs.map(b=>'  input wire in_'+ident(b.id)),...outputs.map(b=>'  output wire out_'+ident(b.id))];
+ return [
+  '// Generated by Payalnik Studio: FBD logic for an FPGA. Do not edit; change the scheme.',
+  '`default_nettype none',
+  'module payalnik_logic #(',
+  '  parameter integer CLK_HZ = 27000000,',
+  '  parameter integer DEBOUNCE_MS = '+FPGA_DEBOUNCE_MS+',',
+  '  // 0 only in simulation: inputs skip the synchroniser and debounce.',
+  '  parameter integer SYNC = 1',
+  ') (',
+  portList.join(',\n'),
+  ');',
+  '  // Millisecond time base: every timer counts these.',
+  '  localparam integer TICKS = CLK_HZ / 1000 > 0 ? CLK_HZ / 1000 : 1;',
+  "  reg [31:0] div = 32'd0;",
+  "  reg [31:0] ms = 32'd0;",
+  '  wire tick = div == TICKS - 1;',
+  ...decl,
+  ...comb,
+  '  always @(posedge clk) begin',
+  "    if (tick) begin div <= 32'd0; ms <= ms + 32'd1; end else div <= div + 32'd1;",
+  ...seq,
+  '  end',
+  'endmodule',
+  '`default_nettype wire',
+ ].join('\n')+'\n';
+}
+
+/** Checks the FPGA pins of the project's inputs and outputs. */
+export function validateFpgaPins(p:Project,cfg:FpgaConfig):string[]{
+ const board=fpgaBoards[cfg.board],q=fpgaProject(p),warnings:string[]=[];
+ const used=new Map<number,string>();
+ for(const b of q.blocks.filter(x=>x.kind==='input'||x.kind==='output')){
+  const pin=cfg.pins[b.id];
+  if(pin===undefined)throw Error('FPGA pin not set: '+b.id);
+  const r=board.pins.find(x=>x.pin===pin);
+  if(!r)throw Error('FPGA pin not on the board: '+b.id);
+  if(b.kind==='input'&&r.kind==='led'||b.kind==='output'&&r.kind==='button')throw Error('FPGA pin does not fit the block: '+b.id);
+  if(used.has(pin))throw Error('FPGA pin used twice: '+pin);
+  used.set(pin,b.id);
+ }
+ if(!q.blocks.some(b=>b.kind==='output'))warnings.push('No outputs: synthesis removes all logic');
+ return warnings;
+}
+
+/** Free FPGA pins for inputs (buttons first) and outputs (LEDs first), for blocks without one. */
+export function fpgaAutoPins(p:Project,cfg:FpgaConfig):Record<string,number>{
+ const board=fpgaBoards[cfg.board],q=expandMacros(p),pins={...cfg.pins};
+ for(const id of Object.keys(pins))if(!q.blocks.some(b=>b.id===id&&(b.kind==='input'||b.kind==='output')))delete pins[id];
+ const taken=new Set(Object.values(pins));
+ for(const b of q.blocks.filter(x=>x.kind==='input'||x.kind==='output')){
+  if(pins[b.id]!==undefined)continue;
+  const pref=b.kind==='input'?['button','io']:['led','io'];
+  const free=pref.flatMap(k=>board.pins.filter(x=>x.kind===k&&!taken.has(x.pin)));
+  if(free.length){pins[b.id]=free[0].pin;taken.add(free[0].pin);}
+ }
+ return pins;
+}
+
+/** Board top: clock pin, active-low LEDs and buttons, and the logic module. */
+export function verilogTop(p:Project,cfg:FpgaConfig):string{
+ validateFpgaPins(p,cfg);
+ const board=fpgaBoards[cfg.board],q=fpgaProject(p);
+ const ins=q.blocks.filter(b=>b.kind==='input'),outs=q.blocks.filter(b=>b.kind==='output');
+ const pinOf=(b:Block)=>board.pins.find(x=>x.pin===cfg.pins[b.id])!;
+ return [
+  '// Board top for '+board.name+' ('+board.device+').',
+  'module payalnik_top (',
+  ['  input wire clk',...ins.map(b=>'  input wire pin_'+ident(b.id)),...outs.map(b=>'  output wire pin_'+ident(b.id))].join(',\n'),
+  ');',
+  ...outs.map(b=>'  wire q_'+ident(b.id)+';'),
+  '  payalnik_logic #(.CLK_HZ('+board.clockHz+'), .DEBOUNCE_MS('+(cfg.debounceMs??FPGA_DEBOUNCE_MS)+')) logic_i (',
+  ['    .clk(clk)',...ins.map(b=>'    .in_'+ident(b.id)+'('+(pinOf(b).activeLow?'!':'')+'pin_'+ident(b.id)+')'),...outs.map(b=>'    .out_'+ident(b.id)+'(q_'+ident(b.id)+')')].join(',\n'),
+  '  );',
+  ...outs.map(b=>'  assign pin_'+ident(b.id)+' = '+(pinOf(b).activeLow?'!':'')+'q_'+ident(b.id)+';'),
+  'endmodule',
+ ].join('\n')+'\n';
+}
+
+/** Gowin constraints (.cst) for the board top. */
+export function fpgaCst(p:Project,cfg:FpgaConfig):string{
+ validateFpgaPins(p,cfg);
+ const board=fpgaBoards[cfg.board],q=fpgaProject(p);
+ const line=(name:string,pin:number,attrs:string)=>'IO_LOC "'+name+'" '+pin+';\nIO_PORT "'+name+'" '+attrs+';';
+ return ['// '+board.name+': constraints generated by Payalnik Studio',line('clk',board.clockPin,'IO_TYPE='+board.clockIo+' PULL_MODE=UP'),
+  ...q.blocks.filter(b=>b.kind==='input'||b.kind==='output').map(b=>{const r=board.pins.find(x=>x.pin===cfg.pins[b.id])!;
+   return line('pin_'+ident(b.id),r.pin,'IO_TYPE='+r.ioType+(b.kind==='input'?(r.activeLow?' PULL_MODE=UP':' PULL_MODE=DOWN'):' PULL_MODE=UP DRIVE=8'));})].join('\n')+'\n';
+}
+
+/** Build script for the open toolchain (OSS CAD Suite). */
+export function fpgaBuildScript(cfg:FpgaConfig,windows=false):string{
+ const b=fpgaBoards[cfg.board];
+ const cmds=['yosys -q -p "read_verilog payalnik_logic.v payalnik_top.v; synth_gowin -top payalnik_top -json payalnik.json"',
+  'nextpnr-himbaechel --json payalnik.json --write payalnik_pnr.json --device '+b.device+' --vopt family='+b.family+' --vopt cst=payalnik.cst',
+  'gowin_pack -d '+b.family+' -o payalnik.fs payalnik_pnr.json',
+  'openFPGALoader -b '+b.loader+' payalnik.fs'];
+ return windows?['@echo off','rem Payalnik Studio: build and load for '+b.name+' (OSS CAD Suite on PATH)',...cmds.map(c=>c+' || exit /b 1')].join('\r\n')+'\r\n'
+  :['#!/bin/sh','# Payalnik Studio: build and load for '+b.name+' (OSS CAD Suite on PATH)','set -e',...cmds].join('\n')+'\n';
+}
+
+/**
+ * Icarus testbench for a scenario: 1 kHz clock (one clock per millisecond), no synchroniser,
+ * the same set / wait / expect steps as the FBD simulator. Prints PASS or FAIL lines.
+ */
+export function verilogTestbench(p:Project,s:Scenario):string{
+ const q=fpgaProject(p),byId=new Map(q.blocks.map(b=>[b.id,b]));
+ const ins=q.blocks.filter(b=>b.kind==='input'),outs=q.blocks.filter(b=>b.kind==='output');
+ const lines:string[]=[];
+ s.steps.forEach((t,i)=>{
+  const n=i+1;
+  if(t.op==='set'){
+   const b=byId.get(t.block);
+   if(!b||b.kind!=='input')throw Error('FPGA scenario sets an input that is not a button: '+t.block);
+   lines.push('    in_'+ident(b.id)+' = '+(t.value?"1'b1":"1'b0")+'; #1;');
+  }else if(t.op==='wait')lines.push('    repeat ('+t.ms+') @(posedge clk); #1;');
+  else{
+   if(t.block===undefined)throw Error('FPGA scenario checks a variable: step '+n);
+   const b=byId.get(t.block);if(!b)throw Error('Unknown block '+t.block);
+   const sig=b.kind==='output'?'dut.out_'+ident(b.id):'dut.v_'+ident(b.id);
+   const cond=t.value!==undefined?(typeof t.value==='boolean'?sig+' == '+(t.value?"1'b1":"1'b0"):'$signed('+sig+') == '+Math.trunc(t.value))
+    :[t.min!==undefined?'$signed('+sig+') >= '+Math.ceil(t.min):'',t.max!==undefined?'$signed('+sig+') <= '+Math.floor(t.max):''].filter(Boolean).join(' && ')||'1';
+   lines.push('    if (!('+cond+')) begin $display("FAIL step '+n+': '+t.block+' = %0d at %0d ms", '+(outputType(b.kind)==='number'?'$signed('+sig+')':sig)+', dut.ms); failed = failed + 1; end');
+  }
+ });
+ return [
+  '`timescale 1us/1ns',
+  'module tb;',
+  "  reg clk = 1'b0;",
+  ...ins.map(b=>"  reg in_"+ident(b.id)+" = 1'b0;"),
+  ...outs.map(b=>'  wire out_'+ident(b.id)+';'),
+  '  integer failed = 0;',
+  '  payalnik_logic #(.CLK_HZ(1000), .DEBOUNCE_MS(0), .SYNC(0)) dut (',
+  ['    .clk(clk)',...ins.map(b=>'    .in_'+ident(b.id)+'(in_'+ident(b.id)+')'),...outs.map(b=>'    .out_'+ident(b.id)+'(out_'+ident(b.id)+')')].join(',\n'),
+  '  );',
+  '  always #500 clk = !clk;',
+  '  initial begin',
+  '    #1;',
+  ...lines,
+  '    if (failed == 0) $display("PASS '+s.name.replace(/["\\]/g,'')+'"); else $display("FAILED '+s.name.replace(/["\\]/g,'')+'");',
+  '    $finish;',
+  '  end',
+  'endmodule',
+ ].join('\n')+'\n';
+}
+
+/** Everything for the board in one archive: Verilog, constraints, build scripts and testbenches. */
+export function fpgaFiles(p:Project,cfg:FpgaConfig):{files:{name:string;data:string}[];warnings:string[]}{
+ const warnings=validateFpgaPins(p,cfg),b=fpgaBoards[cfg.board];
+ const tests=(p.scenarios??[]).flatMap((s,i)=>{try{return [{name:'test/tb_'+(i+1)+'.v',data:verilogTestbench(p,s)}];}catch{warnings.push('Scenario not checked on FPGA: '+s.name);return [];}});
+ const run=tests.map(t=>'iverilog -g2012 -o '+t.name.replace(/\.v$/,'.vvp')+' '+t.name+' payalnik_logic.v && vvp -n '+t.name.replace(/\.v$/,'.vvp'));
+ return {warnings,files:[
+  {name:'payalnik_logic.v',data:verilogLogic(p)},
+  {name:'payalnik_top.v',data:verilogTop(p,cfg)},
+  {name:'payalnik.cst',data:fpgaCst(p,cfg)},
+  {name:'build.sh',data:fpgaBuildScript(cfg)},
+  {name:'build.bat',data:fpgaBuildScript(cfg,true)},
+  ...tests,
+  ...(tests.length?[{name:'test/run.sh',data:'#!/bin/sh\n# Scenario testbenches on Icarus Verilog (run from the archive folder)\nset -e\n'+run.join('\n')+'\n'}]:[]),
+  {name:'README.txt',data:[
+   'Payalnik Studio: FPGA project for '+b.name+' ('+b.device+')','',
+   'Build and load with the open toolchain (OSS CAD Suite: yosys, nextpnr-himbaechel, gowin_pack, openFPGALoader on PATH):',
+   '  Linux/macOS: sh build.sh        Windows: build.bat','',
+   'Scenario tests (Icarus Verilog): sh test/run.sh — every line must print PASS.','',
+   'Files: payalnik_logic.v (the scheme), payalnik_top.v (board pins, active-low LEDs and buttons), payalnik.cst (pin constraints).',
+  ].join('\n')+'\n'},
+ ]};
+}
+
+/** Shape check for project files. */
+export function validateFpgaConfig(v:unknown):FpgaConfig|undefined{
+ if(v===undefined)return undefined;
+ const o=v as Record<string,unknown>;
+ const ok=typeof v==='object'&&v!==null&&!Array.isArray(v)&&isFpgaBoard(o.board)&&typeof o.pins==='object'&&o.pins!==null&&!Array.isArray(o.pins)
+  &&Object.entries(o.pins as Record<string,unknown>).length<=256&&Object.entries(o.pins as Record<string,unknown>).every(([k,x])=>/^[A-Za-z][A-Za-z0-9_]*$/.test(k)&&Number.isInteger(x)&&(x as number)>=0&&(x as number)<=999)
+  &&(o.debounceMs===undefined||Number.isInteger(o.debounceMs)&&(o.debounceMs as number)>=0&&(o.debounceMs as number)<=1000);
+ if(!ok)throw Error('Invalid FPGA settings');
+ return v as FpgaConfig;
+}
