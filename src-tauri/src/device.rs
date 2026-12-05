@@ -83,11 +83,11 @@ async fn firmware_build(board: String, code: String, port: Option<String>, displ
    // prototypes above the struct types they use (e.g. StudioSignal) and break the build.
    fs::write(sketch.join("StudioSketch.ino"),"// Payalnik Studio: firmware is in studio_main.cpp\n").map_err(|e|e.to_string())?;
    fs::write(sketch.join("studio_main.cpp"),code).map_err(|e|e.to_string())?;
-   let out=Command::new("arduino-cli").args(["compile","--fqbn",fqbn,"--build-path"]).arg(&build).arg(&sketch).stdin(Stdio::null()).output().map_err(|e|format!("Install Arduino CLI and the matching Arduino core: {}",e))?;
+   let out=tool_command("arduino-cli")?.args(["compile","--fqbn",fqbn,"--build-path"]).arg(&build).arg(&sketch).stdin(Stdio::null()).output().map_err(|e|format!("arduino-cli: {}",e))?;
    let mut log=format!("{}\n{}",String::from_utf8_lossy(&out.stdout),String::from_utf8_lossy(&out.stderr));
    if !out.status.success(){return Ok(FirmwareResult{success:false,log,artifacts:vec![]});}
    if let Some(name)=port {
-    let mut upload=Command::new("arduino-cli");upload.args(["upload","--fqbn",fqbn,"--port"]).arg(name);
+    let mut upload=tool_command("arduino-cli")?;upload.args(["upload","--fqbn",fqbn,"--port"]).arg(name);
     if isp_upload(fqbn){upload.args(["--programmer","arduinoasisp"]);}
     let upload=upload.arg("--input-dir").arg(&build).arg(&sketch).stdin(Stdio::null()).output().map_err(|e|e.to_string())?;
     log.push_str(&format!("\n{}\n{}",String::from_utf8_lossy(&upload.stdout),String::from_utf8_lossy(&upload.stderr)));
@@ -103,12 +103,12 @@ async fn firmware_build(board: String, code: String, port: Option<String>, displ
    cfg
   } else { format!("[env:target]\nplatform = {}\nboard = {}\nframework = arduino\n{}{}",platform,target,if isp_upload(fqbn){ISP_INI}else{""},if ota_host.is_some(){OTA_INI}else{""}) };
   fs::write(dir.path().join("platformio.ini"), add_lib_deps(&base_ini,&sensor_deps)).map_err(|e|e.to_string())?;
-  let mut cmd=Command::new("pio");
+  let mut cmd=tool_command("pio")?;
   cmd.current_dir(dir.path()).arg("run").stdin(Stdio::null());
   if let Some(name)=port {cmd.args(["-t","upload","--upload-port"]).arg(name);}
   // The password goes through the environment, never into a file in the build folder.
   if let (Some(host),Some(pw))=(&ota_host,&ota_password) {cmd.args(["-t","upload","--upload-port"]).arg(host).env("PLATFORMIO_UPLOAD_FLAGS",format!("--auth={}",pw));}
-  let out=cmd.output().map_err(|e|format!("PlatformIO CLI (pio) must be installed and on PATH: {}",e))?;
+  let out=cmd.output().map_err(|e|format!("pio: {}",e))?;
   Ok(FirmwareResult{success:out.status.success(),log:format!("{}\n{}",String::from_utf8_lossy(&out.stdout),String::from_utf8_lossy(&out.stderr)),artifacts:if export&&out.status.success(){store_firmware(collect_firmware(&dir.path().join(".pio/build/target"))?)}else{vec![]}})
  }).await.map_err(|e|e.to_string())?
 }

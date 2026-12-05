@@ -78,3 +78,6 @@ export function parseProject(text:string):ParsedProject{
  }
  return {schema:1,doc:{logic:validateLogic(raw),display:newUI(),notes:[]}};
 }
+
+/** Project name from a file path: no folders, no .payalnik/.json extension. */
+export const baseName=(path:string)=>path.split(/[\\/]/).pop()!.replace(/\.(payalnik|json)$/i,'')||'project';

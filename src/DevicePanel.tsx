@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import {tr} from './i18n';
 import {invoke,isTauri} from '@tauri-apps/api/core';
 import {UsbDrivers} from './UsbDrivers';
@@ -9,6 +9,7 @@ import type {Project} from './core';
 import {boards,type BoardId} from './boards';
 import {useConfirm} from './ConfirmDialog';
 import {errorMessage} from './messages';
+import type {ToolsStatus} from './DependencyPanel';
 type Artifact={name:string;size:number};
 /** Firmware bytes travel as a raw IPC buffer, not as a JSON array of numbers. */
 const artifactBytes=async(name:string)=>new Uint8Array(await invoke<ArrayBuffer>('firmware_artifact',{name}));
@@ -23,6 +24,8 @@ export function DevicePanel({board,project,getSketch,withDisplay=false}:{board:B
  const [otaHost,setOtaHost]=useState(()=>(project?.web?.hostname??'payalnik')+'.local');
  const [ask,confirmDialog]=useConfirm();
  const [backend,setBackend]=useState<'platformio'|'arduino-cli'>('platformio');
+ // Without PlatformIO the studio builds with Arduino CLI when it is there (e.g. installed by the studio).
+ useEffect(()=>{if(!isTauri())return;invoke<ToolsStatus>('tools_status').then(t=>{if(!t.pio.version&&t.arduino_cli.version)setBackend('arduino-cli');}).catch(()=>{});},[]);
  const cliOnly=boards[board].cliOnly===true;
  const compiler=withDisplay?'platformio':cliOnly?'arduino-cli':backend;
  async function run(fn:()=>Promise<void>){setBusy(true);try{await fn();}catch(e){if(!(e instanceof Error&&e.message==='Cancelled'))setLog(errorMessage(e));}finally{setBusy(false);}}

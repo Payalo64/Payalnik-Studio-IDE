@@ -106,3 +106,11 @@
 .modbus-points input{width:5.5em}
 .modbus-points td:first-child input{width:6em}
 .modbus-actions{white-space:nowrap}
+.comm-tab{flex:1;overflow:auto;padding:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:24px;align-items:start}
+.comm-tab .link{margin-top:0}
+.comm-tab .modbus-points{font-size:.9em}
+.react-flow__minimap{opacity:.6;transition:opacity .15s}.react-flow__minimap:hover{opacity:1}
+.react-flow__minimap svg{width:150px;height:100px}
+footer .footer-toggle{background:none;border:0;padding:0 0 6px;color:var(--muted)}
+footer.collapsed{padding:4px 12px}footer.collapsed>:not(.footer-toggle):not([role=alert]){display:none}
+.canvas-tools button[aria-pressed=true]{border-color:var(--accent)}

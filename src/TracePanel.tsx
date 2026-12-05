@@ -1,11 +1,12 @@
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import {tr} from './i18n';
 import type {Frame} from './simulator';
 import type {Block,Project} from './core';
 import {samples,statistics,traceCSV,traceVCD,pulseMeasurements,triggeredWindow,type Edge} from './trace';
 const colors=['#34d399','#38bdf8','#fbbf24','#e879f9'];
-export function TracePanel({history,project,label}:{history:Frame[];project:Project;label?:(b:Block)=>string}){
+export function TracePanel({history,project,label,preset}:{history:Frame[];project:Project;label?:(b:Block)=>string;preset?:{ids:string[]}|null}){
  const [selected,setSelected]=useState<string[]>([]);
+ useEffect(()=>{if(preset)setSelected(preset.ids.slice(0,4));},[preset]);
  const [mode,setMode]=useState<'scope'|'logic'>('scope');
  const [windowMs,setWindowMs]=useState(10000);
  const [triggerMode,setTriggerMode]=useState<'auto'|Edge>('auto');

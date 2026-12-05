@@ -76,3 +76,18 @@ export function traceVCD(history:Frame[],ids:string[],label:(id:string)=>string=
  });
  return [...head,...out].join('\n')+'\n';
 }
+
+/** Number of times a block's value changes in the frames. */
+export function changeCount(history:Frame[],id:string){let n=0,last:number|undefined;for(const p of samples(history,id)){if(last!==undefined&&p.value!==last)n++;last=p.value;}return n;}
+/**
+ * Channels to show for a scenario run: the blocks it sets and checks (in step order), then the
+ * blocks that change most, up to `limit` and only blocks present in the frames.
+ */
+export function scenarioChannels(steps:readonly {op:string;block?:string}[],history:Frame[],limit=4):string[]{
+ const present=new Set(history.flatMap(f=>Object.keys(f.values)));
+ const out:string[]=[];
+ const take=(id:string|undefined)=>{if(id&&present.has(id)&&!out.includes(id)&&out.length<limit)out.push(id);};
+ for(const s of steps)if(s.op==='set'||s.op==='expect')take(s.block);
+ [...present].map(id=>({id,n:changeCount(history,id)})).filter(c=>c.n>0).sort((a,b)=>b.n-a.n||a.id.localeCompare(b.id)).forEach(c=>take(c.id));
+ return out;
+}

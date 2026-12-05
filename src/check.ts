@@ -1,6 +1,7 @@
 import {generate,inputType,outputType,ports,type Kind,type Project} from './core';
 import {validateBoard,type BoardId} from './boards';
 import {localize} from './messages';
+import {tr} from './i18n';
 
 export type Issue={level:'error'|'warning';message:string;blockId?:string};
 export const shortId=(id:string)=>id.length>8?id.slice(0,7)+'…':id;
@@ -11,19 +12,19 @@ export const shortId=(id:string)=>id.length>8?id.slice(0,7)+'…':id;
  */
 export function checkProject(p:Project,board:BoardId,label:(k:Kind)=>string=k=>k):Issue[]{
  const issues:Issue[]=[];
- if(!p.blocks.length)return [{level:'warning',message:'Схема порожня: додайте блоки з палітри.'}];
+ if(!p.blocks.length)return [{level:'warning',message:tr('Схема порожня: додайте блоки з палітри.')}];
  const byId=new Map(p.blocks.map(b=>[b.id,b]));
  const name=(id:string)=>{const b=byId.get(id);return b?label(b.kind)+' ('+shortId(id)+')':shortId(id);};
  for(const w of p.wires){
   const s=byId.get(w.source),t=byId.get(w.target);
-  if(!s||!t){issues.push({level:'error',message:'З\'єднання веде до неіснуючого блока: '+shortId(s?w.target:w.source),blockId:s?.id??t?.id});continue;}
-  if(!ports(t.kind).includes(w.port)){issues.push({level:'error',message:name(t.id)+': немає входу «'+w.port+'»',blockId:t.id});continue;}
+  if(!s||!t){issues.push({level:'error',message:tr('З\'єднання веде до неіснуючого блока: {0}',shortId(s?w.target:w.source)),blockId:s?.id??t?.id});continue;}
+  if(!ports(t.kind).includes(w.port)){issues.push({level:'error',message:tr('{0}: немає входу «{1}»',name(t.id),w.port),blockId:t.id});continue;}
   const out=outputType(s.kind),inp=inputType(t.kind);
-  if(out===null)issues.push({level:'error',message:name(s.id)+' не має виходу, але з\'єднаний з '+name(t.id),blockId:s.id});
-  else if(out!==inp)issues.push({level:'error',message:name(s.id)+' → '+name(t.id)+': тип '+out.toUpperCase()+' не підходить до входу '+inp.toUpperCase(),blockId:t.id});
+  if(out===null)issues.push({level:'error',message:tr('{0} не має виходу, але з\'єднаний з {1}',name(s.id),name(t.id)),blockId:s.id});
+  else if(out!==inp)issues.push({level:'error',message:tr('{0} → {1}: тип {2} не підходить до входу {3}',name(s.id),name(t.id),out.toUpperCase(),inp.toUpperCase()),blockId:t.id});
  }
  for(const b of p.blocks)for(const port of ports(b.kind))
-  if(!p.wires.some(w=>w.target===b.id&&w.port===port))issues.push({level:'error',message:name(b.id)+': вхід «'+port+'» не під\'єднано',blockId:b.id});
+  if(!p.wires.some(w=>w.target===b.id&&w.port===port))issues.push({level:'error',message:tr('{0}: вхід «{1}» не під\'єднано',name(b.id),port),blockId:b.id});
  try{for(const message of validateBoard(p,board))issues.push({level:'warning',message:localize(message)});}
  catch(e){issues.push({level:'error',message:localize(errorText(e)),blockId:blameBlock(p,e)});}
  if(!issues.some(i=>i.level==='error')){

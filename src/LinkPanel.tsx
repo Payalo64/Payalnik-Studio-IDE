@@ -5,7 +5,7 @@ import {defaultLink,isLinkKind,LINK_BAUDS,megaUart,rpUart,type LinkBaud,type Lin
 import {linkSuggestPins} from './pinMap';
 import {localize,errorMessage} from './messages';
 
-/** «Зв'язок між платами»: transport, network and pins of the link (sidebar section). */
+/** «Зв'язок між платами»: transport, network and pins of the link (on the «Зв'язок» tab). */
 export function LinkPanel({board,project,onChange,onAdd}:{board:BoardId;project:Project;onChange:(c:LinkConfig|undefined)=>void;onAdd:(kind:LinkKind)=>void}){
  const cfg=project.link,b=boards[board],esp=b.platform==='espressif32'||b.platform==='espressif8266';
  const used=project.blocks.some(x=>isLinkKind(x.kind));
