@@ -14,6 +14,7 @@ export const i2cCatalog={
  INA219:{addresses:Array.from({length:16},(_,i)=>0x40+i),header:'Adafruit_INA219.h',measurements:{voltage:m('Напруга шини','В',0,26,5,0.01),current:m('Струм','мА',-3200,3200,100,1),power:m('Потужність','мВт',0,83200,500,1)}},
  ADS1115:{addresses:[0x48,0x49,0x4a,0x4b],header:'Adafruit_ADS1X15.h',measurements:{channel0:m('Канал 0','відліки',-32768,32767,0,1),channel1:m('Канал 1','відліки',-32768,32767,0,1),channel2:m('Канал 2','відліки',-32768,32767,0,1),channel3:m('Канал 3','відліки',-32768,32767,0,1)}},
  MPU6050:{addresses:[0x68,0x69],header:'Adafruit_MPU6050.h',measurements:{accelX:m('Прискорення X','м/с²',-20,20,0),accelY:m('Прискорення Y','м/с²',-20,20,0),accelZ:m('Прискорення Z','м/с²',-20,20,9.8),gyroX:m('Кутова швидкість X','рад/с',-5,5,0,0.01),gyroY:m('Кутова швидкість Y','рад/с',-5,5,0,0.01),gyroZ:m('Кутова швидкість Z','рад/с',-5,5,0,0.01)}},
+ PCF8574:{addresses:[0x20,0x21,0x22,0x23,0x24,0x25,0x26,0x27,0x38,0x39,0x3a,0x3b,0x3c,0x3d,0x3e,0x3f],header:null,measurements:{port:m('Стан P0–P7','байт',0,255,255,1)}},
  DS3231:{addresses:[0x68],header:'RTClib.h',measurements:{hour:m('Година','год',0,23,12,1),minute:m('Хвилина','хв',0,59,0,1),second:m('Секунда','с',0,59,0,1)}}
 } satisfies Record<string,{addresses:number[];header:string|null;measurements:Record<string,Measurement>}>;
 export type I2cModel=keyof typeof i2cCatalog;
@@ -23,4 +24,6 @@ export function validateI2cModel(model:unknown,address:number){
  if(!i2cCatalog[model].addresses.includes(address))throw Error('Invalid address for '+model);
 }
 export const measurementsOf=(model:I2cModel):Record<string,Measurement>=>i2cCatalog[model].measurements;
+/** Models that accept an «I²C ◂ 8×BOOL» output block. */
+export const isI2cWritable=(model:unknown)=>model==='PCF8574';
 export const isMeasurement=(model:I2cModel,key:unknown):key is string=>typeof key==='string'&&Object.hasOwn(measurementsOf(model),key);

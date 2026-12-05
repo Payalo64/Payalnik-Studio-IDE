@@ -7,6 +7,7 @@ const expressions:Record<I2cModel,Record<string,string>>={
  INA219:{voltage:'@.getBusVoltage_V()',current:'@.getCurrent_mA()',power:'@.getPower_mW()'},
  ADS1115:{channel0:'@.readADC_SingleEnded(0)',channel1:'@.readADC_SingleEnded(1)',channel2:'@.readADC_SingleEnded(2)',channel3:'@.readADC_SingleEnded(3)'},
  MPU6050:{accelX:'a.acceleration.x',accelY:'a.acceleration.y',accelZ:'a.acceleration.z',gyroX:'g.gyro.x',gyroY:'g.gyro.y',gyroZ:'g.gyro.z'},
+ PCF8574:{port:'@.read()'},
  DS3231:{hour:'now.hour()',minute:'now.minute()',second:'now.second()'}
 };
 /** A function returning one measurement of device <index>, NAN when the device is absent or the read fails. */

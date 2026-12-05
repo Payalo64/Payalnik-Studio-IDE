@@ -1,6 +1,7 @@
 import {isSensor} from './sensors';
 import {usesPin,type Block,type Project} from './core';
 import {validateI2c} from './i2cBus';
+import {spiReserved} from './spiBus';
 import {isPeripheral,peripheralPins,peripherals,servoChannel,LEDC_CHANNELS,type PeripheralKind} from './peripherals';
 export type BoardId='esp32dev'|'esp32-s3-devkitc-1'|'lcdwiki-e32r40t'|'esp32-c3-devkitm-1'|'esp32-c3-supermini'|'nodemcuv2'|'d1_mini'|'esp01_1m'|'nanoatmega328'|'nanoatmega328new'|'nanoatmega168'|'uno'|'megaatmega2560'|'esp32-c6-devkitc-1'|'rpipico'|'rpipico2w';
 const range=(a:number,b:number)=>Array.from({length:b-a+1},(_,i)=>a+i);
@@ -57,6 +58,17 @@ export function validateBoard(p:Project,id:BoardId):string[]{
   }
   if(pb.kind==='hcsr04'&&board.platform==='espressif32'||pb.kind==='hcsr04'&&board.platform==='espressif8266')warnings.push(peripherals.hcsr04.note!);
   if(pb.kind==='buzzer'&&board.platform==='atmelavr')warnings.push(peripherals.buzzer.note!);
+ }
+ const spi=spiReserved(id,p);
+ if(spi.length){
+  for(const b of p.blocks){
+   const pins=isPeripheral(b.kind)?peripheralPins(b as Block&{kind:PeripheralKind}).map(x=>x.pin):usesPin(b.kind)?[b.pin]:[];
+   for(const pin of pins)if(spi.includes(pin))throw Error('GPIO '+pin+' is taken by the SPI bus (MOSI/MISO/SCK)');
+  }
+  // AVR SPI.begin() makes SS an output, so it cannot serve as an input.
+  const ss=board.platform==='atmelavr'?(board.target==='megaatmega2560'?53:10):-1;
+  if(p.blocks.some(b=>(b.kind==='input'||b.kind==='adc'||isSensor(b.kind))&&b.pin===ss))throw Error('GPIO '+ss+' is the SPI SS pin and becomes an output');
+  if(id==='nanoatmega168'&&p.blocks.some(b=>b.kind==='sdlog'))throw Error('SD logging needs more RAM than the ATmega168 has');
  }
  const servos=p.blocks.filter(b=>b.kind==='servo').length,pwm=p.blocks.filter(b=>b.kind==='pwm');
  if(servos&&board.platform==='espressif32'){

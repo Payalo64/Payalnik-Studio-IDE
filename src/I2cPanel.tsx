@@ -1,17 +1,17 @@
-import {i2cCatalog,isI2cModel,type I2cModel} from './i2cCatalog';
+import {i2cCatalog,isI2cModel,isI2cWritable,type I2cModel} from './i2cCatalog';
 import {boards,type BoardId} from './boards';
 import type {Project} from './core';
 import {validateI2c,i2cDefaultPins,I2C_DEVICE_LIMIT,type I2cConfig,type I2cDevice} from './i2cBus';
 
 /** I²C bus and devices of the scheme (sidebar section; started in #15). */
-export function I2cPanel({board,project,onChange,onRead}:{board:BoardId;project:Project;onChange:(c:I2cConfig|undefined)=>void;onRead:(device:string,measurement:string)=>void}){
+export function I2cPanel({board,project,onChange,onRead,onWrite}:{board:BoardId;project:Project;onChange:(c:I2cConfig|undefined)=>void;onRead:(device:string,measurement:string)=>void;onWrite:(device:string)=>void}){
  const config=project.i2c;
  const b=boards[board];
  const pins=b.gpio.filter(p=>!b.inputOnly.includes(p)&&!b.analogOnly.includes(p));
  if(!config)return <section className="i2c"><h3>I²C</h3><button onClick={()=>{const [sda,scl]=i2cDefaultPins(board);onChange({bus:{sda,scl,frequency:100000},devices:[]});}}>Додати шину I²C</button></section>;
  let status='Шина в порядку',invalid=false;
  try{const w=validateI2c(board,config.bus,config.devices,project);if(w.length)status=w.join('; ');}catch(e){status=e instanceof Error?e.message:String(e);invalid=true;}
- const bound=(id:string)=>project.blocks.some(x=>x.kind==='i2cRead'&&x.device===id);
+ const bound=(id:string)=>project.blocks.some(x=>(x.kind==='i2cRead'||x.kind==='i2cPort')&&x.device===id);
  const patchDevice=(i:number,v:Partial<I2cDevice>)=>onChange({...config,devices:config.devices.map((d,j)=>j===i?{...d,...v}:d)});
  const freeAddress=(model:I2cModel,self:number)=>i2cCatalog[model].addresses.find(a=>!config.devices.some((d,k)=>k!==self&&d.address===a));
  return <section className="i2c"><h3>I²C</h3>
@@ -22,7 +22,7 @@ export function I2cPanel({board,project,onChange,onRead}:{board:BoardId;project:
     <option value="">— модель —</option>{(Object.keys(i2cCatalog) as I2cModel[]).map(m=><option key={m} value={m} disabled={freeAddress(m,i)===undefined&&!i2cCatalog[m].addresses.includes(d.address)}>{m}</option>)}</select>
    <select aria-label="Адреса I²C" value={d.address} onChange={e=>patchDevice(i,{address:Number(e.target.value)})}>{(d.model?i2cCatalog[d.model].addresses:[d.address]).map(a=><option key={a} value={a} disabled={config.devices.some((o,k)=>k!==i&&o.address===a)}>0x{a.toString(16)}</option>)}</select>
    <button aria-label="Видалити пристрій" title={bound(d.id)?'Спершу видаліть блоки, що читають цей пристрій':'Видалити пристрій'} disabled={bound(d.id)} onClick={()=>onChange({...config,devices:config.devices.filter((_,k)=>k!==i)})}>×</button>
-   {d.model&&<div className="i2c-reads">{Object.entries(i2cCatalog[d.model].measurements).map(([k,m])=><button key={k} title={'Додати блок: '+m.label+', '+m.unit} onClick={()=>onRead(d.id,k)}>▸ {m.label}</button>)}</div>}
+   {d.model&&<div className="i2c-reads">{Object.entries(i2cCatalog[d.model].measurements).map(([k,m])=><button key={k} title={'Додати блок: '+m.label+', '+m.unit} onClick={()=>onRead(d.id,k)}>▸ {m.label}</button>)}{isI2cWritable(d.model)&&<button title="Додати блок виходів P0–P7" disabled={project.blocks.some(x=>x.kind==='i2cPort'&&x.device===d.id)} onClick={()=>onWrite(d.id)}>◂ Виходи P0–P7</button>}</div>}
   </div>)}
   <button disabled={config.devices.length>=I2C_DEVICE_LIMIT} onClick={()=>{const used=new Set(config.devices.map(d=>d.address));const model=(Object.keys(i2cCatalog) as I2cModel[]).find(m=>i2cCatalog[m].addresses.some(a=>!used.has(a)))!;onChange({...config,devices:[...config.devices,{id:'d'+crypto.randomUUID().replaceAll('-','').slice(0,12),model,address:i2cCatalog[model].addresses.find(a=>!used.has(a))!}]});}}>Додати пристрій</button>
   <button disabled={config.devices.some(d=>bound(d.id))} title="Видалити шину" onClick={()=>onChange(undefined)}>Видалити шину</button>

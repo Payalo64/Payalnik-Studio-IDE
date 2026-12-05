@@ -55,6 +55,11 @@ export function StandView({project,board,inputs,setInput,frame}:{project:Project
     <span className="stand-state mono">I²C 0x{part.address.toString(16)}</span>
     {part.channels.map(c=>{const v=Number(inputs[c.blockIds[0]]??c.initial);return <label key={c.measurement} className="stand-slider">{c.label} <b className="mono">{v} {c.unit}</b>
      <input type="range" min={c.min} max={c.max} step={c.step} value={v} onChange={e=>{for(const id of c.blockIds)setInput(id,Number(e.target.value));}}/></label>;})}</>;
+   case 'rfid':{const uid=Number(inputs[part.blockId]??0);return <RfidCard pin={part.pin} uid={uid} out={Number(value(part.blockId)??0)} set={v=>setInput(part.blockId,v)}/>;}
+   case 'sd':{const ok=inputs[part.blockId]!==false;return <>
+    <WokwiPart tag="wokwi-microsd-card" label={'microSD CS GPIO '+part.pin}/>
+    <label className="stand-latch"><input type="checkbox" checked={ok} onChange={e=>setInput(part.blockId,e.target.checked)}/> картка вставлена</label>
+    <span className={'stand-state'+(ok?' on':'')}>{ok?'запис у /LOG.CSV':'немає картки'}</span></>;}
    case 'motion':{const on=asBool(inputs[part.blockId]);return <>
     <WokwiPart tag="wokwi-pir-motion-sensor" label={'PIR GPIO '+part.pin}/>
     <label className="stand-latch"><input type="checkbox" checked={on} onChange={e=>setInput(part.blockId,e.target.checked)}/> рух</label>
@@ -70,7 +75,7 @@ export function StandView({project,board,inputs,setInput,frame}:{project:Project
   if(part.kind==='led'){const on=asBool(value(part.blockId));return <><WokwiPart tag="wokwi-led" label={'Світлодіод GPIO '+part.pin+(on?' увімкнено':' вимкнено')} props={{color:ledColor(i),value:on}}/><span className={'stand-state'+(on?' on':'')}>{on?'УВІМК':'ВИМК'}</span></>;}
   if(part.kind==='buzzer'){const on=asBool(value(part.blockId));return <><WokwiPart tag="wokwi-buzzer" label={'Зумер GPIO '+part.pin+(on?' звучить':' тихо')} props={{hasSignal:on}}/><span className={'stand-state'+(on?' on':'')}>{on?'звучить':'тихо'}</span></>;}
   if(part.kind==='stepper'){return <><WokwiPart tag="wokwi-stepper-motor" label={'Кроковий двигун GPIO '+part.pin}/><span className="stand-state mono">позиція {Number(value(part.blockId)??0)} кроків</span></>;}
-  if(part.kind==='shift'){const v=Number(value(part.blockId)??0);return <><span className="stand-strip" role="img" aria-label={'74HC595 GPIO '+part.pin+': '+v.toString(2).padStart(8,'0')}>
+  if(part.kind==='shift'){const v=Number(value(part.blockId)??0);return <><span className="stand-strip" role="img" aria-label={part.label+': '+v.toString(2).padStart(8,'0')}>
    {[0,1,2,3,4,5,6,7].map(k=><WokwiPart key={k} tag="wokwi-led" label={'Q'+k} props={{color:ledColor(k),value:Boolean(v>>k&1)}}/>)}</span><span className="stand-state mono">Q7…Q0 {v.toString(2).padStart(8,'0')}</span></>;}
   if(part.kind==='servo'){const a=Number(value(part.blockId)??0);return <><WokwiPart tag="wokwi-servo" label={'Серво GPIO '+part.pin+' '+Math.round(a)+'°'} props={{angle:a}}/><span className="stand-state mono">{Math.round(a)}°</span></>;}
   if(part.kind==='strip'){
@@ -95,4 +100,15 @@ export function StandView({project,board,inputs,setInput,frame}:{project:Project
   <div className="stand-board" aria-label={'Плата '+boards[board].name}><b>{boards[board].name}</b><span>{ins.length} входів · {outs.length} виходів</span></div>
   <div className="stand-col">{outs.map((part,i)=><div key={part.id} className="stand-part"><span className="stand-pin">GPIO {part.pin}</span>{output(part,i)}</div>)}</div>
  </div>;
+}
+
+/** RFID reader on the stand: type a UID (decimal or 0x…) and hold the card to the reader. */
+function RfidCard({pin,uid,out,set}:{pin:number;uid:number;out:number;set:(v:number)=>void}){
+ const [text,setText]=useState('0x12345678');
+ const parsed=(()=>{const t=text.trim();const n=/^0x[0-9a-f]{1,8}$/i.test(t)?parseInt(t,16):/^\d{1,10}$/.test(t)?Number(t):NaN;return Number.isInteger(n)&&n>0&&n<=0xffffffff?n:0;})();
+ return <>
+  <span className="stand-chip mono">MFRC522 · CS {pin}</span>
+  <label className="stand-slider">UID картки<input className="mono" value={text} onChange={e=>setText(e.target.value)} aria-invalid={!parsed}/></label>
+  <label className="stand-latch"><input type="checkbox" checked={uid>0} disabled={!parsed} onChange={e=>set(e.target.checked?parsed:0)}/> картка на зчитувачі</label>
+  <span className={'stand-state mono'+(out?' on':'')}>{out?'0x'+out.toString(16).toUpperCase().padStart(8,'0'):'—'}</span></>;
 }

@@ -99,16 +99,43 @@ write(id+'-displays',dispCode,dispBlocks.length);
 if(id!=='lcdwiki-e32r40t'){
  const {i2cCatalog}=require('../build/core-check/i2cCatalog');
  const {i2cDefaultPins}=require('../build/core-check/i2cBus');
- const address={BME280:0x76,BMP280:0x77,AHT20:0x38,BH1750:0x23,INA219:0x40,ADS1115:0x48,MPU6050:0x69,DS3231:0x68};
+ const address={BME280:0x76,BMP280:0x77,AHT20:0x38,BH1750:0x23,INA219:0x40,ADS1115:0x48,MPU6050:0x69,DS3231:0x68,PCF8574:0x20};
  const [sda,scl]=i2cDefaultPins(id);
  const models=Object.keys(i2cCatalog);
  const groups=board.platform==='atmelavr'?models.map(m=>[m]):[models];
  for(const group of groups){
   const devices=group.map(model=>({id:'dev_'+model,model,address:address[model]}));
   const i2cBlocks=devices.flatMap(d=>Object.keys(i2cCatalog[d.model].measurements).map(m=>({id:'i2c_'+d.model+'_'+m,kind:'i2cRead',pin:0,value:false,device:d.id,measurement:m,interval:500,x:0,y:0})));
-  const i2cProject={version:1,blocks:i2cBlocks,wires:[],i2c:{bus:{sda,scl,frequency:100000},devices}};
+  const i2cWires=[];
+  if(group.includes('PCF8574')){
+   i2cBlocks.push({id:'on',kind:'constant',pin:0,value:true,x:0,y:0},{id:'pcf_out',kind:'i2cPort',pin:0,value:false,device:'dev_PCF8574',x:0,y:0});
+   for(let i=0;i<8;i++)i2cWires.push({source:i%2?'on':'i2c_PCF8574_port_bit',target:'pcf_out',port:'d'+i});
+   i2cBlocks.push({id:'i2c_PCF8574_port_bit',kind:'greater',pin:0,value:false,x:0,y:0},{id:'k127',kind:'number',pin:0,value:false,number:127,x:0,y:0});
+   i2cWires.push({source:'i2c_PCF8574_port',target:'i2c_PCF8574_port_bit',port:'a'},{source:'k127',target:'i2c_PCF8574_port_bit',port:'b'});
+  }
+  const i2cProject={version:1,blocks:i2cBlocks,wires:i2cWires,i2c:{bus:{sda,scl,frequency:100000},devices}};
   validateBoard(i2cProject,id);
   const code=generate(i2cProject,{globals:['static volatile double smoke_sink = 0;'],loop:['  smoke_sink = '+sink(i2cBlocks)+';']});
   write(id+'-i2c'+(groups.length>1?'-'+group[0].toLowerCase():''),code,i2cBlocks.length);
+ }
+}
+// SPI modules (MFRC522, SD logger) on the board's hardware SPI bus.
+{
+ const {spiPins}=require('../build/core-check/spiBus');
+ const s=spiPins[id];
+ if(s){
+  const reserved=new Set([s.mosi,s.miso,s.sck,...(board.platform==='atmelavr'?[board.target==='megaatmega2560'?53:10]:[])]);
+  const spiBlocks=[{id:'val',kind:'number',pin:0,value:false,number:21.5,x:0,y:0}],spiWires=[];
+  for(const kind of ['rfid','sdlog']){
+   if(kind==='sdlog'&&id==='nanoatmega168')continue;
+   const pins=autoPins(kind,{gpio:digitalPins(board),inputOnly:board.inputOnly,caution:board.caution},reserved);
+   if(Object.keys(pins).length!==peripherals[kind].roles.length){console.log(id,'SPI smoke skips',kind);continue;}
+   Object.values(pins).forEach(p=>reserved.add(p));
+   spiBlocks.push({id:'p_'+kind,kind,pin:0,value:false,pins,interval:peripherals[kind].param.default,x:0,y:0});
+   for(const port of ports(kind))spiWires.push({source:'val',target:'p_'+kind,port});
+  }
+  const spiProject={version:1,blocks:spiBlocks,wires:spiWires};validateBoard(spiProject,id);
+  const code=generate(spiProject,{globals:['static volatile double smoke_sink = 0;'],loop:['  smoke_sink = '+sink(spiBlocks)+';']});
+  write(id+'-spi',code,spiBlocks.length);
  }
 }
