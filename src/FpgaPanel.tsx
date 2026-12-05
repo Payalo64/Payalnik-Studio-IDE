@@ -2,6 +2,7 @@ import type {Project} from './core';
 import {FPGA_DEBOUNCE_MS,fpgaAutoPins,fpgaBoards,fpgaFiles,fpgaUnsupported,type FpgaBoardId,type FpgaConfig} from './fpga';
 import {expandMacros} from './macros';
 import {zipStore} from './zip';
+import {FpgaBuild} from './FpgaBuild';
 import {tr} from './i18n';
 import {errorMessage} from './messages';
 
@@ -43,7 +44,8 @@ export function FpgaPanel({project,fileName,label,onChange,onFocus}:{project:Pro
    {problem?<p role="alert" className="hint bad">{problem}</p>:<p className="hint">{tr('Готово до збирання.')}</p>}
    {warnings.map(w=><p key={w} className="hint">{errorMessage(w)}</p>)}
    <button disabled={!!problem||unsupported.length>0} onClick={download}>{tr('Завантажити проєкт FPGA (.zip)')}</button>
-   <p className="hint">{tr('В архіві: Verilog, обмеження .cst, скрипти build.sh / build.bat для відкритого інструментарію (OSS CAD Suite: Yosys → nextpnr → gowin_pack → openFPGALoader) і тести сценаріїв для Icarus Verilog. Збирання однією кнопкою зі студії — наступний крок етапу 7.')}</p>
+   <FpgaBuild project={project} cfg={cfg} ready={!problem&&unsupported.length===0}/>
+   <p className="hint">{tr('В архіві: Verilog, обмеження .cst, скрипти build.sh / build.bat для відкритого інструментарію (OSS CAD Suite: Yosys → nextpnr → gowin_pack → openFPGALoader) і тести сценаріїв для Icarus Verilog.')}</p>
   </>}
  </div>;
 }

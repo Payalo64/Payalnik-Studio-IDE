@@ -134,3 +134,5 @@ footer.collapsed{padding:4px 12px}footer.collapsed>:not(.footer-toggle):not([rol
 .module-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px}.module-grid label,.module-code{display:flex;flex-direction:column;gap:2px}
 .module-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0}.module-row input{width:120px}.module-row input[type=number]{width:80px}
 .module-code textarea{font:12px ui-monospace,monospace;width:100%;background:var(--bg);color:var(--code);border:1px solid var(--border);border-radius:4px}
+.fpga-report td{padding:2px 8px}.fpga-report .bar{display:inline-block;width:120px;height:8px;background:var(--panel2);border-radius:4px;vertical-align:middle}.fpga-report .bar span{display:block;height:100%;background:var(--accent);border-radius:4px}
+.fpga-log{max-height:320px;overflow:auto;font-size:11px;white-space:pre-wrap}

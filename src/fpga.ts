@@ -329,3 +329,19 @@ export function validateFpgaConfig(v:unknown):FpgaConfig|undefined{
  if(!ok)throw Error('Invalid FPGA settings');
  return v as FpgaConfig;
 }
+
+export type FpgaReport={utilization:{name:string;used:number;available:number}[];fmax:{clock:string;achieved:number;constraint:number}[]};
+/** nextpnr's --report JSON: resources in use (most used first; constants like VCC/GND/GSR left out) and the clock limits. */
+export function parseNextpnrReport(text:string|null|undefined):FpgaReport|null{
+ if(!text)return null;
+ let j:unknown;try{j=JSON.parse(text);}catch{return null;}
+ if(typeof j!=='object'||j===null)return null;
+ const o=j as {utilization?:Record<string,{used?:unknown;available?:unknown}>;fmax?:Record<string,{achieved?:unknown;constraint?:unknown}>};
+ const num=(v:unknown)=>typeof v==='number'&&Number.isFinite(v)?v:0;
+ const utilization=Object.entries(o.utilization??{}).map(([name,u])=>({name,used:num(u?.used),available:num(u?.available)})).filter(u=>u.used>0&&u.available>1)
+  .sort((a,b)=>b.used/b.available-a.used/a.available);
+ const fmax=Object.entries(o.fmax??{}).map(([clock,f])=>({clock,achieved:num(f?.achieved),constraint:num(f?.constraint)}));
+ return {utilization,fmax};
+}
+/** Files the desktop build sends to the toolchain. */
+export const fpgaBuildFiles=(p:Project,cfg:FpgaConfig):[string,string][]=>[['payalnik_logic.v',verilogLogic(p)],['payalnik_top.v',verilogTop(p,cfg)],['payalnik.cst',fpgaCst(p,cfg)]];

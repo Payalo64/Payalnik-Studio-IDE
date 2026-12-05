@@ -42,3 +42,25 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm run test:core
       - run: node scripts/fpga-check.cjs --require-tools
+  fpga-pnr:
+    # The desktop build's toolchain end to end: the pinned OSS CAD Suite (same release and SHA-256
+    # as fpga_tools.rs), then Yosys → nextpnr-himbaechel → gowin_pack for both Tang Nano boards.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/cache@v4
+        id: suite
+        with:
+          path: oss-cad-suite
+          key: oss-cad-suite-linux-x64-20261025
+      - if: steps.suite.outputs.cache-hit != 'true'
+        run: |
+          curl -L --fail --silent --show-error -o suite.tgz https://github.com/YosysHQ/oss-cad-suite-build/releases/download/2026-10-25/oss-cad-suite-linux-x64-20261025.tgz
+          echo "4de9b4fe89a368f765aa7fc25b9f71ec9b337a54d76166eafd9e810da90f781e  suite.tgz" | sha256sum -c -
+          tar -xzf suite.tgz && rm suite.tgz
+      - run: npm install --no-audit --no-fund
+      - run: npm run test:core
+      - run: node scripts/fpga-check.cjs --pnr "$PWD/oss-cad-suite"
