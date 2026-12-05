@@ -91,3 +91,5 @@
 .web-editor .web-grid label{display:flex;flex-direction:column;gap:3px}.web-editor .web-grid small{color:var(--muted2)}
 .web-widgets td{padding:3px 4px;vertical-align:middle}.web-editor .ok{color:var(--ok)}.web-editor .bad{color:var(--bad)}
 .web-editor .web-grid label.inline{flex-direction:row;align-items:center}
+.share-text{word-break:break-all}
+.web-note{background:var(--note-bg);border-bottom:1px solid var(--note-border);color:var(--warn);padding:5px 12px;font-size:13px}
