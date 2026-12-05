@@ -10,7 +10,7 @@
     "desktop:dev": "node scripts/create-icon.mjs && tauri dev",
     "desktop:build": "node scripts/create-icon.mjs && tauri build --no-bundle",
     "desktop:installer": "node scripts/create-icon.mjs && tauri build --bundles msi",
-    "test:core": "tsc --strict --skipLibCheck --target ES2022 --module commonjs --outDir build/core-check src/core.ts src/boards.ts src/uiCore.ts src/combined.ts src/inoExport.ts src/examples.ts src/scenarios.ts src/avrEmulator.ts && node scripts/core-check-prepare.cjs && node --test scripts/core-check.cjs"
+    "test:core": "tsc --strict --skipLibCheck --target ES2022 --module commonjs --outDir build/core-check src/core.ts src/boards.ts src/uiCore.ts src/combined.ts src/inoExport.ts src/examples.ts src/scenarios.ts src/avrEmulator.ts src/debugProtocol.ts && node scripts/core-check-prepare.cjs && node --test scripts/core-check.cjs"
   },
   "dependencies": {
     "avr8js": "^0.21.0",

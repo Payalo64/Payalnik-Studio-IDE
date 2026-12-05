@@ -64,6 +64,11 @@ function write(name,code,count){
  fs.writeFileSync(path.join(dir,'fqbn.txt'),targets[id].fqbn+'\n');
  console.log(name,count+' FBD blocks',dir);
 }
+// Live-debugging runtime on top of the full block set (not on ATtiny85 or the 1 KB-RAM ATmega168).
+if(!board.limited&&id!=='nanoatmega168'){
+ const project=mainProject(chunks[0],true);
+ write(id+'-debug',generate(project,{debug:true,uiInputs:{switchui:'false',sliderui:'50.0'}}),project.blocks.length);
+}
 chunks.forEach((kinds,i)=>{
  const project=mainProject(kinds,i===0);
  write(id+(i?'-blocks'+(i+1):''),generate(project,{uiInputs:board.limited?{}:{switchui:'false',sliderui:'50.0'},globals:['static volatile double smoke_sink = 0;'],loop:['  smoke_sink = '+sink(project.blocks)+';']}),project.blocks.length);
