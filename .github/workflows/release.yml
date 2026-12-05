@@ -1,0 +1,71 @@
+name: Windows release
+# A tag v<version> (matching tauri.conf.json) builds the Windows app and publishes a GitHub release with
+# the MSI installer, a portable .exe that runs without installation (needs WebView2, built into
+# Windows 10/11) and SHA-256 checksums. The web version links to the latest release.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to (re)publish, e.g. v0.15.2
+        required: true
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm install --no-audit --no-fund
+      - run: npm run test:core
+      - name: Check the tag matches the app version
+        shell: pwsh
+        run: |
+          $v = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ("v$v" -ne $env:TAG) { throw "Tag $env:TAG does not match tauri.conf.json version $v" }
+          "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - run: npm run desktop:installer
+      - name: Collect release files
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release | Out-Null
+          $msi = @(Get-ChildItem src-tauri/target/release/bundle/msi/*.msi -ErrorAction Stop)
+          if ($msi.Count -ne 1) { throw "Expected one MSI, found $($msi.Count)" }
+          Copy-Item $msi[0].FullName "release/Payalnik-Studio-$env:VERSION-x64.msi"
+          Copy-Item src-tauri/target/release/payalnik-studio.exe "release/Payalnik-Studio-$env:VERSION-x64-portable.exe"
+          Get-ChildItem release | ForEach-Object { if ($_.Length -eq 0) { throw "Empty file $($_.Name)" } }
+          Get-ChildItem release | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content release/SHA256SUMS.txt
+          Get-Content release/SHA256SUMS.txt
+      - name: Publish the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $notes = @"
+          Payalnik Studio $env:VERSION для Windows 10/11 (x64).
+
+          - **Payalnik-Studio-$env:VERSION-x64.msi** — інсталятор (меню «Пуск», видалення через «Програми»).
+          - **Payalnik-Studio-$env:VERSION-x64-portable.exe** — запуск без встановлення.
+          - **SHA256SUMS.txt** — контрольні суми.
+
+          Збірка не підписана сертифікатом: Windows SmartScreen може показати «Windows захистив ваш ПК» → «Докладніше» → «Однаково запустити».
+          Компіляцію й прошивку студія виконує через PlatformIO або Arduino CLI — їх можна встановити в «Менеджері інструментів та бібліотек».
+          Зміни: CHANGELOG.md. Веб-версія без встановлення: https://payalo64.github.io/Payalnik-Studio-IDE/
+          "@
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -eq 0) { gh release upload $env:TAG (Get-ChildItem release).FullName --clobber }
+          else { gh release create $env:TAG (Get-ChildItem release).FullName --title "Payalnik Studio $env:VERSION" --notes $notes --prerelease }
+          if ($LASTEXITCODE -ne 0) { throw 'gh release failed' }

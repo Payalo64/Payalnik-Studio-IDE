@@ -1,6 +1,6 @@
 {
   "name": "payalnik-studio-ide",
-  "version": "0.9.7-alpha.1",
+  "version": "0.15.2",
   "private": true,
   "type": "module",
   "scripts": {

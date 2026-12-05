@@ -1,5 +1,7 @@
 # Payalnik Studio IDE
 
+**Windows:** інсталятор (.msi) і версія без встановлення (.exe) — https://github.com/Payalo64/Payalnik-Studio-IDE/releases/latest
+
 **Веб-версія:** https://payalo64.github.io/Payalnik-Studio-IDE/ (редактор, симулятор, стенд, сценарії; компіляція й прошивка — у настільній версії). Кнопка «Посилання» копіює посилання, що відкриває поточний проєкт у веб-версії.
 
 **Wokwi:** вкладка «Схема підключення» → «Wokwi (.zip)» — проєкт для симулятора Wokwi (diagram.json, sketch.ino, libraries.txt, wokwi.toml).

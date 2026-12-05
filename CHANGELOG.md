@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Windows releases. A `v<version>` tag builds the app and publishes a GitHub release with the MSI installer, a portable .exe and SHA-256 checksums (`release.yml`; the tag must match `tauri.conf.json`). The web version links to it («Завантажити для Windows»). App version 0.15.2 (was still 0.9.7).
 - Modbus TCP over Wi-Fi on ESP32 and ESP8266, next to RTU in the same «Modbus» section (choose «Підключення: TCP»). It uses the web panel's Wi-Fi connection, so Wi-Fi passwords still never enter the project file.
   - **Slave (server):** port 502 by default, two clients, unit ids = the address, 0 and 255. Pipelined requests and requests split over packets are handled; a bad MBAP header closes the connection.
   - **Master (client):** polls one IP — a device or an RTU gateway — with any unit ids. It keeps one connection and reconnects at most once a second.
