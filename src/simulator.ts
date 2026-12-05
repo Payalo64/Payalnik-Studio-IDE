@@ -1,3 +1,4 @@
+import {fastBlocks,freshFast,simulateFast,type FastKind,type FastState} from './fastBlocks';
 import type {CustomModule} from './customModules';
 import {expandMacros} from './macros';
 import {isSensor,sensors} from './sensors';
@@ -42,7 +43,8 @@ export class Simulator {
  }
  private moduleSim(b:Block):number{return this.modules.find(m=>m.id===b.device)?.values.find(x=>x.name===b.measurement)?.sim??0;}
  private modules:CustomModule[]=[];
- reset(){this.time=0;this.timers.clear();this.counters.clear();this.states.clear();this.signalStates.clear();this.pids.clear();this.upDown.clear();this.periph.clear();this.i2cHold.clear();this.resetVariables();}
+ private fast=new Map<string,FastState>();
+ reset(){this.time=0;this.timers.clear();this.counters.clear();this.states.clear();this.signalStates.clear();this.pids.clear();this.upDown.clear();this.periph.clear();this.i2cHold.clear();this.fast.clear();this.resetVariables();}
  private resetVariables(){this.vars=new Map(this.varDefs.map(v=>[v.name,v.initial]));}
  /** Values every variable holds now (after the last step). */
  variables():Record<string,Signal>{return Object.fromEntries(this.vars);}
@@ -64,6 +66,7 @@ export class Simulator {
     // A custom module's value: what the stand or a scenario sets, else the value given for simulation.
     case 'modRead':v=typeof external==='number'&&Number.isFinite(external)?external:this.moduleSim(b);break;
     case 'modWrite':v=n('a');break;
+    case 'freqMeter':case 'pwmGen':case 'pulseGen':case 'watchdog':case 'quadrature':{const s=this.fast.get(b.id)??freshFast();v=simulateFast(b as Block&{kind:FastKind},s,arg('a') as boolean|number,fastBlocks[b.kind as FastKind].ports[1]?arg('b'):undefined,this.time);this.fast.set(b.id,s);break;}
     case 'linkSend':case 'mbWrite':v=n('a');break;
     case 'adc':v=analog(4095);break;
     case 'i2cText':v=Number(arg('a'));break;

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Fast blocks (stage 7), in a new palette group «Швидкі (FPGA)».** All of them work on an FPGA, on a microcontroller and in the simulator, from one definition, so scenarios check all three:
+  - **ЧАСТОТОМІР:** edges per gate of 10, 100 or 1000 ms → Hz.
+  - **ШІМ-ГЕНЕРАТОР:** frequency up to 1 MHz, duty 0–100 %; several of them make a multichannel PWM.
+  - **ГЕНЕРАТОР ІМПУЛЬСІВ:** period and pulse width in µs, counted from enable.
+  - **СТОРОЖ:** trips when the heartbeat has not changed for the timeout (µs) and holds until reset.
+  - **ЕНКОДЕР A/B:** x4 quadrature decoder.
+  - **Speed:** on an FPGA they run at the 27 MHz clock (microsecond reactions, MHz signals), and the FPGA tab can mark inputs «швидкий» (synchronised, no debounce). On a microcontroller they use `micros()` once per cycle, which suits slow signals only.
+- **New example «Швидкі блоки»** with three scenarios (frequency, watchdog, encoder). They run in the simulator, on the compiled Uno firmware in the AVR emulator, and on the generated Verilog in Icarus. The example is also placed and routed for both Tang Nano boards in CI.
 - **FPGA: one-click build in the desktop app.**
   - **Toolchain:** «Встановити OSS CAD Suite» downloads the pinned YosysHQ release 2026-10-25 (Windows x64, Linux x64/ARM64, macOS), checks it against its SHA-256 (now streamed, for archives of hundreds of MB) and unpacks it into the studio's tools folder; progress shows while it downloads.
   - **Build:** «Зібрати» runs Yosys → nextpnr-himbaechel (27 MHz target, report) → gowin_pack. «Зібрати й прошити» also writes the board's SRAM with openFPGALoader; the scheme runs until power-off.
