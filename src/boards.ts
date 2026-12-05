@@ -1,5 +1,6 @@
 import {isSensor} from './sensors';
 import {usesPin,type Block,type Project} from './core';
+import {validateI2c} from './i2cBus';
 import {isPeripheral,peripheralPins,peripherals,servoChannel,LEDC_CHANNELS,type PeripheralKind} from './peripherals';
 export type BoardId='esp32dev'|'esp32-s3-devkitc-1'|'lcdwiki-e32r40t'|'esp32-c3-devkitm-1'|'esp32-c3-supermini'|'nodemcuv2'|'d1_mini'|'esp01_1m'|'nanoatmega328'|'nanoatmega328new'|'nanoatmega168'|'uno'|'megaatmega2560'|'esp32-c6-devkitc-1'|'rpipico'|'rpipico2w';
 const range=(a:number,b:number)=>Array.from({length:b-a+1},(_,i)=>a+i);
@@ -36,6 +37,7 @@ export function validateBoard(p:Project,id:BoardId):string[]{
  const board=boards[id];if(!board)throw Error('Unknown board');
  const warnings:string[]=[];
  if(id==='lcdwiki-e32r40t')warnings.push('Experimental profile: verify physical pin access and board revision; display and onboard peripherals reserved.');
+ if(p.i2c)warnings.push(...validateI2c(id,p.i2c.bus,p.i2c.devices,p));
  if(id==='rpipico2w'&&p.blocks.some(b=>b.kind==='input'))warnings.push('RP2350 erratum E9: a floating input or a pull-down weaker than 8.2 kΩ can latch high; use a pull-up or a strong external pull-down.');
  for(const b of p.blocks.filter(b=>usesPin(b.kind))){
   if(!board.gpio.includes(b.pin))throw Error('GPIO '+b.pin+' unavailable on selected profile');

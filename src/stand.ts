@@ -1,6 +1,7 @@
 import type {Block,Project} from './core';
 import {isSensor,sensors,type SensorKind} from './sensors';
 import type {Signal} from './simulator';
+import {i2cCatalog,isI2cModel,type Measurement} from './i2cCatalog';
 import {isPeripheral,peripheralPins,HCSR04_MIN_CM,HCSR04_MAX_CM,DEFAULT_COLOR,type PeripheralKind} from './peripherals';
 
 /**
@@ -9,6 +10,8 @@ import {isPeripheral,peripheralPins,HCSR04_MIN_CM,HCSR04_MAX_CM,DEFAULT_COLOR,ty
  * last frame.
  */
 export type SensorChannel={blockId:string;quantity:'temperature'|'humidity';min:number;max:number;unit:string};
+/** One measurement of an I²C device on the stand; every block reading it gets the same value. */
+export type I2cChannel=Measurement&{measurement:string;blockIds:string[]};
 export type StandPart=
  |{kind:'button';id:string;pin:number;blockId:string}
  |{kind:'pot';id:string;pin:number;blockId:string;max:number}
@@ -20,6 +23,7 @@ export type StandPart=
  |{kind:'buzzer';id:string;pin:number;blockId:string}
  |{kind:'stepper';id:string;pin:number;blockId:string}
  |{kind:'servo';id:string;pin:number;blockId:string}
+ |{kind:'i2c';id:string;pin:number;model:string;address:number;element:string|null;channels:I2cChannel[]}
  |{kind:'motion';id:string;pin:number;blockId:string}
  |{kind:'scale';id:string;pin:number;blockId:string;max:number}
  |{kind:'shift';id:string;pin:number;blockId:string}
@@ -55,7 +59,23 @@ export function standParts(p:Project):{inputs:StandPart[];outputs:StandPart[]}{
     if(isSensor(b.kind))addSensor(b,b.kind,bySensorPin,inputs);
   }
  }
+ addI2c(p,inputs);
  return {inputs,outputs};
+}
+
+const I2C_ELEMENTS:Record<string,string>={MPU6050:'wokwi-mpu6050',DS3231:'wokwi-ds1307'};
+function addI2c(p:Project,inputs:StandPart[]){
+ if(!p.i2c)return;
+ for(const d of p.i2c.devices){
+  if(!isI2cModel(d.model))continue;
+  const all=i2cCatalog[d.model].measurements as Record<string,Measurement>,channels:I2cChannel[]=[];
+  for(const b of p.blocks){
+   if(b.kind!=='i2cRead'||b.device!==d.id||!b.measurement||!Object.hasOwn(all,b.measurement))continue;
+   const c=channels.find(x=>x.measurement===b.measurement);
+   if(c)c.blockIds.push(b.id);else channels.push({...all[b.measurement],measurement:b.measurement,blockIds:[b.id]});
+  }
+  if(channels.length)inputs.push({kind:'i2c',id:d.id,pin:p.i2c.bus.sda,model:d.model,address:d.address,element:I2C_ELEMENTS[d.model]??null,channels});
+ }
 }
 
 function addSensor(b:Block,kind:SensorKind,byPin:Map<number,Extract<StandPart,{kind:'sensor'}>>,inputs:StandPart[]){

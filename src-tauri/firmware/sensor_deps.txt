@@ -13,3 +13,16 @@ DallasTemperature.h|milesburton/DallasTemperature@3.11.0
 Adafruit_NeoPixel.h|adafruit/Adafruit NeoPixel@1.15.4
 # AVR only (the library declares atmelavr); ESP8266 has Servo.h in its core and ESP32 uses LEDC.
 Servo.h|arduino-libraries/Servo@1.2.2|atmelavr
+# I²C sensors. BusIO and Unified Sensor come first so the libraries below reuse these versions.
+Wire.h|adafruit/Adafruit BusIO@1.17.4
+Adafruit_BME280.h|adafruit/Adafruit Unified Sensor@1.1.15
+Adafruit_BME280.h|adafruit/Adafruit BME280 Library@2.3.0
+Adafruit_BMP280.h|adafruit/Adafruit Unified Sensor@1.1.15
+Adafruit_BMP280.h|adafruit/Adafruit BMP280 Library@3.0.0
+Adafruit_AHTX0.h|adafruit/Adafruit Unified Sensor@1.1.15
+Adafruit_AHTX0.h|adafruit/Adafruit AHTX0@2.0.6
+Adafruit_INA219.h|adafruit/Adafruit INA219@1.2.3
+Adafruit_ADS1X15.h|adafruit/Adafruit ADS1X15@2.6.2
+Adafruit_MPU6050.h|adafruit/Adafruit Unified Sensor@1.1.15
+Adafruit_MPU6050.h|adafruit/Adafruit MPU6050@2.2.9
+RTClib.h|adafruit/RTClib@2.1.4
