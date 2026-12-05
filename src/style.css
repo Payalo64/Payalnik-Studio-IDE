@@ -87,3 +87,6 @@
 .debug-panel .ok{color:var(--ok)}.debug-panel .bad{color:var(--bad)}
 .debug-table{border-collapse:collapse;margin:8px 0}.debug-table td,.debug-table th{padding:3px 8px;border-bottom:1px solid var(--border2);text-align:left}
 .debug-table tr.forced td{color:var(--warn)}.debug-table button{margin:0 2px;padding:3px 8px}
+.web-editor .web-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px 14px;margin:8px 0}
+.web-editor .web-grid label{display:flex;flex-direction:column;gap:3px}.web-editor .web-grid small{color:var(--muted2)}
+.web-widgets td{padding:3px 4px;vertical-align:middle}.web-editor .ok{color:var(--ok)}.web-editor .bad{color:var(--bad)}

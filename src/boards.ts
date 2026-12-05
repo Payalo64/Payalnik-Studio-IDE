@@ -51,6 +51,7 @@ export function validateBoard(p:Project,id:BoardId):string[]{
   if(bad||p.i2c||p.displays?.length)throw Error('This board supports only blocks without libraries: '+(bad?bad.kind:p.i2c?'i2c':'display'));
   if(board.limited&&p.blocks.length>LIMITED_BLOCKS)warnings.push('ATtiny85 has 8 KB flash and 512 B RAM: '+p.blocks.length+' blocks may not fit (about '+LIMITED_BLOCKS+' is safe)');
  }
+ if(p.web&&board.platform!=='espressif32'&&board.platform!=='espressif8266')throw Error('Web panel needs an ESP32 or ESP8266 board');
  if(p.i2c)warnings.push(...validateI2c(id,p.i2c.bus,p.i2c.devices,p));
  if(id==='rpipico2w'&&p.blocks.some(b=>b.kind==='input'))warnings.push('RP2350 erratum E9: a floating input or a pull-down weaker than 8.2 kΩ can latch high; use a pull-up or a strong external pull-down.');
  for(const b of p.blocks.filter(b=>usesPin(b.kind))){
