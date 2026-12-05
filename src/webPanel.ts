@@ -202,7 +202,12 @@ export function webPanelCpp(web:WebPanel,vars:Variable[],secrets:WebSecrets){
   '  studio_auth_init(studio_auth);',
   ...(web.mode==='sta'?['  WiFi.mode(WIFI_STA);','#if defined(ESP32)','  WiFi.setHostname('+cstr(web.hostname)+');','#else','  WiFi.hostname('+cstr(web.hostname)+');','#endif','  WiFi.begin('+cstr(secrets.wifiSsid)+', '+cstr(secrets.wifiPassword)+');','  studio_wifi_start = millis();']
    :['  WiFi.mode(WIFI_AP);','  WiFi.softAP('+cstr(web.apSsid)+', '+cstr(secrets.apPassword)+');','  studio_ap = true;']),
+  // ESP32 takes an array of header names; ESP8266 core 3 takes them as arguments.
+  '#if defined(ESP32)',
   '  static const char *studio_headers[] = {"X-Token"}; studio_web.collectHeaders(studio_headers, 1);',
+  '#else',
+  '  studio_web.collectHeaders("X-Token");',
+  '#endif',
   '  studio_web.on("/", HTTP_GET, []() { studio_web.sendHeader("Cache-Control", "no-store"); studio_web.send_P(200, "text/html; charset=utf-8", STUDIO_PAGE); });',
   '  studio_web.on("/api/nonce", HTTP_GET, []() { String out = "{\\"nonce\\":\\""; out += studio_auth_nonce(studio_auth, millis(), studio_random); out += "\\"}"; studio_web.sendHeader("Cache-Control", "no-store"); studio_web.send(200, "application/json", out); });',
   '  studio_web.on("/api/login", HTTP_POST, []() { int status; StudioRole role = STUDIO_NONE; const char *t = studio_auth_login(studio_auth, studio_web.arg("nonce").c_str(), studio_web.arg("mac").c_str(), '+cstr(secrets.viewPassword)+', '+cstr(secrets.controlPassword)+', millis(), studio_random, &status, &role); if (!t) { studio_web.send(status, "text/plain", status == 429 ? "locked for 30 s" : "wrong password"); return; } String out = "{\\"token\\":\\""; out += t; out += "\\",\\"role\\":\\""; out += role == STUDIO_CONTROL ? "control" : "view"; out += "\\"}"; studio_web.send(200, "application/json", out); });',
