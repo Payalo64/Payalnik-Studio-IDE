@@ -15,7 +15,7 @@ describe('FPGA target',()=>{
   const v=verilogLogic(ton);
   for(const s of ['module payalnik_logic #(','input wire in_btn','output wire out_lamp','localparam integer TICKS = CLK_HZ / 1000 > 0 ? CLK_HZ / 1000 : 1;',
    'wire v_btn = SYNC ? db_btn : in_btn;',"wire [31:0] stn_t = (v_btn && !run_t) ? ms : st_t;","wire v_t = v_btn && (ms - stn_t) >= 32'd3000;",'assign out_lamp = v_t;',
-   'sy_btn <= {sy_btn[0], in_btn};','run_t <= v_btn;','endmodule'])expect(v).toContain(s);
+   'sy_btn <= {sy_btn[0], in_btn};','run_t <= v_btn;',"reg pause = 1'b0;","if (!pause) begin if (tick)",'endmodule'])expect(v).toContain(s);
   expect(v.indexOf('wire v_btn')).toBeLessThan(v.indexOf('wire v_t'));
  });
  it('wraps the board: clock, active-low LEDs and buttons, constraints and scripts',()=>{
@@ -39,7 +39,8 @@ describe('FPGA target',()=>{
  it('writes scenario testbenches at one clock per millisecond',()=>{
   const tb=verilogTestbench(ton,ton.scenarios![0]);
   expect(tb).toContain('payalnik_logic #(.CLK_HZ(1000), .DEBOUNCE_MS(0), .SYNC(0)) dut');
-  expect(tb).toContain("in_btn = 1'b1; #1;");
+  expect(tb).toContain("    commit;\n    in_btn = 1'b1; #1;");
+  expect(tb).toContain("task commit; begin dut.pause = 1'b1; @(posedge clk); #1; dut.pause = 1'b0; end endtask");
   expect(tb).toContain('repeat (2990) @(posedge clk); #1;');
   expect(tb).toContain("if (!(dut.out_lamp == 1'b1))");
   expect(tb).toContain('$display("PASS TON")');

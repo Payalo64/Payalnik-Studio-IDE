@@ -164,10 +164,12 @@ export function verilogLogic(p:Project):string{
   "  reg [31:0] div = 32'd0;",
   "  reg [31:0] ms = 32'd0;",
   '  wire tick = div == TICKS - 1;',
+  '  // Testbenches only: a clock edge that commits state without time passing (a step of the FBD simulator).',
+  "  reg pause = 1'b0;",
   ...decl,
   ...comb,
   '  always @(posedge clk) begin',
-  "    if (tick) begin div <= 32'd0; ms <= ms + 32'd1; end else div <= div + 32'd1;",
+  "    if (!pause) begin if (tick) begin div <= 32'd0; ms <= ms + 32'd1; end else div <= div + 32'd1; end",
   ...seq,
   '  end',
   'endmodule',
@@ -260,7 +262,8 @@ export function verilogTestbench(p:Project,s:Scenario):string{
   if(t.op==='set'){
    const b=byId.get(t.block);
    if(!b||b.kind!=='input')throw Error('FPGA scenario sets an input that is not a button: '+t.block);
-   lines.push('    in_'+ident(b.id)+' = '+(t.value?"1'b1":"1'b0")+'; #1;');
+   // The FBD simulator committed the previous evaluation before this input changed: one clock edge with time paused.
+   lines.push('    commit;','    in_'+ident(b.id)+' = '+(t.value?"1'b1":"1'b0")+'; #1;');
   }else if(t.op==='wait')lines.push('    repeat ('+t.ms+') @(posedge clk); #1;');
   else{
    if(t.block===undefined)throw Error('FPGA scenario checks a variable: step '+n);
@@ -282,6 +285,7 @@ export function verilogTestbench(p:Project,s:Scenario):string{
   ['    .clk(clk)',...ins.map(b=>'    .in_'+ident(b.id)+'(in_'+ident(b.id)+')'),...outs.map(b=>'    .out_'+ident(b.id)+'(out_'+ident(b.id)+')')].join(',\n'),
   '  );',
   '  always #500 clk = !clk;',
+  "  task commit; begin dut.pause = 1'b1; @(posedge clk); #1; dut.pause = 1'b0; end endtask",
   '  initial begin',
   '    #1;',
   ...lines,
