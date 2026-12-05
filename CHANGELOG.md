@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Module blocks without libraries: PIR motion sensor (bool output), HX711 load-cell amplifier (own 24-bit driver, calibration factor in ADC counts per unit, tare input), 28BYJ-48 through ULN2003 (half-step, target position in, position out, coils released at the target) and 74HC595 (8 bool inputs → Q0–Q7, written only on change). Simulator and virtual stand (PIR switch, load slider, motor, 8 LEDs) cover them; the HX711 driver was checked on a host for 24-bit sign extension and the 25th gain pulse.
+- Hardware smoke builds split peripherals across as many projects as a board needs (`-peripherals2`, …), so every peripheral kind is compiled on every board that can host it.
 - ESP32-C6 DevKitC-1 (Arduino core 3.3 through the pinned pioarduino 55.03.311 release; Arduino CLI with core 3.x), Raspberry Pi Pico (RP2040) and Pico 2 W (RP2350) with arduino-pico (PlatformIO platform pinned to a commit; Arduino CLI core `rp2040:rp2040@6.4.0` installable from «Бібліотеки»). 16 boards in the hardware smoke builds. The RP2040/RP2350 ADC is read at 12 bits so analog scaling matches the ESP32 boards; Pico 2 W warns about RP2350 erratum E9 on digital inputs. PlatformIO Core 6.1.19 or newer is required (pioarduino refuses 6.1.18); CI moved to 6.1.19.
 - `boards.txt` gained a platform family column so PlatformIO platforms can be pinned URLs.
 - Library table filters match the platform family or the PlatformIO board and support exclusions (`!board`). ESP32-C6 uses OneWire pinned to the merged-but-unreleased C6 fix (PaulStoffregen/OneWire@800f26f); other boards keep OneWire 2.3.8.

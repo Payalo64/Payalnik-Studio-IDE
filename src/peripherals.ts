@@ -1,15 +1,16 @@
 /**
  * Peripheral blocks that drive modules through one or more named GPIO roles: buzzer (tone),
  * HC-SR04 ultrasonic ranger, KY-040 rotary encoder, STEP/DIR stepper driver (A4988, DRV8825,
- * TB6600), hobby servo, WS2812 strip, TM1637 4-digit and MAX7219 8-digit displays.
- * Only WS2812 (Adafruit NeoPixel) and the AVR/ESP8266 servo (Servo.h) use libraries; TM1637,
- * MAX7219 and the ESP32 servo (LEDC) are driven directly.
+ * TB6600), hobby servo, WS2812 strip, TM1637 4-digit and MAX7219 8-digit displays, PIR motion
+ * sensor, HX711 load-cell amplifier, 28BYJ-48 through ULN2003 and a 74HC595 output register.
+ * Only WS2812 (Adafruit NeoPixel) and the AVR/ESP8266/RP2040 servo (Servo.h) use libraries; the
+ * rest, including TM1637, MAX7219, HX711 and the ESP32 servo (LEDC), are driven directly.
  */
 export type PinMode='in'|'out';
-export type PeripheralKind='buzzer'|'hcsr04'|'encoder'|'stepper'|'servo'|'ws2812'|'tm1637'|'max7219';
+export type PeripheralKind='buzzer'|'hcsr04'|'encoder'|'stepper'|'servo'|'ws2812'|'tm1637'|'max7219'|'pir'|'hx711'|'uln2003'|'hc595';
 export type Role={role:string;label:string;mode:PinMode};
 type Param={field:'number'|'interval';label:string;min:number;max:number;default:number};
-type Def={label:string;roles:Role[];ports:string[];input:'bool'|'number';output:'number'|null;param?:Param;note?:string;color?:boolean;limit?:number};
+type Def={label:string;roles:Role[];ports:string[];input:'bool'|'number';output:'bool'|'number'|null;param?:Param;note?:string;color?:boolean;limit?:number};
 
 export const peripherals:Record<PeripheralKind,Def>={
  buzzer:{label:'ЗУМЕР',roles:[{role:'out',label:'OUT',mode:'out'}],ports:['a'],input:'bool',output:null,param:{field:'number',label:'Частота, Гц',min:31,max:20000,default:2000},note:'На AVR tone() займає Timer2: ШІМ на пінах 3 і 11 недоступний.'},
@@ -20,6 +21,10 @@ export const peripherals:Record<PeripheralKind,Def>={
  ws2812:{label:'WS2812 %',roles:[{role:'din',label:'DIN',mode:'out'}],ports:['a'],input:'number',output:null,color:true,limit:4,param:{field:'number',label:'Кількість світлодіодів',min:1,max:300,default:8},note:'Вхід 0–100 % засвічує відповідну частину стрічки. Кожен світлодіод до 60 мА при 5 В.'},
  tm1637:{label:'TM1637 4 цифри',roles:[{role:'clk',label:'CLK',mode:'out'},{role:'dio',label:'DIO',mode:'out'}],ports:['a'],input:'number',output:null,param:{field:'number',label:'Яскравість 0–7',min:0,max:7,default:4},note:'Показує ціле від −999 до 9999, інакше «----».'},
  max7219:{label:'MAX7219 8 цифр',roles:[{role:'din',label:'DIN',mode:'out'},{role:'clk',label:'CLK',mode:'out'},{role:'cs',label:'CS',mode:'out'}],ports:['a'],input:'number',output:null,param:{field:'interval',label:'Знаків після коми',min:0,max:3,default:1},note:'Модуль 7-сегментного індикатора на 8 цифр. Число, що не вміщається, показується як «--------».'},
+ pir:{label:'PIR РУХ',roles:[{role:'out',label:'OUT',mode:'in'}],ports:[],input:'bool',output:'bool',note:'HC-SR501/AM312: після ввімкнення модулю потрібно до хвилини на калібрування; тривалість сигналу задається на самому модулі.'},
+ hx711:{label:'ВАГИ HX711',roles:[{role:'dout',label:'DOUT',mode:'in'},{role:'sck',label:'SCK',mode:'out'}],ports:['tare'],input:'bool',output:'number',param:{field:'number',label:'Відліків АЦП на одиницю ваги',min:-10000000,max:10000000,default:1000},note:'Канал A, підсилення 128, до 80 вимірювань/с. Поки вхід tare = TRUE, поточна вага стає нулем. Множник визначте еталонним вантажем: (показ без калібрування) ÷ (маса вантажу).'},
+ uln2003:{label:'28BYJ-48 ULN2003',roles:[{role:'in1',label:'IN1',mode:'out'},{role:'in2',label:'IN2',mode:'out'},{role:'in3',label:'IN3',mode:'out'},{role:'in4',label:'IN4',mode:'out'}],ports:['a'],input:'number',output:'number',param:{field:'number',label:'Швидкість, напівкроків/с',min:1,max:1000,default:500},note:'Напівкроковий режим: 4096 напівкроків на оберт вала. Котушки знеструмлюються, коли ціль досягнута. Живлення двигуна 5 В окремо від плати.'},
+ hc595:{label:'74HC595 ×8',roles:[{role:'ds',label:'DS',mode:'out'},{role:'shcp',label:'SH_CP',mode:'out'},{role:'stcp',label:'ST_CP',mode:'out'}],ports:['d0','d1','d2','d3','d4','d5','d6','d7'],input:'bool',output:null,note:'Входи d0–d7 → виходи Q0–Q7; регістр оновлюється лише при зміні. Один регістр без каскаду; OE на GND, MR на VCC.'},
 };
 export const isPeripheral=(k:string):k is PeripheralKind=>Object.hasOwn(peripherals,k);
 export const HCSR04_MIN_CM=2, HCSR04_MAX_CM=400;
@@ -35,6 +40,7 @@ export function validatePeripheral(b:PinBlock){
  for(const {role,pin} of peripheralPins(b))if(!Number.isInteger(pin)||pin<0||pin>69)throw Error('Invalid or duplicate GPIO: '+String(pin)+' ('+role.label+') '+b.id);
  if(d.param){const v=b[d.param.field];if(!Number.isInteger(v)||v!<d.param.min||v!>d.param.max)throw Error('Invalid parameter: '+b.id);}
  if(d.color&&!(typeof b.color==='string'&&COLOR.test(b.color)))throw Error('Invalid colour: '+b.id);
+ if(b.kind==='hx711'&&b.number===0)throw Error('Invalid parameter: '+b.id);
 }
 /** Default pins for a new block: the lowest free GPIOs of the board that suit each role. */
 export function autoPins(kind:PeripheralKind,board:{gpio:number[];inputOnly:number[];caution:number[]},used:Set<number>):Record<string,number>{
@@ -153,6 +159,23 @@ struct StudioServo {
   void write(double deg) { if (!(deg >= 0.0)) deg = 0.0; if (deg > 180.0) deg = 180.0; s.write((int)(deg + 0.5)); }
 };
 #endif`;
+const RT_HX711=`struct StudioHX711 {
+  uint8_t dout, sck; int32_t raw; bool ok;
+  void begin(uint8_t d, uint8_t s) { dout = d; sck = s; raw = 0; ok = false; pinMode(dout, INPUT); pinMode(sck, OUTPUT); digitalWrite(sck, LOW); }
+  void poll() {
+    if (digitalRead(dout) != LOW) return;
+    uint32_t v = 0;
+    noInterrupts();
+    for (uint8_t i = 0; i < 25; i++) { digitalWrite(sck, HIGH); delayMicroseconds(1); if (i < 24) v = (v << 1) | (digitalRead(dout) == HIGH ? 1UL : 0UL); digitalWrite(sck, LOW); delayMicroseconds(1); }
+    interrupts();
+    if (v & 0x800000UL) v |= 0xFF000000UL;
+    raw = (int32_t)v; ok = true;
+  }
+};`;
+/** ULN2003 half-step coil patterns (IN1 = bit 0); position & 7 picks the phase. */
+export const HALF_STEP=[0b0001,0b0011,0b0010,0b0110,0b0100,0b1100,0b1000,0b1001];
+const RT_ULN2003=`static const uint8_t STUDIO_HALF_STEP[8] = {${HALF_STEP.join(', ')}};
+static void studio_uln2003(uint8_t a, uint8_t b, uint8_t c, uint8_t d, uint8_t coils) { digitalWrite(a, coils & 1 ? HIGH : LOW); digitalWrite(b, coils & 2 ? HIGH : LOW); digitalWrite(c, coils & 4 ? HIGH : LOW); digitalWrite(d, coils & 8 ? HIGH : LOW); }`;
 const rgb=(c:string)=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));
 
 export function peripheralCpp(b:PinBlock,arg:(port:string)=>string,index=0,pwmPins=0):{globals:string[];setup:string[];body:string;includes?:string[];runtime?:string}{
@@ -164,6 +187,13 @@ export function peripheralCpp(b:PinBlock,arg:(port:string)=>string,index=0,pwmPi
    body:'  { const double pct = '+arg('a')+'; const int16_t lit = isnan(pct) ? 0 : (int16_t)(constrain(pct, 0.0, 100.0) * '+n+' / 100.0 + 0.5); if (lit != np_last_'+id+') { np_last_'+id+' = lit; for (uint16_t i = 0; i < '+n+'; i++) np_'+id+'.setPixelColor(i, i < lit ? np_'+id+'.Color('+r+', '+g+', '+bl+') : 0); np_'+id+'.show(); } }'};}
   case 'tm1637':return {runtime:RT_TM1637,globals:['static StudioTM1637 tm_'+id+';'],setup:['  tm_'+id+'.begin('+p.clk+', '+p.dio+');'],body:'  tm_'+id+'.show('+arg('a')+', '+b.number+');'};
   case 'max7219':return {runtime:RT_MAX7219,globals:['static StudioMAX7219 mx_'+id+';'],setup:['  mx_'+id+'.begin('+p.din+', '+p.clk+', '+p.cs+');'],body:'  mx_'+id+'.show('+arg('a')+', '+b.interval+');'};
+  case 'pir':return {globals:[],setup:['  pinMode('+p.out+', INPUT);'],body:'  bool v_'+id+' = digitalRead('+p.out+') == HIGH;'};
+  case 'hx711':return {runtime:RT_HX711,globals:['static StudioHX711 hx_'+id+';','static int32_t hx_off_'+id+' = 0;'],setup:['  hx_'+id+'.begin('+p.dout+', '+p.sck+');'],
+   body:'  hx_'+id+'.poll();\n  if ('+arg('tare')+' && hx_'+id+'.ok) hx_off_'+id+' = hx_'+id+'.raw;\n  double v_'+id+' = hx_'+id+'.ok ? (double)(hx_'+id+'.raw - hx_off_'+id+') / '+b.number+'.0 : 0.0;'};
+  case 'uln2003':{const pins=[p.in1,p.in2,p.in3,p.in4].join(', ');return {runtime:RT_ULN2003,globals:['static int32_t ul_pos_'+id+' = 0;','static uint32_t ul_last_'+id+' = 0;','static bool ul_on_'+id+' = false;'],setup:[p.in1,p.in2,p.in3,p.in4].map(x=>'  pinMode('+x+', OUTPUT);').concat(['  studio_uln2003('+pins+', 0);']),
+   body:'  { const int32_t target = studio_to_int('+arg('a')+'); const uint32_t now = micros(); if (target != ul_pos_'+id+') { if (!ul_on_'+id+' || (uint32_t)(now - ul_last_'+id+') >= '+Math.max(1,Math.floor(1000000/b.number!))+'UL) { ul_pos_'+id+' += target > ul_pos_'+id+' ? 1 : -1; studio_uln2003('+pins+', STUDIO_HALF_STEP[(uint32_t)ul_pos_'+id+' & 7]); ul_on_'+id+' = true; ul_last_'+id+' = now; } } else if (ul_on_'+id+' && (uint32_t)(now - ul_last_'+id+') >= '+Math.max(1,Math.floor(1000000/b.number!))+'UL) { studio_uln2003('+pins+', 0); ul_on_'+id+' = false; } }\n  double v_'+id+' = ul_pos_'+id+';'};}
+  case 'hc595':{const bits=[0,1,2,3,4,5,6,7].map(i=>'('+arg('d'+i)+' ? '+(1<<i)+' : 0)').join(' | ');return {globals:['static int16_t sr_last_'+id+' = -1;'],setup:['  pinMode('+p.ds+', OUTPUT);','  pinMode('+p.shcp+', OUTPUT);','  pinMode('+p.stcp+', OUTPUT);','  digitalWrite('+p.stcp+', HIGH);'],
+   body:'  { const uint8_t v = (uint8_t)('+bits+'); if (v != sr_last_'+id+') { sr_last_'+id+' = v; digitalWrite('+p.stcp+', LOW); shiftOut('+p.ds+', '+p.shcp+', MSBFIRST, v); digitalWrite('+p.stcp+', HIGH); } }'};}
   case 'buzzer':return {globals:['static bool bz_'+id+' = false;'],setup:['  pinMode('+p.out+', OUTPUT);'],
    body:'  if ('+arg('a')+') { if (!bz_'+id+') { tone('+p.out+', '+b.number+'); bz_'+id+' = true; } } else if (bz_'+id+') { noTone('+p.out+'); bz_'+id+' = false; }'};
   case 'hcsr04':return {globals:['static uint32_t us_t_'+id+' = 0;','static double us_cm_'+id+' = 0;'],setup:['  pinMode('+p.trig+', OUTPUT);','  digitalWrite('+p.trig+', LOW);','  pinMode('+p.echo+', INPUT);'],
@@ -185,9 +215,12 @@ export function simulatePeripheral(b:PinBlock,s:PeripheralState,input:(port:stri
   case 'ws2812':{const n=Number(input('a'));return Number.isNaN(n)?0:Math.trunc(Math.max(0,Math.min(100,n))*b.number!/100+0.5);}
   case 'tm1637':case 'max7219':return Number(input('a'));
   case 'buzzer':return Boolean(input('a'));
+  case 'pir':return external===true;
+  case 'hx711':{const load=typeof external==='number'&&Number.isFinite(external)?external:0;if(input('tare'))s.base=load;return load-s.base;}
+  case 'hc595':return [0,1,2,3,4,5,6,7].reduce((v,i)=>input('d'+i)?v|1<<i:v,0);
   case 'hcsr04':{const n=typeof external==='number'&&Number.isFinite(external)?external:100;return n>=HCSR04_MIN_CM&&n<=HCSR04_MAX_CM?n:0;}
   case 'encoder':{const raw=typeof external==='number'&&Number.isFinite(external)?Math.trunc(external):0;if(input('reset'))s.base=raw;return raw-s.base;}
-  case 'stepper':{
+  case 'stepper':case 'uln2003':{
    const raw=Number(input('a')),target=!Number.isFinite(raw)?0:Math.max(-2147483648,Math.min(2147483647,raw<0?-Math.round(-raw):Math.round(raw)));
    s.carry+=b.number!*delta/1000;
    const steps=Math.floor(s.carry);s.carry-=steps;

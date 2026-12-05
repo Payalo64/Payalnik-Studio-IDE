@@ -50,6 +50,14 @@ export function StandView({project,board,inputs,setInput,frame}:{project:Project
    case 'encoder':{const v=Number(inputs[part.blockId]??0);return <>
     <WokwiPart tag="wokwi-ky-040" label={'Енкодер GPIO '+part.pin}/>
     <button aria-label="Повернути проти годинникової стрілки" onClick={()=>setInput(part.blockId,v-1)}>⟲</button><button aria-label="Повернути за годинниковою стрілкою" onClick={()=>setInput(part.blockId,v+1)}>⟳</button><span className="stand-state mono">{Number(value(part.blockId)??0)}</span></>;}
+   case 'motion':{const on=asBool(inputs[part.blockId]);return <>
+    <WokwiPart tag="wokwi-pir-motion-sensor" label={'PIR GPIO '+part.pin}/>
+    <label className="stand-latch"><input type="checkbox" checked={on} onChange={e=>setInput(part.blockId,e.target.checked)}/> рух</label>
+    <span className={'stand-state'+(on?' on':'')}>{on?'є рух':'спокій'}</span></>;}
+   case 'scale':{const v=Number(inputs[part.blockId]??0);return <>
+    <WokwiPart tag="wokwi-hx711" label={'HX711 GPIO '+part.pin} props={{type:'5kg'}}/>
+    <label className="stand-slider">Навантаження <b className="mono">{v}</b><input type="range" min={0} max={part.max} value={v} onChange={e=>setInput(part.blockId,Number(e.target.value))}/></label>
+    <span className="stand-state mono">{Number(value(part.blockId)??0).toFixed(1)}</span></>;}
    default:return null;
   }
  };
@@ -57,6 +65,8 @@ export function StandView({project,board,inputs,setInput,frame}:{project:Project
   if(part.kind==='led'){const on=asBool(value(part.blockId));return <><WokwiPart tag="wokwi-led" label={'Світлодіод GPIO '+part.pin+(on?' увімкнено':' вимкнено')} props={{color:ledColor(i),value:on}}/><span className={'stand-state'+(on?' on':'')}>{on?'УВІМК':'ВИМК'}</span></>;}
   if(part.kind==='buzzer'){const on=asBool(value(part.blockId));return <><WokwiPart tag="wokwi-buzzer" label={'Зумер GPIO '+part.pin+(on?' звучить':' тихо')} props={{hasSignal:on}}/><span className={'stand-state'+(on?' on':'')}>{on?'звучить':'тихо'}</span></>;}
   if(part.kind==='stepper'){return <><WokwiPart tag="wokwi-stepper-motor" label={'Кроковий двигун GPIO '+part.pin}/><span className="stand-state mono">позиція {Number(value(part.blockId)??0)} кроків</span></>;}
+  if(part.kind==='shift'){const v=Number(value(part.blockId)??0);return <><span className="stand-strip" role="img" aria-label={'74HC595 GPIO '+part.pin+': '+v.toString(2).padStart(8,'0')}>
+   {[0,1,2,3,4,5,6,7].map(k=><WokwiPart key={k} tag="wokwi-led" label={'Q'+k} props={{color:ledColor(k),value:Boolean(v>>k&1)}}/>)}</span><span className="stand-state mono">Q7…Q0 {v.toString(2).padStart(8,'0')}</span></>;}
   if(part.kind==='servo'){const a=Number(value(part.blockId)??0);return <><WokwiPart tag="wokwi-servo" label={'Серво GPIO '+part.pin+' '+Math.round(a)+'°'} props={{angle:a}}/><span className="stand-state mono">{Math.round(a)}°</span></>;}
   if(part.kind==='strip'){
    const lit=Number(value(part.blockId)??0),c=rgbLevels(part.color),off={r:0,g:0,b:0};
