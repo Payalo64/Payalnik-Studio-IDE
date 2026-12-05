@@ -212,6 +212,7 @@ export function wokwiDiagram(p:Project,board:BoardId):{diagram:WokwiDiagram;warn
   wire(MCU+':'+wb.pin(wb.serial[1]),'$serialMonitor:TX','');
  }
  if(p.web)warnings.push('Web panel: not included (needs Wi-Fi passwords); test it on the board');
+ if(p.ble)warnings.push('BLE panel: not simulated in Wokwi');
  if(p.blocks.some(b=>isLinkKind(b.kind)))warnings.push('Link between boards: not simulated in Wokwi');
  if(p.blocks.some(b=>isModbusKind(b.kind)))warnings.push('Modbus: not simulated in Wokwi');
  return {diagram:{version:1,author:'Payalnik Studio',editor:'wokwi',parts,connections,dependencies:{}},warnings};

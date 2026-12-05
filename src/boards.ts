@@ -5,6 +5,7 @@ import {spiReserved} from './spiBus';
 import {pinUses} from './pinMap';
 import {tftPins} from './tftDisplays';
 import {linkPins,validateLinkConfig,isLinkKind} from './link';
+import {BLE_BOARDS} from './ble';
 import {validateModbusConfig,isModbusKind} from './modbus';
 import {megaUart,rpUart,type UartFormat} from './uart';
 import {isPeripheral,peripheralPins,peripherals,servoChannel,LEDC_CHANNELS,type PeripheralKind} from './peripherals';
@@ -71,6 +72,13 @@ export function validateBoard(p:Project,id:BoardId):string[]{
   if(board.limited&&p.blocks.length>LIMITED_BLOCKS)warnings.push('ATtiny85 has 8 KB flash and 512 B RAM: '+p.blocks.length+' blocks may not fit (about '+LIMITED_BLOCKS+' is safe)');
  }
  if(p.web&&board.platform!=='espressif32'&&board.platform!=='espressif8266')throw Error('Web panel needs an ESP32 or ESP8266 board');
+ if(p.ble){
+  if(!BLE_BOARDS.includes(id))throw Error('BLE panel needs an ESP32, ESP32-S3 or ESP32-C3 board');
+  // Bluedroid and the Wi-Fi web server together do not fit the default 1.3 MB app partition.
+  if(p.web)throw Error('BLE panel and the web panel cannot be used together yet');
+  if(p.link?.transport==='espnow'&&p.blocks.some(b=>isLinkKind(b.kind)))throw Error('BLE panel and ESP-NOW cannot be used together yet');
+  warnings.push('BLE panel: pair the phone with the passkey from «Секрети пристрою»; the first connection asks for it');
+ }
  if(p.i2c)warnings.push(...validateI2c(id,p.i2c.bus,p.i2c.devices,p));
  if(id==='rpipico2w'&&p.blocks.some(b=>b.kind==='input'))warnings.push('RP2350 erratum E9: a floating input or a pull-down weaker than 8.2 kΩ can latch high; use a pull-up or a strong external pull-down.');
  for(const b of p.blocks.filter(b=>usesPin(b.kind))){
