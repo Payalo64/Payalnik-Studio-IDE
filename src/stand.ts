@@ -1,7 +1,8 @@
 import type {Block,Project} from './core';
 import {isSensor,sensors,type SensorKind} from './sensors';
 import type {Signal} from './simulator';
-import {i2cCatalog,isI2cModel,type Measurement} from './i2cCatalog';
+import {i2cCatalog,isI2cModel,displayOf,type Measurement,type DisplayGeometry} from './i2cCatalog';
+import type {ScreenText} from './displayText';
 import {isPeripheral,peripheralPins,HCSR04_MIN_CM,HCSR04_MAX_CM,DEFAULT_COLOR,type PeripheralKind} from './peripherals';
 
 /**
@@ -24,6 +25,7 @@ export type StandPart=
  |{kind:'stepper';id:string;pin:number;blockId:string}
  |{kind:'servo';id:string;pin:number;blockId:string}
  |{kind:'i2c';id:string;pin:number;model:string;address:number;element:string|null;channels:I2cChannel[]}
+ |{kind:'screen';id:string;pin:number;model:string;address:number;geometry:DisplayGeometry;fields:{blockId:string;screen:ScreenText}[]}
  |{kind:'player';id:string;pin:number;blockId:string;volume:number;trackFrom:string|null}
  |{kind:'rfid';id:string;pin:number;blockId:string}
  |{kind:'sd';id:string;pin:number;blockId:string}
@@ -66,6 +68,7 @@ export function standParts(p:Project):{inputs:StandPart[];outputs:StandPart[]}{
   }
  }
  addI2c(p,inputs);
+ if(p.i2c)for(const d of p.i2c.devices){const g=displayOf(d.model);if(!g)continue;const fields=p.blocks.filter(b=>b.kind==='i2cText'&&b.device===d.id&&b.screen).map(b=>({blockId:b.id,screen:b.screen!}));outputs.push({kind:'screen',id:d.id,pin:p.i2c.bus.sda,model:d.model!,address:d.address,geometry:g,fields});}
  for(const b of p.blocks)if(b.kind==='i2cPort'){const d=p.i2c?.devices.find(x=>x.id===b.device);outputs.push({kind:'shift',id:b.id,pin:p.i2c?.bus.sda??0,blockId:b.id,label:'PCF8574 0x'+(d?.address??0).toString(16)});}
  return {inputs,outputs};
 }

@@ -4,6 +4,8 @@ import type {Frame,Signal} from './simulator';
 import {boards,type BoardId} from './boards';
 import {standParts,sensorDefault,asBool,duty,ledColor,segments,rgbLevels,STRIP_SHOWN,type StandPart} from './stand';
 import {tm1637Text,max7219Text} from './peripherals';
+import {displayText} from './displayText';
+import {glyph} from './font5x7';
 
 /**
  * A Wokwi web component (MIT, @wokwi/elements) driven through its DOM properties and events,
@@ -75,6 +77,7 @@ export function StandView({project,board,inputs,setInput,frame}:{project:Project
   if(part.kind==='led'){const on=asBool(value(part.blockId));return <><WokwiPart tag="wokwi-led" label={'Світлодіод GPIO '+part.pin+(on?' увімкнено':' вимкнено')} props={{color:ledColor(i),value:on}}/><span className={'stand-state'+(on?' on':'')}>{on?'УВІМК':'ВИМК'}</span></>;}
   if(part.kind==='buzzer'){const on=asBool(value(part.blockId));return <><WokwiPart tag="wokwi-buzzer" label={'Зумер GPIO '+part.pin+(on?' звучить':' тихо')} props={{hasSignal:on}}/><span className={'stand-state'+(on?' on':'')}>{on?'звучить':'тихо'}</span></>;}
   if(part.kind==='stepper'){return <><WokwiPart tag="wokwi-stepper-motor" label={'Кроковий двигун GPIO '+part.pin}/><span className="stand-state mono">позиція {Number(value(part.blockId)??0)} кроків</span></>;}
+  if(part.kind==='screen')return <TextScreen part={part} value={value}/>;
   if(part.kind==='player'){const on=value(part.blockId)===true,t=part.trackFrom?Number(value(part.trackFrom)??0):0,track=Number.isFinite(t)?Math.max(0,Math.round(t)):0;return <><WokwiPart tag="wokwi-buzzer" label={'DFPlayer TX GPIO '+part.pin} props={{hasSignal:on}}/><span className={'stand-state mono'+(on?' on':'')}>{on?'▶ трек '+track+' · гучність '+part.volume:track?'очікує запуску':'■ стоп'}</span></>;}
   if(part.kind==='shift'){const v=Number(value(part.blockId)??0);return <><span className="stand-strip" role="img" aria-label={part.label+': '+v.toString(2).padStart(8,'0')}>
    {[0,1,2,3,4,5,6,7].map(k=><WokwiPart key={k} tag="wokwi-led" label={'Q'+k} props={{color:ledColor(k),value:Boolean(v>>k&1)}}/>)}</span><span className="stand-state mono">Q7…Q0 {v.toString(2).padStart(8,'0')}</span></>;}
@@ -112,4 +115,22 @@ function RfidCard({pin,uid,out,set}:{pin:number;uid:number;out:number;set:(v:num
   <label className="stand-slider">UID картки<input className="mono" value={text} onChange={e=>setText(e.target.value)} aria-invalid={!parsed}/></label>
   <label className="stand-latch"><input type="checkbox" checked={uid>0} disabled={!parsed} onChange={e=>set(e.target.checked?parsed:0)}/> картка на зчитувачі</label>
   <span className={'stand-state mono'+(out?' on':'')}>{out?'0x'+out.toString(16).toUpperCase().padStart(8,'0'):'—'}</span></>;
+}
+
+/** LCD1602/2004 or SSD1306 preview: the characters the generated firmware would print. */
+function TextScreen({part,value}:{part:Extract<StandPart,{kind:'screen'}>;value:(id:string)=>Signal|undefined}){
+ const {cols,rows,kind}=part.geometry;
+ const grid=Array.from({length:rows},()=>Array<string>(cols).fill(' '));
+ for(const f of part.fields){const t=displayText(f.screen,Number(value(f.blockId)??0));for(let i=0;i<t.length;i++)grid[f.screen.row][f.screen.col+i]=t[i];}
+ const lines=grid.map(r=>r.join(''));
+ const canvas=useRef<HTMLCanvasElement>(null);
+ useEffect(()=>{
+  const c=canvas.current?.getContext('2d');if(!c)return;
+  c.fillStyle='#02060a';c.fillRect(0,0,128,64);c.fillStyle='#7fe7ff';
+  lines.forEach((line,r)=>[...line].forEach((ch,i)=>glyph(ch).forEach((col,x)=>{for(let y=0;y<8;y++)if(col>>y&1)c.fillRect(i*6+x,r*8+y,1,1);})));
+ });
+ const label=part.model+' 0x'+part.address.toString(16);
+ return <><span className="stand-chip mono">{label}</span>
+  {kind==='oled'?<canvas ref={canvas} width={128} height={64} className="stand-oled" role="img" aria-label={label+': '+lines.join(' / ').trim()}/>
+   :<pre className="stand-lcd" role="img" aria-label={label+': '+lines.join(' / ').trim()}>{lines.join('\n')}</pre>}</>;
 }

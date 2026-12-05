@@ -99,7 +99,7 @@ write(id+'-displays',dispCode,dispBlocks.length);
 if(id!=='lcdwiki-e32r40t'){
  const {i2cCatalog}=require('../build/core-check/i2cCatalog');
  const {i2cDefaultPins}=require('../build/core-check/i2cBus');
- const address={BME280:0x76,BMP280:0x77,AHT20:0x38,BH1750:0x23,INA219:0x40,ADS1115:0x48,MPU6050:0x69,DS3231:0x68,PCF8574:0x20};
+ const address={BME280:0x76,BMP280:0x77,AHT20:0x38,BH1750:0x23,INA219:0x40,ADS1115:0x48,MPU6050:0x69,DS3231:0x68,PCF8574:0x20,LCD1602:0x27,LCD2004:0x3f,SSD1306:0x3c};
  const [sda,scl]=i2cDefaultPins(id);
  const models=Object.keys(i2cCatalog);
  const groups=board.platform==='atmelavr'?models.map(m=>[m]):[models];
@@ -112,6 +112,15 @@ if(id!=='lcdwiki-e32r40t'){
    for(let i=0;i<8;i++)i2cWires.push({source:i%2?'on':'i2c_PCF8574_port_bit',target:'pcf_out',port:'d'+i});
    i2cBlocks.push({id:'i2c_PCF8574_port_bit',kind:'greater',pin:0,value:false,x:0,y:0},{id:'k127',kind:'number',pin:0,value:false,number:127,x:0,y:0});
    i2cWires.push({source:'i2c_PCF8574_port',target:'i2c_PCF8574_port_bit',port:'a'},{source:'k127',target:'i2c_PCF8574_port_bit',port:'b'});
+  }
+  for(const model of group.filter(m=>i2cCatalog[m].display)){
+   const g=i2cCatalog[model].display;
+   if(!i2cBlocks.some(b=>b.id==='val'))i2cBlocks.push({id:'val',kind:'number',pin:0,value:false,number:-12.345,x:0,y:0});
+   for(let row=0;row<Math.min(2,g.rows);row++){
+    const id='txt_'+model+'_'+row;
+    i2cBlocks.push({id,kind:'i2cText',pin:0,value:false,device:'dev_'+model,interval:200,screen:{row,col:row,width:g.cols-row,text:row?'T=':'',decimals:row+1},x:0,y:0});
+    i2cWires.push({source:'val',target:id,port:'a'});
+   }
   }
   const i2cProject={version:1,blocks:i2cBlocks,wires:i2cWires,i2c:{bus:{sda,scl,frequency:100000},devices}};
   validateBoard(i2cProject,id);

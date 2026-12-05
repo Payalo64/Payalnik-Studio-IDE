@@ -28,7 +28,7 @@ const finite=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v);
 
 export function validateLogic(q:unknown):Project{
  if(!isObj(q)||q.version!==1||!Array.isArray(q.blocks)||!Array.isArray(q.wires))throw Error('Invalid project');
- for(const b of q.blocks)if(!isObj(b)||!isKind(b.kind)||typeof b.id!=='string'||!finite(b.x)||!finite(b.y)||b.pins!==undefined&&!(isObj(b.pins)&&Object.values(b.pins).every(Number.isInteger))||b.color!==undefined&&typeof b.color!=='string'||b.device!==undefined&&typeof b.device!=='string'||b.measurement!==undefined&&typeof b.measurement!=='string')throw Error('Invalid project');
+ for(const b of q.blocks)if(!isObj(b)||!isKind(b.kind)||typeof b.id!=='string'||!finite(b.x)||!finite(b.y)||b.pins!==undefined&&!(isObj(b.pins)&&Object.values(b.pins).every(Number.isInteger))||b.color!==undefined&&typeof b.color!=='string'||b.device!==undefined&&typeof b.device!=='string'||b.measurement!==undefined&&typeof b.measurement!=='string'||b.screen!==undefined&&!(isObj(b.screen)&&typeof b.screen.text==='string'&&['row','col','width','decimals'].every(k=>Number.isInteger((b.screen as Record<string,unknown>)[k]))))throw Error('Invalid project');
  for(const w of q.wires)if(!isObj(w)||typeof w.source!=='string'||typeof w.target!=='string'||typeof w.port!=='string')throw Error('Invalid project');
  validateVariables(q.variables);
  if(q.i2c!==undefined)validateI2cConfig(q.i2c);
