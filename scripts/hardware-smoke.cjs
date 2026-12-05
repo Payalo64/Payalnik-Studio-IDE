@@ -131,8 +131,8 @@ const wantLibs=(dispBlocks.some(b=>b.kind==='ws2812')?1:0)+(board.platform==='at
 if(sensorDependencies(dispCode,[board.platform,board.target]).length!==wantLibs)throw Error('Display smoke project resolved unexpected libraries');
 write(id+'-displays',dispCode,dispBlocks.length);
 // I²C: every catalog model with a block per measurement. AVR builds one project per model (small
-// flash, fast builds); the others build all models on one bus. LCDWiki has no verified I²C pins.
-if(id!=='lcdwiki-e32r40t'&&!restricted){
+// flash, fast builds); the others build all models on one bus. LCDWiki 2.4–2.8″ boards have no I²C.
+if(require('../build/core-check/i2cBus').hasI2c(id)&&!restricted){
  const {i2cCatalog}=require('../build/core-check/i2cCatalog');
  const {i2cDefaultPins}=require('../build/core-check/i2cBus');
  const address={BME280:0x76,BMP280:0x77,AHT20:0x38,BH1750:0x23,INA219:0x40,ADS1115:0x48,MPU6050:0x69,DS3231:0x68,DS1307:0x68,PCF8574:0x20,LCD1602:0x27,LCD2004:0x3f,SSD1306:0x3c};
@@ -185,13 +185,13 @@ if(id!=='lcdwiki-e32r40t'&&!restricted){
   write(id+'-spi',code,spiBlocks.length);
  }
 }
-// Colour SPI displays (ILI9341, GC9A01) with two text fields each. AVR builds one display per
+// Colour SPI displays (ILI9341, GC9A01, ST7789, ST7796S) with two text fields each. AVR builds one display per
 // project (flash); ATmega168 has no room for GFX.
 {
  const {spiPins}=require('../build/core-check/spiBus');
  const s=spiPins[id];
  if(s&&id!=='nanoatmega168'){
-  const groups=board.platform==='atmelavr'?[['ILI9341'],['GC9A01']]:[['ILI9341','GC9A01']];
+  const groups=board.platform==='atmelavr'?[['ILI9341'],['GC9A01'],['ST7789'],['ST7796S']]:[['ILI9341','GC9A01'],['ST7789','ST7796S']];
   for(const group of groups){
    const reserved=new Set([s.mosi,s.miso,s.sck,...(board.platform==='atmelavr'?[board.target==='megaatmega2560'?53:10]:[])]);
    const free=digitalPins(board).filter(p=>!board.inputOnly.includes(p)&&!reserved.has(p));

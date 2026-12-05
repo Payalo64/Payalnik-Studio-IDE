@@ -1,6 +1,8 @@
 // PlatformIO project configuration helpers shared by firmware_build.
 const SENSOR_DEPS: &str = include_str!("../firmware/sensor_deps.txt");
 const BOARDS: &str = include_str!("../firmware/boards.txt");
+const DISPLAY_BOARDS: &str = include_str!("../firmware/display_boards.txt");
+const DISPLAY_INI: &str = include_str!("../firmware/lcdwiki_platformio.ini");
 
 /// Build target of a studio board, from src-tauri/firmware/boards.txt.
 #[derive(Debug, PartialEq)]
@@ -11,6 +13,23 @@ fn board_target(id: &str) -> Option<BoardTarget> {
   let f: Vec<&'static str> = l.split('|').map(str::trim).collect();
   (f.len() == 5 && f[0] == id).then(|| BoardTarget { family: f[1], platform: f[2], board: f[3], fqbn: f[4] })
  })
+}
+/// PlatformIO config of an LCDWiki display board for the FBD + LVGL build: the common TFT_eSPI/LVGL
+/// config plus the board's flags from src-tauri/firmware/display_boards.txt, or None for other boards.
+fn display_ini(id: &str) -> Option<String> {
+ let flags = DISPLAY_BOARDS.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).find_map(|l| {
+  let f: Vec<&str> = l.split('|').map(str::trim).collect();
+  (f.len() == 5 && f[0] == id).then_some(f[4])
+ })?;
+ let mut ini = DISPLAY_INI.replace("\r\n", "\n");
+ if !ini.ends_with('\n') { ini.push('\n'); }
+ for flag in flags.split_whitespace() {
+  // Flags are NAME or NAME=value with an identifier name and a plain value; nothing else reaches pio.
+  let (name, value) = flag.split_once('=').unwrap_or((flag, ""));
+  if name.is_empty() || !name.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_') || !value.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') { return None; }
+  ini.push_str("    -D ");ini.push_str(flag);ini.push('\n');
+ }
+ Some(ini)
 }
 /// Wi-Fi update target: an mDNS name (name.local) or an IPv4 address, nothing else reaches pio.
 fn ota_target_ok(host:&str)->bool{
@@ -107,7 +126,7 @@ mod firmware_config_tests {
   assert_eq!(board_target("zx81"),None);
   assert_eq!(board_target("# Format: <studio board id>"),None);
   let ids:Vec<&str>=BOARDS.lines().filter(|l|!l.trim().is_empty()&&!l.starts_with('#')).map(|l|l.split('|').next().unwrap()).collect();
-  assert_eq!(ids.len(),18);
+  assert_eq!(ids.len(),23);
   for id in ids {
    let t=board_target(id).unwrap();
    if t.platform=="-" {assert_eq!(t.board,"-","{}",id);assert!(t.fqbn.starts_with("lgt8fx:"),"{}",id);continue;}
@@ -138,6 +157,26 @@ mod firmware_config_tests {
   assert!(!out.contains('\r'));
   assert!(out.contains(&format!("lib_deps =\n    {}\n    lvgl/lvgl@9.2.2\n", DHT)));
   assert_eq!(out.matches("lib_deps").count(), 1);
+ }
+ #[test]
+ fn builds_display_board_configs(){
+  let ids:Vec<&str>=DISPLAY_BOARDS.lines().filter(|l|!l.trim().is_empty()&&!l.starts_with('#')).map(|l|l.split('|').next().unwrap()).collect();
+  assert_eq!(ids.len(),6);
+  for id in &ids {
+   let ini=display_ini(id).unwrap_or_else(||panic!("{}",id));
+   assert_eq!(board_target(id).map(|t|t.board),Some("esp32dev"),"{}",id);
+   assert!(ini.contains("    -D TFT_WIDTH=")&&ini.contains("    -D STUDIO_BL=")&&ini.contains("    -D STUDIO_TOUCH_CS=33\n"),"{}",id);
+   assert_eq!(ini.contains("-D TOUCH_CS=33"),ini.contains("STUDIO_TOUCH_SHARED"),"{}",id);
+   assert!(ini.trim_end().ends_with(|c:char|c.is_ascii_alphanumeric()),"{}",id);
+   let out=add_lib_deps(&ini,&[DHT]);
+   assert_eq!(out.matches("lib_deps").count(),1);
+  }
+  let r40=display_ini("lcdwiki-e32r40t").unwrap();
+  assert!(r40.contains("    -D ST7796_DRIVER\n    -D TFT_WIDTH=320\n    -D TFT_HEIGHT=480\n")&&r40.contains("-D STUDIO_BL=27\n"));
+  let r28=display_ini("lcdwiki-e32r28t").unwrap();
+  assert!(r28.contains("-D ILI9341_2_DRIVER\n")&&r28.contains("-D STUDIO_TOUCH_SCK=25\n")&&r28.contains("-D STUDIO_BL=21\n"));
+  assert_eq!(display_ini("esp32dev"),None);
+  assert_eq!(display_ini("lcdwiki"),None);
  }
  #[test]
  fn inserts_into_bundled_lcdwiki_config() {

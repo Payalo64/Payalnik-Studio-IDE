@@ -54,7 +54,7 @@ async fn firmware_build(board: String, code: String, port: Option<String>, displ
   let bt=board_target(&board).ok_or("Unsupported board")?;
   let (platform,target,fqbn)=(bt.platform,bt.board,bt.fqbn);
   let with_display=display.unwrap_or(false);
-  if with_display && board!="lcdwiki-e32r40t" {return Err("Display driver only available for LCDWiki E32R40T".into());}
+  let display_cfg=if with_display {Some(display_ini(&board).ok_or("Display driver only available for LCDWiki display boards")?)} else {None};
   if code.len()>1_000_000 {return Err("Sketch too large".into());}
   if let Some(ref name)=port {
    if !serialport::available_ports().map_err(|e|e.to_string())?.iter().any(|p|&p.port_name==name){return Err("Selected serial port unavailable".into());}
@@ -98,9 +98,9 @@ async fn firmware_build(board: String, code: String, port: Option<String>, displ
   let dir=tempfile::tempdir().map_err(|e|e.to_string())?;
   fs::create_dir(dir.path().join("src")).map_err(|e|e.to_string())?;
   fs::write(dir.path().join("src/main.cpp"), code).map_err(|e|e.to_string())?;
-  let base_ini=if with_display {
+  let base_ini=if let Some(cfg)=display_cfg {
    fs::write(dir.path().join("src/display.cpp"), include_str!("../firmware/lcdwiki_display.cpp")).map_err(|e|e.to_string())?;
-   include_str!("../firmware/lcdwiki_platformio.ini").to_string()
+   cfg
   } else { format!("[env:target]\nplatform = {}\nboard = {}\nframework = arduino\n{}{}",platform,target,if isp_upload(fqbn){ISP_INI}else{""},if ota_host.is_some(){OTA_INI}else{""}) };
   fs::write(dir.path().join("platformio.ini"), add_lib_deps(&base_ini,&sensor_deps)).map_err(|e|e.to_string())?;
   let mut cmd=Command::new("pio");

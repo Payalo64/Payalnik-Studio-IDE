@@ -96,3 +96,5 @@
 .wokwi-notes{position:relative;margin:8px 0;padding:8px 32px 8px 12px;border:1px solid var(--border,#888);border-radius:6px;background:var(--panel,transparent)}
 .wokwi-notes ul{margin:4px 0 0;padding-left:20px}
 .wokwi-notes>button{position:absolute;top:4px;right:4px}
+.panel-options{display:inline-flex;flex-wrap:wrap;gap:12px;align-items:center;margin-left:12px}
+.panel-options .hint{color:var(--muted);font-size:.85em}

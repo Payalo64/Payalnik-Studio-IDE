@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {i2cCatalog,isI2cModel,validateI2cModel,type I2cModel} from './i2cCatalog';
-import {validateI2c,validateI2cConfig,i2cDefaultPins,type I2cBus,type I2cConfig} from './i2cBus';
+import {validateI2c,validateI2cConfig,i2cDefaultPins,hasI2c,type I2cBus,type I2cConfig} from './i2cBus';
 import {i2cDrivers} from './i2cDrivers';
 import {i2cMeasurement} from './i2cMeasurements';
 import {i2cFirmware} from './i2cFirmware';
@@ -41,14 +41,19 @@ describe('I2C validation',()=>{
   expect(()=>validateI2c('esp32dev',bus,[],{...p,blocks:[{id:'a',kind:'output',pin:21,value:false,x:0,y:0}]})).toThrow(/conflict/);
   expect(()=>validateI2c('esp32dev',bus,[],{...p,blocks:[{id:'s',kind:'servo',pin:0,pins:{sig:22},value:false,x:0,y:0}]})).toThrow(/conflict/);
  });
- it('rejects unverified LCDWiki bus',()=>expect(()=>validateI2c('lcdwiki-e32r40t',bus,[],p)).toThrow(/not verified/));
+ it('uses the LCDWiki I²C connector and rejects it on boards without one',()=>{
+  expect(validateI2c('lcdwiki-e32r40t',{...bus,sda:32,scl:25},[],p)).toEqual([]);
+  expect(()=>validateI2c('lcdwiki-e32r35t',{...bus,sda:25,scl:32},[],p)).toThrow(/SDA 32, SCL 25/);
+  expect(()=>validateI2c('lcdwiki-e32r28t',bus,[],p)).toThrow(/no I2C connector/);
+  expect(['lcdwiki-e32r24p','lcdwiki-e32r28t','lcdwiki-e32r28t-1'].some(id=>hasI2c(id as BoardId))).toBe(false);
+ });
  it('limits RP2040/RP2350 Wire to I2C0 pin pairs',()=>{
   expect(validateI2c('rpipico',{...bus,sda:4,scl:5},[],p)).toEqual([]);
   expect(validateI2c('rpipico2w',{...bus,sda:20,scl:21},[],p)).toEqual([]);
   expect(()=>validateI2c('rpipico',{...bus,sda:2,scl:3},[],p)).toThrow(/I2C0/);
  });
- it('has valid default pins for every board but LCDWiki',()=>{
-  for(const id of Object.keys(boards) as BoardId[]){if(id==='lcdwiki-e32r40t')continue;const [sda,scl]=i2cDefaultPins(id);expect(()=>validateI2c(id,{sda,scl,frequency:100000},[],p),id).not.toThrow();}
+ it('has valid default pins for every board with I²C',()=>{
+  for(const id of Object.keys(boards) as BoardId[]){if(!hasI2c(id))continue;const [sda,scl]=i2cDefaultPins(id);expect(()=>validateI2c(id,{sda,scl,frequency:100000},[],p),id).not.toThrow();}
  });
  it.each<[string,unknown]>([['missing bus',{devices:[]}],['bad frequency',{bus:{...bus,frequency:200000},devices:[]}],['too many devices',{bus,devices:Array.from({length:17},(_,i)=>({id:'d'+i,address:8+i}))}],['bad id',{bus,devices:[{id:'a b',address:9}]}]])
   ('rejects config with %s',(_,c)=>expect(()=>validateI2cConfig(c)).toThrow());

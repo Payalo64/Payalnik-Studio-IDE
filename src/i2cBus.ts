@@ -1,5 +1,5 @@
 import {validateI2cModel,type I2cModel} from './i2cCatalog';
-import {boards,digitalPins,type BoardId} from './boards';
+import {boards,digitalPins,isLcdwiki,type BoardId} from './boards';
 import {isPeripheral,peripheralPins,type PeripheralKind} from './peripherals';
 import {usesPin,type Block,type Project} from './core';
 import {spiReserved} from './spiBus';
@@ -10,11 +10,13 @@ export type I2cConfig={bus:I2cBus;devices:I2cDevice[]};
 export const I2C_DEVICE_LIMIT=16;
 
 /** Hardware I²C pins that cannot be moved (AVR) and the pins a new bus starts on elsewhere. */
-const fixed:Partial<Record<BoardId,[number,number]>>={uno:[18,19],nanoatmega328:[18,19],nanoatmega328new:[18,19],nanoatmega168:[18,19],megaatmega2560:[20,21]};
+const fixed:Partial<Record<BoardId,[number,number]>>={'lcdwiki-e32r32p':[32,25],'lcdwiki-e32r35t':[32,25],'lcdwiki-e32r40t':[32,25],uno:[18,19],nanoatmega328:[18,19],nanoatmega328new:[18,19],nanoatmega168:[18,19],megaatmega2560:[20,21]};
 const defaults:Partial<Record<BoardId,[number,number]>>={esp32dev:[21,22],'esp32-s3-devkitc-1':[8,9],'esp32-c3-devkitm-1':[0,1],'esp32-c3-supermini':[0,1],'esp32-c6-devkitc-1':[23,22],nodemcuv2:[4,5],d1_mini:[4,5],esp01_1m:[0,2],rpipico:[4,5],rpipico2w:[4,5]};
 /** RP2040/RP2350 `Wire` is I2C0: SDA on GP0/4/8/12/16/20, SCL on GP1/5/9/13/17/21. */
 const rpSda=[0,4,8,12,16,20],rpScl=[1,5,9,13,17,21];
 
+/** LCDWiki 2.4–2.8″ boards use the I²C connector pins for touch, so they have no I²C bus. */
+export const hasI2c=(boardId:BoardId)=>!isLcdwiki(boardId)||!!fixed[boardId];
 export function i2cDefaultPins(boardId:BoardId):[number,number]{
  const pair=fixed[boardId]??defaults[boardId];
  if(pair)return pair;
@@ -73,7 +75,7 @@ export function validateI2c(boardId:BoardId,bus:I2cBus,devices:I2cDevice[],proje
  validateI2cConfig({bus,devices});
  const pair=fixed[boardId];
  if(pair&&(bus.sda!==pair[0]||bus.scl!==pair[1]))throw Error('Fixed hardware I2C pins required: SDA '+pair[0]+', SCL '+pair[1]);
- if(boardId==='lcdwiki-e32r40t')throw Error('LCDWiki I2C availability not verified');
+ if(!hasI2c(boardId))throw Error('This LCDWiki board has no I2C connector');
  if(board.platform==='raspberrypi'&&(!rpSda.includes(bus.sda)||!rpScl.includes(bus.scl)))throw Error('RP2040/RP2350 Wire (I2C0) needs SDA on GP0/4/8/12/16/20 and SCL on GP1/5/9/13/17/21');
  const used=occupied(project),spi=spiReserved(boardId,project);
  for(const pin of [bus.sda,bus.scl]){

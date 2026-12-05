@@ -2,9 +2,9 @@ name: LCDWiki firmware smoke
 on:
   push:
     branches: [main]
-    paths: ['src-tauri/firmware/**', 'scripts/firmware-smoke.mjs', 'scripts/sensor-deps.cjs', '.github/workflows/firmware.yml']
+    paths: ['src-tauri/firmware/**', 'scripts/firmware-smoke.mjs', 'scripts/sensor-deps.cjs', 'scripts/display-boards.cjs', '.github/workflows/firmware.yml']
   pull_request:
-    paths: ['src-tauri/firmware/**', 'scripts/firmware-smoke.mjs', 'scripts/sensor-deps.cjs', '.github/workflows/firmware.yml']
+    paths: ['src-tauri/firmware/**', 'scripts/firmware-smoke.mjs', 'scripts/sensor-deps.cjs', 'scripts/display-boards.cjs', '.github/workflows/firmware.yml']
   workflow_dispatch:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -15,6 +15,10 @@ jobs:
   firmware:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [lcdwiki-e32r24p, lcdwiki-e32r28t, lcdwiki-e32r28t-1, lcdwiki-e32r32p, lcdwiki-e32r35t, lcdwiki-e32r40t]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -24,10 +28,10 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install platformio==6.1.19
-      - run: node scripts/firmware-smoke.mjs
+      - run: node scripts/firmware-smoke.mjs ${{ matrix.board }}
       - run: pio run -d build/firmware-smoke
       - uses: actions/upload-artifact@v4
         with:
-          name: lcdwiki-smoke-firmware
+          name: lcdwiki-smoke-firmware-${{ matrix.board }}
           path: build/firmware-smoke/.pio/build/target/firmware.bin
           if-no-files-found: error

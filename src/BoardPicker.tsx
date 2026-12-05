@@ -12,7 +12,7 @@ export function BoardPicker({current,onPick,onClose}:{current:BoardId;onPick:(id
   <div className="modal boards" role="dialog" aria-modal="true" aria-label={tr('Вибір плати')} onClick={e=>e.stopPropagation()} onKeyDown={e=>{if(e.key==='Escape')onClose();}}>
    <h2>{tr('Плата')}</h2>
    <input autoFocus aria-label={tr('Пошук плати')} placeholder={tr('Пошук: Nano, Wi-Fi, 3,3 В…')} value={query} onChange={e=>setQuery(e.target.value)}/>
-   <div className="board-list">{BOARD_FAMILIES.map(f=>{const list=ids.filter(id=>boardFamily(id)===f);return list.length?<section key={f} className="board-family"><h3>{f}</h3><div className="board-grid">
+   <div className="board-list">{BOARD_FAMILIES.map(f=>{const list=ids.filter(id=>boardFamily(id)===f);return list.length?<section key={f} className="board-family"><h3>{tr(f)}</h3><div className="board-grid">
     {list.map(id=><button key={id} className={'board-card'+(id===current?' active':'')} aria-pressed={id===current} onClick={()=>onPick(id)}>
      <span className="board-art" dangerouslySetInnerHTML={{__html:boardArt(id)}}/>
      <b>{boards[id].name}</b>
