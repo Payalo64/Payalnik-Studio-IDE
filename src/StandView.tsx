@@ -110,9 +110,9 @@ export function StandView({project,board,inputs,setInput,frame}:{project:Project
  };
  return <div className="stand">
   {loadError&&<p role="alert">{loadError}</p>}
-  <div className="stand-col">{ins.map(part=><div key={part.id} className="stand-part"><span className="stand-pin">{part.pin>=0?'GPIO '+part.pin:tr('канал ')+('channel' in part?part.channel:'')}</span>{input(part)}</div>)}</div>
+  <div className="stand-col">{ins.map(part=><div key={part.id} className="stand-part"><span className="stand-pin">{part.pin>=0?'GPIO '+part.pin:'label' in part&&part.label?part.label:tr('канал ')+('channel' in part?part.channel:'')}</span>{input(part)}</div>)}</div>
   <div className="stand-board" aria-label={tr('Плата ')+boards[board].name}><b>{boards[board].name}</b><span>{tr('{0} входів · {1} виходів',ins.length,outs.length)}</span></div>
-  <div className="stand-col">{outs.map((part,i)=><div key={part.id} className="stand-part"><span className="stand-pin">{part.pin>=0?'GPIO '+part.pin:tr('канал ')+('channel' in part?part.channel:'')}</span>{output(part,i)}</div>)}</div>
+  <div className="stand-col">{outs.map((part,i)=><div key={part.id} className="stand-part"><span className="stand-pin">{part.pin>=0?'GPIO '+part.pin:'label' in part&&part.label?part.label:tr('канал ')+('channel' in part?part.channel:'')}</span>{output(part,i)}</div>)}</div>
  </div>;
 }
 

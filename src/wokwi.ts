@@ -5,6 +5,7 @@ import {isSensor} from './sensors';
 import {spiPins} from './spiBus';
 import {tftPins} from './tftDisplays';
 import {isLinkKind} from './link';
+import {isModbusKind} from './modbus';
 
 /**
  * Wokwi export: the project as a Wokwi simulator project — diagram.json (board, a part per module,
@@ -212,6 +213,7 @@ export function wokwiDiagram(p:Project,board:BoardId):{diagram:WokwiDiagram;warn
  }
  if(p.web)warnings.push('Web panel: not included (needs Wi-Fi passwords); test it on the board');
  if(p.blocks.some(b=>isLinkKind(b.kind)))warnings.push('Link between boards: not simulated in Wokwi');
+ if(p.blocks.some(b=>isModbusKind(b.kind)))warnings.push('Modbus RTU: not simulated in Wokwi');
  return {diagram:{version:1,author:'Payalnik Studio',editor:'wokwi',parts,connections,dependencies:{}},warnings};
 }
 

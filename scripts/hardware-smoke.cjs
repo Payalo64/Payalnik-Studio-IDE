@@ -221,6 +221,31 @@ if(!restricted){
  }
 }
 
+// Modbus RTU: a slave with every table and a master with reads and writes, on the board's UART pins
+// (8N1 so software serial boards build too), with an RS-485 direction pin where one is free.
+if(!restricted){
+ const {linkSuggestPins}=require('../build/core-check/pinMap');
+ const {spiPins}=require('../build/core-check/spiBus');
+ const base={version:1,blocks:[],wires:[]};
+ const {tx,rx}=linkSuggestPins(id,base);
+ const taken=new Set([tx,rx,...(spiPins[id]?[spiPins[id].mosi,spiPins[id].miso,spiPins[id].sck]:[])]);
+ const de=board.gpio.find(x=>!taken.has(x)&&!board.inputOnly.includes(x)&&!board.analogOnly.includes(x)&&!(board.platform==='atmelavr'&&x<=1));
+ const B=(bid,kind,o={})=>({id:bid,kind,pin:0,value:false,x:0,y:0,...o});
+ const uart={tx,rx,baud:9600,format:'8N1'};
+ const projects={
+  slave:{version:1,modbus:{mode:'slave',uart,...(de===undefined?{}:{de}),address:1,points:[{id:'t',table:'input',address:0,type:'s16',scale:10},{id:'sp',table:'holding',address:1,type:'f32'},{id:'run',table:'coil',address:0},{id:'st',table:'discrete',address:0}]},
+   blocks:[B('k','number',{number:21.5}),B('w','mbWrite',{device:'t'}),B('ws','mbWrite',{device:'st'}),B('r','mbRead',{device:'sp'}),B('c','mbRead',{device:'run'}),B('ok','mbOk',{interval:5000})],
+   wires:[{source:'k',target:'w',port:'a'},{source:'k',target:'ws',port:'a'}]},
+  master:{version:1,modbus:{mode:'master',uart,...(de===undefined?{}:{de}),period:500,timeout:200,points:[{id:'kw',table:'input',address:12,slave:1,type:'f32'},{id:'speed',table:'holding',address:8192,slave:2,type:'u16',scale:100},{id:'on',table:'coil',address:0,slave:2},{id:'in',table:'discrete',address:3,slave:2}]},
+   blocks:[B('k','number',{number:12.5}),B('w','mbWrite',{device:'speed'}),B('wo','mbWrite',{device:'on'}),B('r','mbRead',{device:'kw'}),B('ri','mbRead',{device:'in'}),B('ok','mbOk',{device:'kw'})],
+   wires:[{source:'k',target:'w',port:'a'},{source:'k',target:'wo',port:'a'}]},
+ };
+ for(const [mode,proj] of Object.entries(projects)){
+  validateBoard(proj,id);
+  write(id+'-modbus-'+mode,generate(proj,{globals:['static volatile double smoke_sink = 0;'],loop:['  smoke_sink = v_r + (v_ok ? 1.0 : 0.0);']}),proj.blocks.length);
+ }
+}
+
 // Examples from the «Приклади» menu compile on their own board (their scenarios run in vitest).
 const {examples}=require('../build/core-check/examples');
 for(const e of examples.filter(x=>x.board===id)){

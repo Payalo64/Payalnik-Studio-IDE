@@ -4,6 +4,7 @@ import {spiPins,usesSpi} from './spiBus';
 import {tftPins} from './tftDisplays';
 import {boards,digitalPins,type BoardId} from './boards';
 import {linkPins} from './link';
+import {modbusPins} from './modbus';
 
 export type PinUse={pin:number;use:string;blockId?:string;kind:string};
 /**
@@ -18,6 +19,7 @@ export function pinUses(p:Project,board:BoardId,label:(k:Kind)=>string):PinUse[]
   else if(usesPin(b.kind))out.push({pin:b.pin,use:label(b.kind)+' ('+short(b)+')',blockId:b.id,kind:b.kind});
  }
  for(const d of p.displays??[])for(const {role,pin} of tftPins(d))out.push({pin,use:d.model+' · '+role.toUpperCase(),kind:'tft.'+role});
+ for(const {pin,role} of modbusPins(p))out.push({pin,use:'Modbus '+role.toUpperCase()+(role==='de'?' (RS-485 DE/RE)':role==='tx'?' (→ DI / RX)':' (← RO / TX)'),kind:'modbus.'+role});
  for(const {pin,role} of linkPins(p))out.push({pin,use:'UART '+role.toUpperCase()+' ('+(role==='tx'?'→ RX':'← TX')+')',kind:'link.'+role});
  if(p.i2c){out.push({pin:p.i2c.bus.sda,use:'I²C SDA',kind:'i2c.sda'},{pin:p.i2c.bus.scl,use:'I²C SCL',kind:'i2c.scl'});}
  const spi=spiPins[board];

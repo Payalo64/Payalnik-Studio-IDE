@@ -53,10 +53,10 @@ export class Simulator {
    const analog=(max:number)=>typeof external==='number'&&Number.isFinite(external)?clamp(external,max):0;
    let v:Signal=false;
    if(isPeripheral(b.kind)){const s=this.periph.get(b.id)??freshPeripheral();v=simulatePeripheral(b as Block&{kind:PeripheralKind},s,port=>arg(port),external,delta);this.periph.set(b.id,s);}else if(isVarKind(b.kind)){const def=this.varDefs.find(d=>d.name===b.variable)!;if(varKinds[b.kind].read)v=start.get(def.name)!;else{v=coerce(def.type,arg('a'));this.vars.set(def.name,v);}}else if(isSensor(b.kind)){const d=sensors[b.kind];v=typeof external==='number'&&Number.isFinite(external)?Math.max(d.min,Math.min(d.max,external)):Math.max(0,d.min);}else if(b.kind==='pid'){const s=this.pids.get(b.id)??freshPID();v=pidStep(s,n('a'),n('b'),this.time,b.interval!,pidConfig(b.pid));this.pids.set(b.id,s);}else if(b.kind==='counterUD'){const s=this.upDown.get(b.id)??{up:false,down:false,count:0};const up=Boolean(arg('a')),down=Boolean(arg('b'));if(arg('reset'))s.count=0;else if((up&&!s.up)!==(down&&!s.down))s.count=Math.max(-2147483648,Math.min(2147483647,s.count+(up&&!s.up?1:-1)));s.up=up;s.down=down;v=s.count;this.upDown.set(b.id,s);}else if(isSignal(b.kind)){const state=this.signalStates.get(b.id)??freshSignal();v=finiteOrZero(signalBlocks[b.kind].evaluate(n('a'),state,this.time,b.interval!));this.signalStates.set(b.id,state);}else if(isStateful(b.kind)){const state=this.states.get(b.id)??freshState();v=statefulBlocks[b.kind].evaluate(Boolean(arg('a')),Boolean(arg('b')),state,this.time,b.interval??1);this.states.set(b.id,state);}else if(isExtra(b.kind)){v=extraBlocks[b.kind].evaluate(arg('a'),arg('b'));if(typeof v==='number')v=finiteOrZero(v);}else switch(b.kind){
-    case 'input':case 'uiBool':case 'linkAlive':v=external===true;break;
+    case 'input':case 'uiBool':case 'linkAlive':case 'mbOk':v=external===true;break;
     // The stand plays the other boards: it supplies what a channel receives.
-    case 'linkRecv':v=typeof external==='number'&&Number.isFinite(external)?external:0;break;
-    case 'linkSend':v=n('a');break;
+    case 'linkRecv':case 'mbRead':v=typeof external==='number'&&Number.isFinite(external)?external:0;break;
+    case 'linkSend':case 'mbWrite':v=n('a');break;
     case 'adc':v=analog(4095);break;
     case 'i2cText':v=Number(arg('a'));break;
     case 'i2cPort':v=[0,1,2,3,4,5,6,7].reduce((n,i)=>arg('d'+i)?n|1<<i:n,0);break;
