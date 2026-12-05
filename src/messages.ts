@@ -37,7 +37,10 @@ const rules:Rule[]=[
  [/^Invalid I2C GPIO$/,()=>'Недійсні піни I²C'],
  [/^I2C SDA and SCL must differ$/,()=>'SDA і SCL мають бути різними пінами'],
  [/^RP2040\/RP2350 Wire \(I2C0\).*$/,()=>'На Pico шина I²C0: SDA на GP0/4/8/12/16/20, SCL на GP1/5/9/13/17/21'],
- [/^LCDWiki I2C availability not verified$/,()=>'На LCDWiki піни I²C ще не перевірені'],
+ [/^This LCDWiki board has no I2C connector$/,()=>'На цій платі LCDWiki немає роз\'єму I²C (його піни зайняті сенсором)'],
+ [/^Screen size must be (\d+)×(\d+) for this board$/,(_,w,h)=>`Для цієї плати розмір екрана в UI Designer має бути ${w}×${h}`],
+ [/^Select an LCDWiki display board$/,()=>'Оберіть плату LCDWiki з екраном'],
+ [/^LCDWiki board: .*$/,()=>'Плата LCDWiki: піни взято з таблиць lcdwiki.com, на залізі ще не перевірено; піни екрана, сенсора, аудіо й батареї зайняті.'],
  [/^Verify board GPIO (\d+) \(I2C\)$/,(_,p)=>`GPIO ${p} (I²C): перевірте, чи він вільний на платі`],
  [/^Invalid or duplicate I2C address$/,()=>'Недійсна або повторна адреса I²C'],
  [/^Too many I2C devices$/,()=>'Забагато пристроїв I²C'],
@@ -87,7 +90,6 @@ const rules:Rule[]=[
  [/^Invalid project: not JSON$/,()=>'Файл не є проєктом Payalnik (не JSON)'],
  [/^Unsupported project schema: (.*)$/,(_,v)=>`Версія файлу проєкту ${v} не підтримується`],
  [/^Invalid project.*$/,()=>'Файл проєкту пошкоджений або має недійсні дані'],
- [/^Experimental profile: .*$/,()=>'Експериментальний профіль: перевірте доступ до пінів і ревізію плати; дисплей і вбудована периферія зарезервовані'],
  [/^RP2350 erratum E9: .*$/,()=>'Помилка RP2350 (E9): вхід без підтяжки або з підтяжкою до землі слабшою за 8,2 кОм може «залипати» у HIGH; ставте підтяжку до живлення'],
 ];
 export function localize(message:string):string{

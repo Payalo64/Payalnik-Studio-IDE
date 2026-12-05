@@ -5,7 +5,7 @@ import {tftSuggestPins} from './pinMap';
 import {spiPins} from './spiBus';
 import {tftModels,tftGeometry,TFT_LIMIT,isTftModel,type TftDisplay} from './tftDisplays';
 
-/** Colour SPI displays (ILI9341, GC9A01) of the scheme, in the sidebar. */
+/** Colour SPI displays (ILI9341, ST7789, ST7796S, GC9A01) of the scheme, in the sidebar. */
 export function TftPanel({board,project,onChange,onText}:{board:BoardId;project:Project;onChange:(d:TftDisplay[]|undefined)=>void;onText:(device:string)=>void}){
  const list=project.displays??[];
  const b=boards[board];
@@ -22,6 +22,6 @@ export function TftPanel({board,project,onChange,onText}:{board:BoardId;project:
     <label>{tr('Поворот')}<select value={d.rotation} onChange={e=>patch(i,{rotation:Number(e.target.value) as TftDisplay['rotation']})}>{[0,1,2,3].map(r=><option key={r} value={r}>{r*90}°</option>)}</select></label></div>
    <div className="i2c-reads"><button title={tr('Додати текстове поле: підпис і число')} onClick={()=>onText(d.id)}>{tr('◂ Текст на дисплей')}</button><small className="i2c-status">{tr('{0}×{1} символів (шрифт ×2)',g.cols,g.rows)}</small></div>
   </div>;})}
-  <button disabled={list.length>=TFT_LIMIT||!suggestion} title={suggestion?tr('Додати дисплей ILI9341 або GC9A01'):tr('Немає вільних пінів CS/DC/RST або шини SPI')} onClick={()=>{if(!suggestion)return;onChange([...list,{id:'t'+crypto.randomUUID().replaceAll('-','').slice(0,12),model:'ILI9341',rotation:1,pins:suggestion}]);}}>{tr('Додати дисплей')}</button>
+  <button disabled={list.length>=TFT_LIMIT||!suggestion} title={suggestion?tr('Додати кольоровий SPI-дисплей: ILI9341, ST7789, ST7796S або GC9A01'):tr('Немає вільних пінів CS/DC/RST або шини SPI')} onClick={()=>{if(!suggestion)return;onChange([...list,{id:'t'+crypto.randomUUID().replaceAll('-','').slice(0,12),model:'ILI9341',rotation:1,pins:suggestion}]);}}>{tr('Додати дисплей')}</button>
  </div>;
 }

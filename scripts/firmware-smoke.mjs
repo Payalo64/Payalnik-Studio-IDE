@@ -1,19 +1,26 @@
-import {mkdirSync,copyFileSync,readFileSync,writeFileSync} from 'node:fs';
+import {mkdirSync,copyFileSync,writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
-const {sensorDependencies,addLibDeps}=createRequire(import.meta.url)('./sensor-deps.cjs');
+const require=createRequire(import.meta.url);
+const {sensorDependencies,addLibDeps}=require('./sensor-deps.cjs');
+const {displayBoards,displayIni}=require('./display-boards.cjs');
+// LCDWiki display build (FBD + LVGL) combined with sensor libraries: the same platformio.ini, display
+// driver and lib_deps injection the desktop app uses. Usage: node scripts/firmware-smoke.mjs <board id>
+const id=process.argv[2]??'lcdwiki-e32r40t';
+if(!displayBoards.some(b=>b.id===id))throw Error('Not an LCDWiki display board: '+id);
 const root='build/firmware-smoke';
 mkdirSync(root+'/src',{recursive:true});
 copyFileSync('src-tauri/firmware/lcdwiki_display.cpp',root+'/src/display.cpp');
-// LCDWiki display build combined with sensor libraries: the same lib_deps injection
-// the desktop app performs for display + sensor projects.
+// GPIO 35 is a free input on every board of the family; sensors only need a pin that compiles.
 const main=`#include <Arduino.h>
 #include <lvgl.h>
 #include <DHT.h>
 #include <OneWire.h>
 #include <DallasTemperature.h>
 extern void board_display_init();
-static DHT dht(25,DHT22);
-static OneWire wire(32);
+extern const int studio_display_invert = -1;
+extern const bool studio_display_bgr = false;
+static DHT dht(35,DHT22);
+static OneWire wire(35);
 static DallasTemperature dallas(&wire);
 static uint32_t last,sample;
 static lv_obj_t *label;
@@ -25,5 +32,5 @@ void loop(){uint32_t now=millis();lv_tick_inc(now-last);last=now;
 const deps=sensorDependencies(main,['espressif32','esp32dev']);
 if(deps.length!==4)throw Error('Firmware smoke must resolve DHT and DallasTemperature libraries');
 writeFileSync(root+'/src/main.cpp',main);
-writeFileSync(root+'/platformio.ini',addLibDeps(readFileSync('src-tauri/firmware/lcdwiki_platformio.ini','utf8'),deps));
-console.log('LCDWiki firmware smoke with',deps.length,'sensor libraries',root);
+writeFileSync(root+'/platformio.ini',addLibDeps(displayIni(id),deps));
+console.log('LCDWiki firmware smoke',id,'with',deps.length,'sensor libraries',root);

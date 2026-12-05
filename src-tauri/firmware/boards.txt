@@ -5,6 +5,11 @@
 # Single source of truth for the desktop build (src-tauri/src/firmware_config.rs), the CI smoke
 # builds (scripts/hardware-smoke.cjs) and the pin profiles in src/boards.ts (checked by tests).
 esp32dev|espressif32|espressif32@6.10.0|esp32dev|esp32:esp32:esp32
+lcdwiki-e32r24p|espressif32|espressif32@6.10.0|esp32dev|esp32:esp32:esp32
+lcdwiki-e32r28t|espressif32|espressif32@6.10.0|esp32dev|esp32:esp32:esp32
+lcdwiki-e32r28t-1|espressif32|espressif32@6.10.0|esp32dev|esp32:esp32:esp32
+lcdwiki-e32r32p|espressif32|espressif32@6.10.0|esp32dev|esp32:esp32:esp32
+lcdwiki-e32r35t|espressif32|espressif32@6.10.0|esp32dev|esp32:esp32:esp32
 lcdwiki-e32r40t|espressif32|espressif32@6.10.0|esp32dev|esp32:esp32:esp32
 esp32-s3-devkitc-1|espressif32|espressif32@6.10.0|esp32-s3-devkitc-1|esp32:esp32:esp32s3
 esp32-c3-devkitm-1|espressif32|espressif32@6.10.0|esp32-c3-devkitm-1|esp32:esp32:esp32c3

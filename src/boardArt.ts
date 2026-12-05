@@ -1,4 +1,4 @@
-import {boards,type BoardId} from './boards';
+import {boards,isLcdwiki,type BoardId} from './boards';
 
 /**
  * Small schematic pictures of the supported boards for the board picker: drawn shapes (PCB colour,
@@ -6,7 +6,7 @@ import {boards,type BoardId} from './boards';
  */
 type Shape='uno'|'mega'|'nano'|'tiny'|'devkit'|'mini'|'nodemcu'|'d1'|'esp01'|'pico'|'display';
 const SHAPE:Record<BoardId,Shape>={uno:'uno',megaatmega2560:'mega',nanoatmega328:'nano',nanoatmega328new:'nano',nanoatmega168:'nano',lgt8f328p:'nano',attiny85:'tiny',
- esp32dev:'devkit','esp32-s3-devkitc-1':'devkit','esp32-c6-devkitc-1':'devkit','esp32-c3-devkitm-1':'devkit','esp32-c3-supermini':'mini',nodemcuv2:'nodemcu',d1_mini:'d1',esp01_1m:'esp01',rpipico:'pico',rpipico2w:'pico','lcdwiki-e32r40t':'display'};
+ esp32dev:'devkit','esp32-s3-devkitc-1':'devkit','esp32-c6-devkitc-1':'devkit','esp32-c3-devkitm-1':'devkit','esp32-c3-supermini':'mini',nodemcuv2:'nodemcu',d1_mini:'d1',esp01_1m:'esp01',rpipico:'pico',rpipico2w:'pico','lcdwiki-e32r24p':'display','lcdwiki-e32r28t':'display','lcdwiki-e32r28t-1':'display','lcdwiki-e32r32p':'display','lcdwiki-e32r35t':'display','lcdwiki-e32r40t':'display'};
 const PCB:Record<Shape,string>={uno:'#1e6fa8',mega:'#1e6fa8',nano:'#1f5fa0',tiny:'#2b2b2b',devkit:'#1d1d1f',mini:'#202124',nodemcu:'#1d1d1f',d1:'#1b5fae',esp01:'#1d1d1f',pico:'#1f7a3a',display:'#1d1d1f'};
 
 const pins=(x:number,y:number,n:number,step=6,vertical=false)=>Array.from({length:n},(_,i)=>`<rect x="${vertical?x:x+i*step}" y="${vertical?y+i*step:y}" width="4" height="4" fill="#d4af37"/>`).join('');
@@ -40,16 +40,17 @@ export function boardFeatures(id:BoardId):string[]{
  if(b.platform==='espressif32')f.push(id==='esp32-c6-devkitc-1'?'Wi-Fi 6 · BLE · Zigbee/Thread':id==='esp32-s3-devkitc-1'||id.startsWith('esp32-c3')?'Wi-Fi · BLE 5':'Wi-Fi · BLE');
  if(b.platform==='espressif8266')f.push('Wi-Fi');
  if(id==='rpipico2w')f.push('Wi-Fi · BLE');
- if(id==='lcdwiki-e32r40t')f.push('екран 4″ 480×320 + сенсор');
+ if(isLcdwiki(id))f.push((id==='lcdwiki-e32r35t'||id==='lcdwiki-e32r40t'?'екран 480×320':'екран 320×240')+' + сенсор, microSD, RGB-світлодіод');
  f.push((b.voltage===3.3?'3,3':String(b.voltage))+' В','GPIO: '+b.gpio.length,'АЦП: '+b.adc.length+' × '+b.adcBits+' біт');
  if(b.limited)f.push('8 КБ флеш — лише базові блоки');
  if(b.cliOnly)f.push('лише Arduino CLI');
  return f;
 }
-export type BoardFamily='Arduino AVR'|'ESP32'|'ESP8266'|'Raspberry Pi Pico'|'Інші';
+export type BoardFamily='Arduino AVR'|'ESP32'|'ESP8266'|'Raspberry Pi Pico'|'Плати з екраном'|'Інші';
 export function boardFamily(id:BoardId):BoardFamily{
  const b=boards[id];
- if(id==='attiny85'||id==='lgt8f328p'||id==='lcdwiki-e32r40t')return 'Інші';
+ if(isLcdwiki(id))return 'Плати з екраном';
+ if(id==='attiny85'||id==='lgt8f328p')return 'Інші';
  return b.platform==='atmelavr'?'Arduino AVR':b.platform==='espressif32'?'ESP32':b.platform==='espressif8266'?'ESP8266':'Raspberry Pi Pico';
 }
-export const BOARD_FAMILIES:BoardFamily[]=['Arduino AVR','ESP32','ESP8266','Raspberry Pi Pico','Інші'];
+export const BOARD_FAMILIES:BoardFamily[]=['Arduino AVR','ESP32','ESP8266','Raspberry Pi Pico','Плати з екраном','Інші'];

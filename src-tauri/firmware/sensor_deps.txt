@@ -34,3 +34,6 @@ Adafruit_GFX.h|adafruit/Adafruit BusIO@1.17.4
 Adafruit_GFX.h|adafruit/Adafruit GFX Library@1.13.0
 Adafruit_ILI9341.h|adafruit/Adafruit ILI9341@1.7.0
 Adafruit_GC9A01A.h|adafruit/Adafruit GC9A01A@1.2.0
+# ST7789 and ST7796S share one library; the generated code also includes Adafruit_GFX.h (above).
+Adafruit_ST7789.h|adafruit/Adafruit ST7735 and ST7789 Library@1.11.0
+Adafruit_ST7796S.h|adafruit/Adafruit ST7735 and ST7789 Library@1.11.0
