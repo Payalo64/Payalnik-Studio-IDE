@@ -1,6 +1,6 @@
 import {isSensor} from './sensors';
 import {usesPin,type Block,type Project} from './core';
-import {isPeripheral,peripheralPins,peripherals,type PeripheralKind} from './peripherals';
+import {isPeripheral,peripheralPins,peripherals,servoChannel,LEDC_CHANNELS,type PeripheralKind} from './peripherals';
 export type BoardId='esp32dev'|'esp32-s3-devkitc-1'|'lcdwiki-e32r40t'|'esp32-c3-devkitm-1'|'nodemcuv2'|'nanoatmega328'|'uno'|'megaatmega2560';
 const range=(a:number,b:number)=>Array.from({length:b-a+1},(_,i)=>a+i);
 export type BoardProfile={name:string;gpio:number[];adc:number[];inputOnly:number[];caution:number[];pwm:number[];adcBits:number;platform:string;target:string;voltage:number};
@@ -38,6 +38,15 @@ export function validateBoard(p:Project,id:BoardId):string[]{
   }
   if(pb.kind==='hcsr04'&&board.platform==='espressif32'||pb.kind==='hcsr04'&&board.platform==='espressif8266')warnings.push(peripherals.hcsr04.note!);
   if(pb.kind==='buzzer'&&board.platform==='atmelavr')warnings.push(peripherals.buzzer.note!);
+ }
+ const servos=p.blocks.filter(b=>b.kind==='servo').length,pwm=p.blocks.filter(b=>b.kind==='pwm');
+ if(servos&&board.platform==='espressif32'){
+  const total=LEDC_CHANNELS[board.target]??8;
+  if(servoChannel(total,pwm.length,servos-1)<0)throw Error('Not enough LEDC channels for '+servos+' servo(s) and '+pwm.length+' PWM output(s) on this board');
+ }
+ if(servos&&board.platform==='atmelavr'){
+  const lost=board.target==='megaatmega2560'?[44,45,46]:[9,10];
+  for(const b of pwm)if(lost.includes(b.pin))throw Error('GPIO '+b.pin+': PWM is unavailable while the Servo library uses its timer');
  }
  return warnings;
 }

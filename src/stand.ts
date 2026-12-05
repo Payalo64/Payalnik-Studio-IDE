@@ -1,7 +1,7 @@
 import type {Block,Project} from './core';
 import {isSensor,sensors,type SensorKind} from './sensors';
 import type {Signal} from './simulator';
-import {isPeripheral,peripheralPins,HCSR04_MIN_CM,HCSR04_MAX_CM,type PeripheralKind} from './peripherals';
+import {isPeripheral,peripheralPins,HCSR04_MIN_CM,HCSR04_MAX_CM,DEFAULT_COLOR,type PeripheralKind} from './peripherals';
 
 /**
  * Virtual test bench: the parts that stand in for real hardware during simulation, derived from
@@ -18,7 +18,10 @@ export type StandPart=
  |{kind:'distance';id:string;pin:number;blockId:string;min:number;max:number}
  |{kind:'encoder';id:string;pin:number;blockId:string}
  |{kind:'buzzer';id:string;pin:number;blockId:string}
- |{kind:'stepper';id:string;pin:number;blockId:string};
+ |{kind:'stepper';id:string;pin:number;blockId:string}
+ |{kind:'servo';id:string;pin:number;blockId:string}
+ |{kind:'strip';id:string;pin:number;blockId:string;count:number;color:string}
+ |{kind:'digits';id:string;pin:number;blockId:string;model:'TM1637'|'MAX7219';digits:4|8;decimals:number};
 
 const LED_COLORS=['red','green','yellow','blue','orange','white'];
 export const ledColor=(index:number)=>LED_COLORS[index%LED_COLORS.length];
@@ -38,6 +41,10 @@ export function standParts(p:Project):{inputs:StandPart[];outputs:StandPart[]}{
    case 'encoder':inputs.push({kind:'encoder',id:b.id,pin:pinOf(b),blockId:b.id});break;
    case 'buzzer':outputs.push({kind:'buzzer',id:b.id,pin:pinOf(b),blockId:b.id});break;
    case 'stepper':outputs.push({kind:'stepper',id:b.id,pin:pinOf(b),blockId:b.id});break;
+   case 'servo':outputs.push({kind:'servo',id:b.id,pin:pinOf(b),blockId:b.id});break;
+   case 'ws2812':outputs.push({kind:'strip',id:b.id,pin:pinOf(b),blockId:b.id,count:b.number??8,color:b.color??DEFAULT_COLOR});break;
+   case 'tm1637':outputs.push({kind:'digits',id:b.id,pin:pinOf(b),blockId:b.id,model:'TM1637',digits:4,decimals:0});break;
+   case 'max7219':outputs.push({kind:'digits',id:b.id,pin:pinOf(b),blockId:b.id,model:'MAX7219',digits:8,decimals:b.interval??0});break;
    default:
     if(isSensor(b.kind))addSensor(b,b.kind,bySensorPin,inputs);
   }
@@ -61,3 +68,23 @@ export const sensorDefault=(c:SensorChannel)=>Math.min(c.max,Math.max(c.min,c.qu
 export const asBool=(v:Signal|undefined)=>v===true||(typeof v==='number'&&v!==0);
 /** PWM duty 0..255 → 0..1 for LED brightness. */
 export const duty=(v:Signal|undefined)=>typeof v==='number'&&Number.isFinite(v)?Math.max(0,Math.min(1,v/255)):0;
+
+/** Seven-segment patterns, bit 0 = segment A … bit 6 = segment G. */
+const SEG:Record<string,number>={'0':0x3f,'1':0x06,'2':0x5b,'3':0x4f,'4':0x66,'5':0x6d,'6':0x7d,'7':0x07,'8':0x7f,'9':0x6f,'-':0x40,' ':0};
+/**
+ * Display text (one character per digit, a '.' lighting the decimal point of the digit before
+ * it) → per-digit segment values A,B,C,D,E,F,G,DP as 0/1, the layout of wokwi-7segment.
+ */
+export function segments(text:string):number[][]{
+ const out:number[][]=[];
+ for(const ch of text){
+  if(ch==='.'&&out.length){out[out.length-1][7]=1;continue;}
+  const bits=SEG[ch]??0;
+  out.push([...Array.from({length:7},(_,i)=>(bits>>i)&1),0]);
+ }
+ return out;
+}
+/** '#rrggbb' → wokwi-neopixel channel levels 0..1. */
+export const rgbLevels=(c:string)=>({r:parseInt(c.slice(1,3),16)/255,g:parseInt(c.slice(3,5),16)/255,b:parseInt(c.slice(5,7),16)/255});
+/** Strip pixels drawn on the stand; longer strips show this many and a count. */
+export const STRIP_SHOWN=24;
