@@ -1,0 +1,189 @@
+// FPGA toolchain (stage 7): OSS CAD Suite in the studio's tools folder, and the one-click build:
+// Yosys → nextpnr-himbaechel → gowin_pack → openFPGALoader.
+//
+// The suite is a pinned YosysHQ release, checked against its SHA-256 and unpacked with the system
+// tar (Windows 10+ has one). Board, device and family come from the table below, never from the
+// page; the page sends only the three generated files.
+
+const OSS_CAD_RELEASE: &str = "2026-10-25";
+struct SuiteArchive { file: &'static str, sha256: &'static str, bytes: u64 }
+fn oss_cad_archive(os: &str, arch: &str) -> Option<SuiteArchive> {
+ let a = |file, sha256, mb: u64| Some(SuiteArchive { file, sha256, bytes: mb * 1_000_000 });
+ match (os, arch) {
+  ("windows", "x86_64") => a("oss-cad-suite-windows-x64-20261025.tgz", "bf3ea96081b51cf7b000e79acca3c985631ed345cf80452fdd3c34b3d8e896d6", 577),
+  ("linux", "x86_64") => a("oss-cad-suite-linux-x64-20261025.tgz", "4de9b4fe89a368f765aa7fc25b9f71ec9b337a54d76166eafd9e810da90f781e", 714),
+  ("linux", "aarch64") => a("oss-cad-suite-linux-arm64-20261025.tgz", "e7adfeddf2d9fd55022c30ad7a9f590af1ec39c86a535a21e311fa8e2891e3fa", 655),
+  ("macos", "x86_64") => a("oss-cad-suite-darwin-x64-20261025.tgz", "6c71cfab47497d5fe77881d5fffa00031f5b37db3c3d3e4f50da8c86d148adcd", 485),
+  ("macos", "aarch64") => a("oss-cad-suite-darwin-arm64-20261025.tgz", "5038c0410f12f6f650287e6bd7ddbe5da5b271aee40650ab1dcb51099cfbefa6", 502),
+  _ => None,
+ }
+}
+fn oss_cad_url(file: &str) -> String { format!("https://github.com/YosysHQ/oss-cad-suite-build/releases/download/{}/{}", OSS_CAD_RELEASE, file) }
+
+/// FPGA boards: (device, family, openFPGALoader board, clock MHz). Mirrors fpga.ts.
+fn fpga_board(id: &str) -> Option<(&'static str, &'static str, &'static str, u32)> {
+ match id {
+  "tangnano9k" => Some(("GW1NR-LV9QN88PC6/I5", "GW1N-9C", "tangnano9k", 27)),
+  "tangnano20k" => Some(("GW2AR-LV18QN88C8/I7", "GW2A-18C", "tangnano20k", 27)),
+  _ => None,
+ }
+}
+
+fn suite_dir() -> Option<std::path::PathBuf> { tools_dir().map(|d| d.join("oss-cad-suite")) }
+fn suite_marker() -> Option<std::path::PathBuf> { suite_dir().map(|d| d.join("payalnik-release.txt")) }
+fn suite_part() -> Option<std::path::PathBuf> { tools_dir().map(|d| d.join("oss-cad-suite.download")) }
+/// A suite tool: bin/<name>[.exe]; gowin_pack may also be a Python entry point.
+fn suite_tool(name: &str) -> Option<std::path::PathBuf> {
+ let bin = suite_dir()?.join("bin");
+ [bin.join(exe(name)), bin.join(name)].into_iter().find(|p| p.is_file())
+}
+/// The suite's own environment (what its environment script sets), for every tool it runs.
+#[cfg(not(standalone))]
+fn suite_command(tool: &std::path::Path) -> Result<std::process::Command, String> {
+ let root = suite_dir().ok_or("No folder for tools")?;
+ let mut cmd = std::process::Command::new(tool);
+ quiet(&mut cmd);
+ let mut path = vec![root.join("bin"), root.join("lib")];
+ if let Some(p) = std::env::var_os("PATH") { path.extend(std::env::split_paths(&p)); }
+ cmd.env("PATH", std::env::join_paths(path).map_err(|e| e.to_string())?)
+  .env("YOSYSHQ_ROOT", &root)
+  .env("OPENFPGALOADER_SOJ_DIR", root.join("share").join("openFPGALoader"))
+  .stdin(std::process::Stdio::null());
+ Ok(cmd)
+}
+static FPGA_TOOLS_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[cfg_attr(not(standalone), derive(serde::Serialize))]
+struct FpgaToolsStatus { installed: Option<String>, release: String, download_bytes: Option<u64>, archive_bytes: Option<u64>, can_install: bool }
+
+#[cfg(not(standalone))]
+#[tauri::command]
+fn fpga_tools_status() -> FpgaToolsStatus {
+ let archive = oss_cad_archive(std::env::consts::OS, std::env::consts::ARCH);
+ FpgaToolsStatus {
+  installed: suite_marker().and_then(|m| std::fs::read_to_string(m).ok()).map(|s| s.trim().to_string()).filter(|_| suite_tool("yosys").is_some()),
+  release: OSS_CAD_RELEASE.into(),
+  download_bytes: suite_part().and_then(|p| std::fs::metadata(p).ok()).map(|m| m.len()),
+  archive_bytes: archive.as_ref().map(|a| a.bytes),
+  can_install: archive.is_some(),
+ }
+}
+
+/// Downloads, checks and unpacks OSS CAD Suite into the studio's tools folder.
+#[cfg(not(standalone))]
+#[tauri::command]
+async fn install_fpga_tools() -> Result<String, String> {
+ tauri::async_runtime::spawn_blocking(|| {
+  let _guard = FPGA_TOOLS_LOCK.try_lock().map_err(|_| "FPGA tools are already being installed".to_string())?;
+  let archive = oss_cad_archive(std::env::consts::OS, std::env::consts::ARCH).ok_or("OSS CAD Suite is not available for this system")?;
+  let dir = tools_dir().ok_or("No folder for tools")?;
+  std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+  let part = suite_part().ok_or("No folder for tools")?;
+  let _ = std::fs::remove_file(&part);
+  let mut curl = std::process::Command::new("curl"); quiet(&mut curl);
+  let out = curl.args(["-L", "--fail", "--silent", "--show-error", "--proto", "=https", "--max-time", "7200", "-o"]).arg(&part).arg(oss_cad_url(archive.file))
+   .stdin(std::process::Stdio::null()).output().map_err(|e| format!("Download failed: {}", e))?;
+  if !out.status.success() { let _ = std::fs::remove_file(&part); return Err(format!("Download failed: {}", String::from_utf8_lossy(&out.stderr).trim())); }
+  if sha256_file(&part)? != archive.sha256 { let _ = std::fs::remove_file(&part); return Err("Downloaded OSS CAD Suite failed the SHA-256 check".into()); }
+  // Unpack next to the final folder, then swap, so a failed unpack never leaves half a suite.
+  let tmp = dir.join("oss-cad-suite.unpack");
+  let _ = std::fs::remove_dir_all(&tmp);
+  std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
+  let mut tar = std::process::Command::new("tar"); quiet(&mut tar);
+  let out = tar.arg("-xzf").arg(&part).arg("-C").arg(&tmp).stdin(std::process::Stdio::null()).output().map_err(|e| format!("Unpacking failed: {}", e))?;
+  let _ = std::fs::remove_file(&part);
+  if !out.status.success() { let _ = std::fs::remove_dir_all(&tmp); return Err(format!("Unpacking failed: {}", String::from_utf8_lossy(&out.stderr).trim())); }
+  let inner = tmp.join("oss-cad-suite");
+  if !inner.join("bin").is_dir() { let _ = std::fs::remove_dir_all(&tmp); return Err("Unpacking failed: no oss-cad-suite/bin".into()); }
+  let target = suite_dir().ok_or("No folder for tools")?;
+  let _ = std::fs::remove_dir_all(&target);
+  std::fs::rename(&inner, &target).map_err(|e| format!("Unpacking failed: {}", e))?;
+  let _ = std::fs::remove_dir_all(&tmp);
+  std::fs::write(suite_marker().unwrap(), OSS_CAD_RELEASE).map_err(|e| e.to_string())?;
+  let yosys = suite_tool("yosys").ok_or("Installed OSS CAD Suite has no yosys")?;
+  let out = suite_command(&yosys)?.arg("-V").output().map_err(|e| e.to_string())?;
+  if !out.status.success() { return Err("Installed OSS CAD Suite does not run".into()); }
+  Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+ }).await.map_err(|e| e.to_string())?
+}
+
+/// The files the page may send: exactly the generated design.
+const FPGA_FILES: [&str; 3] = ["payalnik_logic.v", "payalnik_top.v", "payalnik.cst"];
+fn check_fpga_files(files: &[(String, String)]) -> Result<(), String> {
+ if files.len() != FPGA_FILES.len() || FPGA_FILES.iter().any(|n| files.iter().filter(|(f, _)| f == n).count() != 1) { return Err("Invalid FPGA files".into()); }
+ if files.iter().any(|(_, d)| d.len() > 4_000_000) { return Err("Invalid FPGA files".into()); }
+ Ok(())
+}
+/// The toolchain steps for a board: (tool, arguments), run in the design folder.
+fn fpga_steps(board: &str, load: bool) -> Result<Vec<(&'static str, Vec<String>)>, String> {
+ let (device, family, loader, mhz) = fpga_board(board).ok_or("Unknown FPGA board")?;
+ let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+ let mut steps = vec![
+  ("yosys", s(&["-q", "-l", "yosys.log", "-p", "read_verilog payalnik_logic.v payalnik_top.v; synth_gowin -top payalnik_top -json payalnik.json; tee -o stat.txt stat"])),
+  ("nextpnr-himbaechel", vec!["--json".into(), "payalnik.json".into(), "--write".into(), "payalnik_pnr.json".into(), "--device".into(), device.into(),
+   "--vopt".into(), format!("family={}", family), "--vopt".into(), "cst=payalnik.cst".into(), "--freq".into(), mhz.to_string(), "--report".into(), "report.json".into()]),
+  ("gowin_pack", s(&["-d", family, "-o", "payalnik.fs", "payalnik_pnr.json"])),
+ ];
+ if load { steps.push(("openFPGALoader", s(&["-b", loader, "payalnik.fs"]))); }
+ Ok(steps)
+}
+
+#[cfg_attr(not(standalone), derive(serde::Serialize))]
+struct FpgaBuildResult { ok: bool, step: String, log: String, report: Option<String>, loaded: bool }
+
+/// Builds the design; with `load`, writes it into the board's SRAM (lost on power-off).
+#[cfg(not(standalone))]
+#[tauri::command]
+async fn fpga_build(board: String, files: Vec<(String, String)>, load: bool) -> Result<FpgaBuildResult, String> {
+ tauri::async_runtime::spawn_blocking(move || {
+  check_fpga_files(&files)?;
+  let steps = fpga_steps(&board, load)?;
+  let _guard = if load { Some(device_lock()?) } else { None };
+  let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+  for (name, data) in &files { std::fs::write(dir.path().join(name), data).map_err(|e| e.to_string())?; }
+  let mut log = String::new();
+  for (tool, args) in steps {
+   let path = suite_tool(tool).ok_or("FPGA tools not installed")?;
+   let out = suite_command(&path)?.args(&args).current_dir(dir.path()).output().map_err(|e| format!("{}: {}", tool, e))?;
+   let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+   log.push_str(&format!("$ {} {}\n{}\n", tool, args.join(" "), tail(&text, 12_000)));
+   if !out.status.success() {
+    if tool == "yosys" { if let Ok(l) = std::fs::read_to_string(dir.path().join("yosys.log")) { log.push_str(tail(&l, 8_000)); } }
+    return Ok(FpgaBuildResult { ok: false, step: tool.into(), log, report: std::fs::read_to_string(dir.path().join("report.json")).ok(), loaded: false });
+   }
+  }
+  Ok(FpgaBuildResult { ok: true, step: String::new(), log, report: std::fs::read_to_string(dir.path().join("report.json")).ok(), loaded: load })
+ }).await.map_err(|e| e.to_string())?
+}
+fn tail(s: &str, max: usize) -> &str { if s.len() <= max { s } else { let mut i = s.len() - max; while !s.is_char_boundary(i) { i += 1; } &s[i..] } }
+
+#[cfg(test)]
+mod fpga_tools_tests {
+ use super::*;
+ #[test]
+ fn pins_the_suite_per_system() {
+  for (os, arch) in [("windows", "x86_64"), ("linux", "x86_64"), ("linux", "aarch64"), ("macos", "x86_64"), ("macos", "aarch64")] {
+   let a = oss_cad_archive(os, arch).unwrap();
+   assert!(a.file.starts_with("oss-cad-suite-") && a.file.ends_with("-20261025.tgz"), "{}", a.file);
+   assert!(a.sha256.len() == 64 && a.sha256.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()));
+   assert!(a.bytes > 400_000_000);
+  }
+  assert!(oss_cad_archive("windows", "aarch64").is_none());
+  assert_eq!(oss_cad_url("x.tgz"), "https://github.com/YosysHQ/oss-cad-suite-build/releases/download/2026-10-25/x.tgz");
+ }
+ #[test]
+ fn builds_only_the_generated_design_for_known_boards() {
+  let f = |n: &str| (n.to_string(), "x".to_string());
+  assert!(check_fpga_files(&[f("payalnik_logic.v"), f("payalnik_top.v"), f("payalnik.cst")]).is_ok());
+  assert!(check_fpga_files(&[f("payalnik_logic.v"), f("payalnik_top.v")]).is_err());
+  assert!(check_fpga_files(&[f("payalnik_logic.v"), f("payalnik_top.v"), f("../evil.cst")]).is_err());
+  assert!(check_fpga_files(&[f("payalnik_logic.v"), f("payalnik_logic.v"), f("payalnik.cst")]).is_err());
+  let steps = fpga_steps("tangnano9k", true).unwrap();
+  assert_eq!(steps.iter().map(|s| s.0).collect::<Vec<_>>(), vec!["yosys", "nextpnr-himbaechel", "gowin_pack", "openFPGALoader"]);
+  assert!(steps[1].1.join(" ").contains("--device GW1NR-LV9QN88PC6/I5 --vopt family=GW1N-9C --vopt cst=payalnik.cst --freq 27 --report report.json"));
+  assert_eq!(steps[3].1, vec!["-b", "tangnano9k", "payalnik.fs"]);
+  assert_eq!(fpga_steps("tangnano20k", false).unwrap().len(), 3);
+  assert!(fpga_steps("tangnano9k; rm", false).is_err());
+  assert_eq!(tail("абвгд", 4), "гд");
+ }
+}

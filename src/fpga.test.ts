@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {fpgaAutoPins,fpgaBoards,fpgaBuildScript,fpgaCst,fpgaFiles,fpgaSupported,fpgaUnsupported,validateFpgaConfig,validateFpgaPins,verilogLogic,verilogTestbench,verilogTop,type FpgaConfig} from './fpga';
+import {fpgaBuildFiles,parseNextpnrReport,fpgaAutoPins,fpgaBoards,fpgaBuildScript,fpgaCst,fpgaFiles,fpgaSupported,fpgaUnsupported,validateFpgaConfig,validateFpgaPins,verilogLogic,verilogTestbench,verilogTop,type FpgaConfig} from './fpga';
 import type {Block,Kind,Project} from './core';
 import {examples} from './examples';
 import {parseProject,serializeProject,emptyDoc} from './projectFile';
@@ -81,5 +81,19 @@ describe('FPGA target',()=>{
   expect(validateFpgaConfig(undefined)).toBeUndefined();
   for(const bad of [{board:'nano',pins:{}},{board:'tangnano9k',pins:{x:-1}},{board:'tangnano9k',pins:{'1x':3}},{board:'tangnano9k',pins:{},debounceMs:5000}])expect(()=>validateFpgaConfig(bad)).toThrow('Invalid FPGA settings');
   expect(Object.values(fpgaBoards).every(x=>x.pins.every(p=>!x.pins.some(o=>o!==p&&o.pin===p.pin)&&p.pin!==x.clockPin))).toBe(true);
+ });
+});
+
+describe('FPGA build report',()=>{
+ it('reads nextpnr utilization and fmax',()=>{
+  const r=parseNextpnrReport(JSON.stringify({utilization:{LUT4:{used:120,available:8640},DFF:{used:300,available:6480},IOB:{used:3,available:71},PLL:{used:0,available:2}},fmax:{'clk':{achieved:118.4,constraint:27}}}))!;
+  expect(r.utilization.map(u=>u.name)).toEqual(['DFF','IOB','LUT4']);
+  expect(r.fmax).toEqual([{clock:'clk',achieved:118.4,constraint:27}]);
+  expect(parseNextpnrReport('not json')).toBeNull();
+  expect(parseNextpnrReport(null)).toBeNull();
+  expect(parseNextpnrReport('{}')).toEqual({utilization:[],fmax:[]});
+ });
+ it('sends exactly the three design files',()=>{
+  expect(fpgaBuildFiles(ton,cfg).map(f=>f[0])).toEqual(['payalnik_logic.v','payalnik_top.v','payalnik.cst']);
  });
 });

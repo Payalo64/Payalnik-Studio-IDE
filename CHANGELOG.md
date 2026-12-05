@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **FPGA: one-click build in the desktop app.**
+  - **Toolchain:** «Встановити OSS CAD Suite» downloads the pinned YosysHQ release 2026-10-25 (Windows x64, Linux x64/ARM64, macOS), checks it against its SHA-256 (now streamed, for archives of hundreds of MB) and unpacks it into the studio's tools folder; progress shows while it downloads.
+  - **Build:** «Зібрати» runs Yosys → nextpnr-himbaechel (27 MHz target, report) → gowin_pack. «Зібрати й прошити» also writes the board's SRAM with openFPGALoader; the scheme runs until power-off.
+  - **Result:** the panel shows the FPGA resources in use with bars, the maximum frequency against the 27 MHz crystal, and the build log.
+  - **Safety:** board, device and family come from a table in the app, and the page can send only the three generated files.
+  - **CI:** a new `fpga-pnr` job installs the same pinned suite (SHA-256 checked, cached), then places, routes and packs four examples for both Tang Nano boards with the desktop build's exact arguments, reading the same report.
 - **FPGA (stage 7, first step): the scheme as Verilog for the Sipeed Tang Nano 9K and 20K.** The new «FPGA» tab sets the board, the FPGA pin of every input and output (assigned automatically to the on-board buttons and LEDs, or to header pins) and the debounce. It shows which blocks have no hardware yet and downloads an archive with:
   - `payalnik_logic.v`, the board top `payalnik_top.v` (27 MHz clock, active-low LEDs and buttons) and the constraints `payalnik.cst`;
   - `build.sh` / `build.bat` for the open toolchain: Yosys → nextpnr-himbaechel → gowin_pack → openFPGALoader;
