@@ -29,3 +29,8 @@ RTClib.h|adafruit/RTClib@2.1.4
 # SPI modules. ESP32, ESP8266 and RP2040 cores ship their own SD library.
 MFRC522.h|miguelbalboa/MFRC522@1.4.12
 SD.h|arduino-libraries/SD@1.3.0|atmelavr
+# Colour SPI displays (GFX 1.13.0 / ILI9341 1.7.0 / GC9A01A 1.2.0 were released together).
+Adafruit_GFX.h|adafruit/Adafruit BusIO@1.17.4
+Adafruit_GFX.h|adafruit/Adafruit GFX Library@1.13.0
+Adafruit_ILI9341.h|adafruit/Adafruit ILI9341@1.7.0
+Adafruit_GC9A01A.h|adafruit/Adafruit GC9A01A@1.2.0

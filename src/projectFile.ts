@@ -3,6 +3,7 @@ import {boards,type BoardId} from './boards';
 import {newUI,validateUI,type UIProject} from './uiCore';
 import {isKind} from './kinds';
 import {validateI2cConfig} from './i2cBus';
+import {validateTftDisplays} from './tftDisplays';
 import {validateVariables} from './variables';
 
 /** A free-text comment placed on the FBD canvas; it never reaches the firmware. */
@@ -32,6 +33,7 @@ export function validateLogic(q:unknown):Project{
  for(const w of q.wires)if(!isObj(w)||typeof w.source!=='string'||typeof w.target!=='string'||typeof w.port!=='string')throw Error('Invalid project');
  validateVariables(q.variables);
  if(q.i2c!==undefined)validateI2cConfig(q.i2c);
+ validateTftDisplays(q.displays);
  return q as unknown as Project;
 }
 

@@ -15,7 +15,7 @@ export const spiPins:Partial<Record<BoardId,{mosi:number;miso:number;sck:number}
  'esp32-c3-devkitm-1':{mosi:6,miso:5,sck:4},'esp32-c3-supermini':{mosi:6,miso:5,sck:4},'esp32-c6-devkitc-1':{mosi:19,miso:20,sck:21},
  rpipico:{mosi:19,miso:16,sck:18},rpipico2w:{mosi:19,miso:16,sck:18}
 };
-export const usesSpi=(p:Project)=>p.blocks.some(b=>isPeripheral(b.kind)&&peripherals[b.kind as PeripheralKind].spi);
+export const usesSpi=(p:Project)=>!!p.displays?.length||p.blocks.some(b=>isPeripheral(b.kind)&&peripherals[b.kind as PeripheralKind].spi);
 /** Pins the SPI bus takes when the scheme has an SPI device (none otherwise). */
 export function spiReserved(id:BoardId,p:Project):number[]{
  if(!usesSpi(p))return [];

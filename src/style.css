@@ -41,3 +41,5 @@
 .code-view summary{cursor:pointer;color:#aab6c7;font-size:12px;margin:6px 0}
 .stand-lcd{margin:0;padding:6px 8px;background:#2f6fd6;color:#e8f2ff;font:15px/1.15 ui-monospace,Consolas,monospace;border:6px solid #0b1f3d;border-radius:4px;letter-spacing:1px;white-space:pre}
 .stand-oled{width:256px;height:128px;image-rendering:pixelated;border:6px solid #111;border-radius:4px;background:#02060a}
+.stand-tft{width:240px;height:auto;max-width:100%;image-rendering:pixelated;border:8px solid #111;border-radius:6px;background:#000}
+.stand-tft.round{border-radius:50%;width:220px}

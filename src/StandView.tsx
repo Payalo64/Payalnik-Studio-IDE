@@ -117,20 +117,22 @@ function RfidCard({pin,uid,out,set}:{pin:number;uid:number;out:number;set:(v:num
   <span className={'stand-state mono'+(out?' on':'')}>{out?'0x'+out.toString(16).toUpperCase().padStart(8,'0'):'—'}</span></>;
 }
 
-/** LCD1602/2004 or SSD1306 preview: the characters the generated firmware would print. */
+/** LCD1602/2004, SSD1306 or colour TFT preview: the characters the generated firmware would print. */
 function TextScreen({part,value}:{part:Extract<StandPart,{kind:'screen'}>;value:(id:string)=>Signal|undefined}){
  const {cols,rows,kind}=part.geometry;
  const grid=Array.from({length:rows},()=>Array<string>(cols).fill(' '));
- for(const f of part.fields){const t=displayText(f.screen,Number(value(f.blockId)??0));for(let i=0;i<t.length;i++)grid[f.screen.row][f.screen.col+i]=t[i];}
+ const colours=Array.from({length:rows},()=>Array<string>(cols).fill('#ffffff'));
+ for(const f of part.fields){const t=displayText(f.screen,Number(value(f.blockId)??0));for(let i=0;i<t.length;i++){grid[f.screen.row][f.screen.col+i]=t[i];colours[f.screen.row][f.screen.col+i]=f.screen.color??'#ffffff';}}
  const lines=grid.map(r=>r.join(''));
  const canvas=useRef<HTMLCanvasElement>(null);
+ const w=kind==='tft'?part.size!.w:128,h=kind==='tft'?part.size!.h:64,scale=kind==='tft'?2:1,cw=kind==='tft'?12:6,ch=kind==='tft'?16:8;
  useEffect(()=>{
   const c=canvas.current?.getContext('2d');if(!c)return;
-  c.fillStyle='#02060a';c.fillRect(0,0,128,64);c.fillStyle='#7fe7ff';
-  lines.forEach((line,r)=>[...line].forEach((ch,i)=>glyph(ch).forEach((col,x)=>{for(let y=0;y<8;y++)if(col>>y&1)c.fillRect(i*6+x,r*8+y,1,1);})));
+  c.fillStyle=kind==='tft'?'#000':'#02060a';c.fillRect(0,0,w,h);
+  lines.forEach((line,r)=>[...line].forEach((chr,i)=>{c.fillStyle=kind==='tft'?colours[r][i]:'#7fe7ff';glyph(chr).forEach((col,x)=>{for(let y=0;y<8;y++)if(col>>y&1)c.fillRect(i*cw+x*scale,r*ch+y*scale,scale,scale);});}));
  });
- const label=part.model+' 0x'+part.address.toString(16);
- return <><span className="stand-chip mono">{label}</span>
-  {kind==='oled'?<canvas ref={canvas} width={128} height={64} className="stand-oled" role="img" aria-label={label+': '+lines.join(' / ').trim()}/>
-   :<pre className="stand-lcd" role="img" aria-label={label+': '+lines.join(' / ').trim()}>{lines.join('\n')}</pre>}</>;
+ const label=part.model+(part.address>=0?' 0x'+part.address.toString(16):' · CS '+part.pin);
+ const aria=label+': '+lines.join(' / ').trim();
+ if(kind==='lcd')return <><span className="stand-chip mono">{label}</span><pre className="stand-lcd" role="img" aria-label={aria}>{lines.join('\n')}</pre></>;
+ return <><span className="stand-chip mono">{label}</span><canvas ref={canvas} width={w} height={h} className={kind==='tft'?'stand-tft'+(part.round?' round':''):'stand-oled'} role="img" aria-label={aria}/></>;
 }

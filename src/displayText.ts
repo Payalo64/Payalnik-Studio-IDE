@@ -1,5 +1,5 @@
 /** Formatting shared by the generated text-display code and the simulator/stand preview. */
-export type ScreenText={row:number;col:number;width:number;text:string;decimals:number};
+export type ScreenText={row:number;col:number;width:number;text:string;decimals:number;color?:string};
 export const TEXT_MAX_ABS=1e9;
 /** prefix + number (fixed decimals), padded with spaces or cut to `width` characters. */
 export function displayText(t:ScreenText,value:number):string{
