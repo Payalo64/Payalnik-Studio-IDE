@@ -4,9 +4,10 @@ import {isPeripheral} from './peripherals';
 import {isSignal} from './signalBlocks';
 import {isStateful} from './statefulBlocks';
 import {isExtra,extraBlocks} from './extraBlocks';
+import {isLinkKind} from './link';
 
 /** Palette groups, in display order. */
-export const PALETTE_GROUPS=['Входи й виходи','Логіка','Числа й математика','Таймери й регулятори','Пам\'ять і стан','Обробка сигналів','Датчики','Модулі','Екран'] as const;
+export const PALETTE_GROUPS=['Входи й виходи','Логіка','Числа й математика','Таймери й регулятори','Пам\'ять і стан','Обробка сигналів','Датчики','Модулі','Зв\'язок','Екран'] as const;
 export type PaletteGroup=typeof PALETTE_GROUPS[number];
 export function paletteGroup(k:Kind):PaletteGroup{
  if(['input','output','adc','pwm'].includes(k))return 'Входи й виходи';
@@ -14,6 +15,7 @@ export function paletteGroup(k:Kind):PaletteGroup{
  if(['number','add','subtract','multiply','greater'].includes(k))return 'Числа й математика';
  if(['timer','counter','counterUD','pid'].includes(k))return 'Таймери й регулятори';
  if(['uiBool','uiNumber'].includes(k))return 'Екран';
+ if(isLinkKind(k))return 'Зв\'язок';
  if(isSensor(k))return 'Датчики';
  if(isPeripheral(k))return 'Модулі';
  if(isSignal(k))return 'Обробка сигналів';

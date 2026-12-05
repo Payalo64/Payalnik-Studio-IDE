@@ -22,6 +22,7 @@ jobs:
       - run: npm run test:core
       - run: node scripts/debug-host-check.cjs
       - run: node scripts/web-host-check.cjs
+      - run: node scripts/link-host-check.cjs
       - run: npm test
       - run: npm run build
       - uses: actions/upload-artifact@v4

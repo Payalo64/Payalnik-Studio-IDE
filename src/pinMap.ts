@@ -3,6 +3,7 @@ import {isPeripheral,peripheralPins,peripherals,type PeripheralKind} from './per
 import {spiPins,usesSpi} from './spiBus';
 import {tftPins} from './tftDisplays';
 import {boards,digitalPins,type BoardId} from './boards';
+import {linkPins} from './link';
 
 export type PinUse={pin:number;use:string;blockId?:string;kind:string};
 /**
@@ -17,6 +18,7 @@ export function pinUses(p:Project,board:BoardId,label:(k:Kind)=>string):PinUse[]
   else if(usesPin(b.kind))out.push({pin:b.pin,use:label(b.kind)+' ('+short(b)+')',blockId:b.id,kind:b.kind});
  }
  for(const d of p.displays??[])for(const {role,pin} of tftPins(d))out.push({pin,use:d.model+' · '+role.toUpperCase(),kind:'tft.'+role});
+ for(const {pin,role} of linkPins(p))out.push({pin,use:'UART '+role.toUpperCase()+' ('+(role==='tx'?'→ RX':'← TX')+')',kind:'link.'+role});
  if(p.i2c){out.push({pin:p.i2c.bus.sda,use:'I²C SDA',kind:'i2c.sda'},{pin:p.i2c.bus.scl,use:'I²C SCL',kind:'i2c.scl'});}
  const spi=spiPins[board];
  if(spi&&usesSpi(p))out.push({pin:spi.mosi,use:'SPI MOSI',kind:'spi.mosi'},{pin:spi.miso,use:'SPI MISO',kind:'spi.miso'},{pin:spi.sck,use:'SPI SCK',kind:'spi.sck'});
@@ -34,3 +36,14 @@ export function tftSuggestPins(board:BoardId,p:Project):{cs:number;dc:number;rst
  return pick.length>=3?{cs:pick[0],dc:pick[1],rst:pick[2]}:null;
 }
 
+/** First free TX/RX pair for a UART link on the board (fixed UART pins where the board has them). */
+export function linkSuggestPins(board:BoardId,p:Project):{tx:number;rx:number}{
+ const b=boards[board],taken=new Set(pinUses(p,board,k=>k).filter(u=>!u.kind.startsWith('link.')).map(u=>u.pin));
+ const pairs:[number,number][]=b.target==='megaatmega2560'?[[18,19],[16,17],[14,15]]:b.platform==='raspberrypi'?[[4,5],[8,9],[0,1],[12,13],[16,17],[20,21]]:[];
+ const pair=pairs.find(([t,r])=>!taken.has(t)&&!taken.has(r));
+ if(pair)return {tx:pair[0],rx:pair[1]};
+ const free=b.gpio.filter(x=>!b.analogOnly.includes(x)&&!taken.has(x)&&!(b.platform==='atmelavr'&&x<=1));
+ const calm=[...free.filter(x=>!b.caution.includes(x)),...free.filter(x=>b.caution.includes(x))];
+ const tx=calm.find(x=>!b.inputOnly.includes(x))??0,rx=calm.find(x=>x!==tx&&!(b.platform==='espressif8266'&&x===16))??1;
+ return {tx,rx};
+}

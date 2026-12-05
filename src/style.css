@@ -98,3 +98,6 @@
 .wokwi-notes>button{position:absolute;top:4px;right:4px}
 .panel-options{display:inline-flex;flex-wrap:wrap;gap:12px;align-items:center;margin-left:12px}
 .panel-options .hint{color:var(--muted);font-size:.85em}
+.link{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+.link .link-uart,.link .link-add{display:flex;flex-wrap:wrap;gap:6px}
+.link .hint.bad{color:var(--bad)}
