@@ -9,7 +9,7 @@ import {errorMessage,localize} from './messages';
 const TABLES:{t:ModbusTable;label:string}[]=[{t:'holding',label:'Holding (4x)'},{t:'input',label:'Input (3x)'},{t:'coil',label:'Coil (0x)'},{t:'discrete',label:'Discrete (1x)'}];
 const isBit=(t:ModbusTable)=>t==='coil'||t==='discrete';
 
-/** «Modbus RTU»: role, serial port, RS-485 direction pin and the point map (sidebar section). */
+/** «Modbus RTU»: role, serial port, RS-485 direction pin and the point map (on the «Зв'язок» tab). */
 export function ModbusPanel({board,project,onChange,onAdd}:{board:BoardId;project:Project;onChange:(c:ModbusConfig|undefined)=>void;onAdd:(kind:ModbusKind,point?:string)=>void}){
  const cfg=project.modbus,b=boards[board];
  if(!cfg)return <div className="link"><h3>Modbus</h3>

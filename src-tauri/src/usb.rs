@@ -27,8 +27,11 @@ async fn usb_adapters()->Result<Vec<UsbAdapter>,String>{
 /// usb_drivers.rs can be opened, never an address coming from the web view.
 #[tauri::command]
 fn open_driver_page(chip:String)->Result<(),String>{
- let c=[UsbChip::Ch340,UsbChip::Cp210x,UsbChip::Ftdi].into_iter().find(|c|chip_name(*c)==chip).ok_or("Unknown USB chip")?;
- let url=driver_url(c).ok_or("No driver needed")?;
+ // Besides USB driver pages, only the PlatformIO installer guide may be opened (fixed URL, no input).
+ let url=if chip=="PlatformIO"{PIO_INSTALL_URL}else{
+  let c=[UsbChip::Ch340,UsbChip::Cp210x,UsbChip::Ftdi].into_iter().find(|c|chip_name(*c)==chip).ok_or("Unknown USB chip")?;
+  driver_url(c).ok_or("No driver needed")?
+ };
  let status=if cfg!(windows){Command::new("rundll32").args(["url.dll,FileProtocolHandler",url]).status()}
   else if cfg!(target_os="macos"){Command::new("open").arg(url).status()}
   else {Command::new("xdg-open").arg(url).status()};

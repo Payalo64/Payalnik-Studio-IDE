@@ -33,7 +33,7 @@ async fn dependency_action(action:String, id:Option<String>) -> Result<BuildResu
    },
    _=>return Err("Unsupported dependency operation".into())
   };
-  let out=Command::new(tool).args(args).stdin(Stdio::null()).output().map_err(|e|format!("{} must be installed and available on PATH: {}",tool,e))?;
+  let out=tool_command(tool)?.args(args).stdin(Stdio::null()).output().map_err(|e|format!("{}: {}",tool,e))?;
   let log=format!("{}\n{}",String::from_utf8_lossy(&out.stdout),String::from_utf8_lossy(&out.stderr));
   Ok(BuildResult{success:out.status.success(),log:log.chars().take(100000).collect()})
  }).await.map_err(|e|e.to_string())?

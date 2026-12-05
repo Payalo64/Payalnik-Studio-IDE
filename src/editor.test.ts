@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {createHistory,commit,undo,redo,HISTORY_LIMIT,COALESCE_MS} from './history';
 import {parseProject,serializeProject,emptyDoc,FILE_FORMAT,FILE_SCHEMA,type EditorDoc} from './projectFile';
-import {copyFragment,readFragment,pasteFragment,removeItems} from './clipboard';
+import {copyFragment,readFragment,pasteFragment,removeItems,readableBlockId} from './clipboard';
 import {align,distribute,snapAll,layoutByFlow,applyPositions,boxesOf,blockHeight,BLOCK_W,LAYER_GAP_X,ROW_GAP_Y} from './arrange';
 import {checkProject} from './check';
 import {schemeToSvg} from './schemeExport';
@@ -74,6 +74,17 @@ describe('clipboard',()=>{
   const r=pasteFragment(chain(),notes,f,{x:10,y:10},seq('n'),seq('k'));expect(r.notes).toEqual([...notes,{id:'k1',text:'hi',x:10,y:10,w:200}]);
  });
  it.each(['plain text','{"format":"payalnik-fragment","version":1,"blocks":[{"kind":"bomb","id":"a","x":0,"y":0}],"wires":[]}','null'])('ignores foreign clipboard text %s',t=>expect(readFragment(t)).toBeNull());
+ it('gives new blocks readable ids: kind and the first free number',()=>{
+  expect(readableBlockId('adc',new Set())).toBe('adc1');
+  expect(readableBlockId('adc',new Set(['adc1','adc3']))).toBe('adc2');
+  expect(readableBlockId('linkIn',new Set(['linkIn1']))).toBe('linkIn2');
+  expect(readableBlockId('2x-y',new Set())).toBe('xy1');
+  const p=chain(),r=pasteFragment(p,[],copyFragment(p,[],['ton','out']));
+  expect(r.ids).toEqual(['timer1','output1']);
+  const again=pasteFragment(r.logic,[],copyFragment(p,[],['ton']));
+  expect(again.ids).toEqual(['timer2']);
+  for(const id of [...r.ids,...again.ids])expect(/^[A-Za-z][A-Za-z0-9_]*$/.test(id)).toBe(true);
+ });
  it('removes blocks with their wires and notes',()=>{
   const r=removeItems(chain(),[{id:'c1',text:'',x:0,y:0,w:200}],['ton','c1']);
   expect(r.logic.blocks.map(b=>b.id)).toEqual(['in','out']);expect(r.logic.wires).toEqual([]);expect(r.notes).toEqual([]);

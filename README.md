@@ -9,7 +9,7 @@
 Visual FBD programming IDE for microcontrollers. Current integrated baseline: **0.7.2-alpha.1**.
 
 ## Development
-Install Node.js 22+, Rust and Tauri Windows prerequisites. Install PlatformIO Core 6.1.19 or newer separately (the ESP32-C6 platform requires it) and ensure pio is on PATH; Arduino CLI requires installed board cores. LGT8F328P builds only with Arduino CLI (core lgt8fx 2.0.7); ATtiny85 is flashed through an «Arduino as ISP» programmer, and a new chip needs its fuses set once for 8 MHz (`pio run -t fuses` or «Burn Bootloader»).
+Install Node.js 22+, Rust and Tauri Windows prerequisites. Build tools: the desktop app finds PlatformIO Core and Arduino CLI on PATH, in `~/.platformio` (the PlatformIO installer) and inside Arduino IDE 2, and the «Бібліотеки» tab installs Arduino CLI 1.5.1 itself (SHA-256-checked, into the user's app data). PlatformIO Core 6.1.19 or newer (the ESP32-C6 platform requires it) is installed separately; Arduino CLI needs the board cores, also installed from «Бібліотеки». LGT8F328P builds only with Arduino CLI (core lgt8fx 2.0.7); ATtiny85 is flashed through an «Arduino as ISP» programmer, and a new chip needs its fuses set once for 8 MHz (`pio run -t fuses` or «Burn Bootloader»).
 
 - npm install
 - npm run dev

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Desktop app 0.15.3, after a test on a Windows laptop:
+  - **Build tools are found and installed by the studio.** It looks for Arduino CLI and PlatformIO in its own tools folder, on PATH, in `~/.platformio` and inside Arduino IDE 2, so no PATH editing is needed. «Бібліотеки» shows what was found and installs Arduino CLI 1.5.1 with one button: the pinned GitHub release is checked against its SHA-256 and unpacked into the user's app data, without administrator rights. Without PlatformIO the build switches to Arduino CLI. «Not found» errors are in Ukrainian and say what to do.
+  - **Native «Зберегти», «Зберегти як…» (Ctrl+Shift+S) and «Відкрити» windows.** Saving no longer drops `project.payalnik` into Downloads; the project keeps its path and name. The page can only write to files the person picked, and a save replaces the file in one rename. The web version still downloads and uploads.
+  - **«Зв'язок» tab.** The link and Modbus settings moved out of the narrow sidebar, so the Modbus point table fits.
+  - **Readable block ids:** new and pasted blocks are `adc1`, `timer2`, `linkIn1` instead of a random hex id.
+  - **Canvas:** the minimap can be hidden (hidden by default on screens under 860 px tall) and is translucent; the build panel folds away.
+  - **«Показати в осцилографі»** selects channels by itself: the blocks the scenario sets and checks, then the busiest ones.
+  - **Check messages follow the interface language,** including after a switch; the «додайте блоки» hint shows only on an empty scheme.
 - Windows releases. A `v<version>` tag builds the app and publishes a GitHub release with the MSI installer, a portable .exe and SHA-256 checksums (`release.yml`; the tag must match `tauri.conf.json`). The web version links to it («Завантажити для Windows»). App version 0.15.2 (was still 0.9.7).
 - Modbus TCP over Wi-Fi on ESP32 and ESP8266, next to RTU in the same «Modbus» section (choose «Підключення: TCP»). It uses the web panel's Wi-Fi connection, so Wi-Fi passwords still never enter the project file.
   - **Slave (server):** port 502 by default, two clients, unit ids = the address, 0 and 255. Pipelined requests and requests split over packets are handled; a bad MBAP header closes the connection.

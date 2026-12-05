@@ -5,7 +5,14 @@ import {validateLogic,validateNotes} from './projectFile';
 /** Copied part of a scheme: blocks, the wires between them, and selected notes. */
 export type Fragment={format:'payalnik-fragment';version:1;blocks:Block[];wires:Wire[];notes:Note[]};
 export const FRAGMENT_LIMIT=2000;
-export const newBlockId=()=>'n'+crypto.randomUUID().replaceAll('-','');
+/**
+ * A readable block id from its kind and the first free number: adc1, adc2, linkIn1…
+ * Generated code prefixes block ids (v_adc1), so these never collide with C names.
+ */
+export function readableBlockId(kind:string,taken:{has(id:string):boolean}):string{
+ const base=kind.replace(/[^A-Za-z0-9]/g,'').replace(/^[^A-Za-z]+/,'')||'b';
+ for(let n=1;;n++)if(!taken.has(base+n))return base+n;
+}
 export const newNoteId=()=>'c'+crypto.randomUUID().replaceAll('-','').slice(0,16);
 
 export function copyFragment(p:Project,notes:Note[],ids:Iterable<string>):Fragment{
@@ -32,9 +39,9 @@ export type Pasted={logic:Project;notes:Note[];ids:string[]};
  * blocks, and only when the target port is still free. GPIO numbers are kept as copied, so
  * board validation reports any duplicate pin for the user to reassign.
  */
-export function pasteFragment(p:Project,notes:Note[],f:Fragment,offset={x:40,y:40},blockId=newBlockId,noteId=newNoteId):Pasted{
- const map=new Map<string,string>();
- const blocks=f.blocks.map(b=>{const id=blockId();map.set(b.id,id);return {...structuredClone(b),id,x:b.x+offset.x,y:b.y+offset.y};});
+export function pasteFragment(p:Project,notes:Note[],f:Fragment,offset={x:40,y:40},blockId:(kind:string,taken:Set<string>)=>string=readableBlockId,noteId=newNoteId):Pasted{
+ const map=new Map<string,string>(),taken=new Set(p.blocks.map(b=>b.id));
+ const blocks=f.blocks.map(b=>{const id=blockId(b.kind,taken);taken.add(id);map.set(b.id,id);return {...structuredClone(b),id,x:b.x+offset.x,y:b.y+offset.y};});
  const wires:Wire[]=[];
  for(const w of f.wires){
   const source=map.get(w.source),target=map.get(w.target);

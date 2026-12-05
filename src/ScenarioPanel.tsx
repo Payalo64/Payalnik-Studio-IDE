@@ -5,11 +5,12 @@ import {runScenario,settable,settableBool,SCENARIO_LIMIT,SCENARIO_STEPS,SCENARIO
 import {useConfirm} from './ConfirmDialog';
 import {localize,errorMessage} from './messages';
 import type {Frame} from './simulator';
+import {scenarioChannels} from './trace';
 
 /** Type a scenario expects from a block: its output, or the level it drives on a GPIO/PWM pin. */
 export function expectType(kind:Kind):'bool'|'number'|null{return kind==='output'?'bool':kind==='pwm'?'number':outputType(kind);}
 
-type Props={project:Project;label:(b:Block)=>string;onChange:(s:Scenario[])=>void;onShow:(frames:Frame[])=>void};
+type Props={project:Project;label:(b:Block)=>string;onChange:(s:Scenario[])=>void;onShow:(frames:Frame[],channels:string[])=>void};
 /** Editor and runner for «set → wait → expect» scenarios stored in the project. */
 export function ScenarioPanel({project,label,onChange,onShow}:Props){
  const list=project.scenarios??[];
@@ -59,7 +60,7 @@ export function ScenarioPanel({project,label,onChange,onShow}:Props){
    <div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',marginTop:8}}>
     <input aria-label={tr('Назва сценарію')} value={current.name} maxLength={80} onChange={e=>{const name=e.target.value;if(name.trim()&&!list.some((s,i)=>i!==index&&s.name===name))update(current.steps,name);}}/>
     <button onClick={()=>run([current])}>{tr('Запустити')}</button>
-    {results[current.name]&&<button onClick={()=>onShow(results[current.name].frames)}>{tr('Показати в осцилографі')}</button>}
+    {results[current.name]&&<button onClick={()=>onShow(results[current.name].frames,scenarioChannels(current.steps,results[current.name].frames))}>{tr('Показати в осцилографі')}</button>}
     <button onClick={async()=>{if(await ask(tr('Видалити сценарій «')+current.name+'»?',tr('Видалити'))){onChange(list.filter((_,i)=>i!==index));setOpen(Math.max(0,index-1));setResults({});}}}>{tr('Видалити')}</button>
    </div>
    <ol>{current.steps.map((t,k)=>{const fail=results[current.name]?.failures.find(f=>f.step===k+1);return <li key={k} className={fail?'bad':''}>
