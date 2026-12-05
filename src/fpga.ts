@@ -1,6 +1,7 @@
 import {inputType,outputType,ports,type Block,type Kind,type Project} from './core';
 import {expandMacros} from './macros';
 import type {Scenario} from './scenarios';
+import {fastVerilog,isFastKind,type FastKind} from './fastBlocks';
 
 /**
  * FPGA target (stage 7): the same FBD scheme as Verilog for a Gowin FPGA (Sipeed Tang Nano 9K and
@@ -31,7 +32,8 @@ export const fpgaBoards:Record<FpgaBoardId,FpgaBoard>={
 };
 export const isFpgaBoard=(v:unknown):v is FpgaBoardId=>typeof v==='string'&&Object.hasOwn(fpgaBoards,v);
 /** Project setting: the FPGA board and the FPGA pin of each input/output block (MCU pins stay as they are). */
-export type FpgaConfig={board:FpgaBoardId;pins:Record<string,number>;debounceMs?:number};
+/** `fast`: inputs without the debounce (still synchronised), for frequency meters and encoders. */
+export type FpgaConfig={board:FpgaBoardId;pins:Record<string,number>;debounceMs?:number;fast?:string[]};
 export const FPGA_DEBOUNCE_MS=10;
 
 const BOOL_LOGIC:Partial<Record<Kind,(a:string,b:string)=>string>>={not:a=>'!'+a,and:(a,b)=>a+' && '+b,or:(a,b)=>a+' || '+b,xor:(a,b)=>a+' ^ '+b,
@@ -43,7 +45,7 @@ const NUM_COMPARE:Partial<Record<Kind,string>>={greater:'>',less:'<',equal:'==',
 const TIMED=new Set<Kind>(['timer','tof','tp','blink','clock']);
 const STATE=new Set<Kind>(['rising','falling','sr','rs','memory','toggle','counter','counterUD',...TIMED]);
 /** Blocks with a hardware implementation. */
-export const fpgaSupported=(k:Kind)=>k==='input'||k==='output'||k==='constant'||k==='number'||k==='numberToBool'||k in BOOL_LOGIC||k in NUM_MATH||k in NUM_COMPARE||STATE.has(k);
+export const fpgaSupported=(k:Kind)=>isFastKind(k)||k==='input'||k==='output'||k==='constant'||k==='number'||k==='numberToBool'||k in BOOL_LOGIC||k in NUM_MATH||k in NUM_COMPARE||STATE.has(k);
 
 /** Blocks that keep a project off the FPGA, for the editor to mark. */
 export function fpgaUnsupported(p:Project):Block[]{
@@ -103,7 +105,7 @@ export function verilogLogic(p:Project):string{
     '    if (sy_'+id+'[1] == db_'+id+') dc_'+id+' <= 32\'d0;',
     '    else if (dc_'+id+' >= DEBOUNCE_MS) begin db_'+id+' <= sy_'+id+'[1]; dc_'+id+' <= 32\'d0; end',
     '    else if (tick) dc_'+id+' <= dc_'+id+' + 32\'d1;');
-   wireB('SYNC ? db_'+id+' : in_'+id);
+   wireB('SYNC ? '+(q.fpga?.fast?.includes(b.id)?'sy_'+id+'[1]':'db_'+id)+' : in_'+id);
   }
   else if(k==='output')comb.push('  assign out_'+id+' = '+a+';');
   else if(k==='constant')wireB(b.value?"1'b1":"1'b0");
@@ -112,6 +114,7 @@ export function verilogLogic(p:Project):string{
   else if(BOOL_LOGIC[k])wireB(BOOL_LOGIC[k]!(a,bb));
   else if(NUM_MATH[k])wireN(NUM_MATH[k]!(a,bb));
   else if(NUM_COMPARE[k])wireB(a+' '+NUM_COMPARE[k]+' '+bb);
+  else if(isFastKind(k)){const r=fastVerilog(b as Block&{kind:FastKind},a,bb,v(b),id);decl.push(...r.decl);comb.push(...r.comb);seq.push(...r.seq);}
   else switch(k){
    case 'rising':reg('pr');wireB(a+' && !pr_'+id);seq.push('    pr_'+id+' <= '+a+';');break;
    case 'falling':reg('pr');wireB('!'+a+' && pr_'+id);seq.push('    pr_'+id+' <= '+a+';');break;
@@ -325,7 +328,8 @@ export function validateFpgaConfig(v:unknown):FpgaConfig|undefined{
  const o=v as Record<string,unknown>;
  const ok=typeof v==='object'&&v!==null&&!Array.isArray(v)&&isFpgaBoard(o.board)&&typeof o.pins==='object'&&o.pins!==null&&!Array.isArray(o.pins)
   &&Object.entries(o.pins as Record<string,unknown>).length<=256&&Object.entries(o.pins as Record<string,unknown>).every(([k,x])=>/^[A-Za-z][A-Za-z0-9_]*$/.test(k)&&Number.isInteger(x)&&(x as number)>=0&&(x as number)<=999)
-  &&(o.debounceMs===undefined||Number.isInteger(o.debounceMs)&&(o.debounceMs as number)>=0&&(o.debounceMs as number)<=1000);
+  &&(o.debounceMs===undefined||Number.isInteger(o.debounceMs)&&(o.debounceMs as number)>=0&&(o.debounceMs as number)<=1000)
+  &&(o.fast===undefined||Array.isArray(o.fast)&&o.fast.length<=256&&o.fast.every(x=>typeof x==='string'&&/^[A-Za-z][A-Za-z0-9_]*$/.test(x)));
  if(!ok)throw Error('Invalid FPGA settings');
  return v as FpgaConfig;
 }

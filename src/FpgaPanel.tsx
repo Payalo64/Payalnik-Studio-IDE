@@ -35,11 +35,11 @@ export function FpgaPanel({project,fileName,label,onChange,onFocus}:{project:Pro
     <button onClick={()=>onChange({...cfg,pins:fpgaAutoPins(project,{...cfg,pins:{}})})}>{tr('Розставити піни автоматично')}</button>
    </div>
    <p className="hint">{board.device} · {board.luts} LUT4 · {tr('кварц')} {board.clockHz/1e6} {tr('МГц, пін')} {board.clockPin}</p>
-   <table className="fpga-pins"><thead><tr><th>{tr('Блок')}</th><th>{tr('Пін ПЛІС')}</th></tr></thead><tbody>
+   <table className="fpga-pins"><thead><tr><th>{tr('Блок')}</th><th>{tr('Пін ПЛІС')}</th><th title={tr('Без антидребезку: для частотоміра, енкодера й інших швидких сигналів')}>{tr('Швидкий')}</th></tr></thead><tbody>
     {io.map(b=><tr key={b.id}><td>{label(b.id)}</td><td><select value={cfg.pins[b.id]??''} onChange={e=>onChange({...cfg,pins:{...cfg.pins,[b.id]:Number(e.target.value)}})}>
      <option value="">—</option>
      {board.pins.filter(x=>b.kind==='input'?x.kind!=='led':x.kind!=='button').map(x=><option key={x.pin} value={x.pin}>{tr(x.name)}{x.kind==='io'?'':' · '+x.pin}{x.activeLow?' · '+tr('активний 0'):''}</option>)}
-    </select></td></tr>)}
+    </select></td><td>{b.kind==='input'&&<input type="checkbox" aria-label={tr('Швидкий')} checked={cfg.fast?.includes(b.id)??false} onChange={e=>{const rest=(cfg.fast??[]).filter(x=>x!==b.id);onChange({...cfg,fast:e.target.checked?[...rest,b.id]:rest.length?rest:undefined});}}/>}</td></tr>)}
    </tbody></table>
    {problem?<p role="alert" className="hint bad">{problem}</p>:<p className="hint">{tr('Готово до збирання.')}</p>}
    {warnings.map(w=><p key={w} className="hint">{errorMessage(w)}</p>)}

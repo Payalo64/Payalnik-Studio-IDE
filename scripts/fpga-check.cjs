@@ -10,7 +10,7 @@ const {runScenario}=require('../build/core-check/scenarios');
 const require_tools=process.argv.includes('--require-tools');
 // --pnr <OSS CAD Suite folder>: place, route and pack like the desktop build (fpga_tools.rs).
 const pnrAt=process.argv.indexOf('--pnr'),suite=pnrAt>0?process.argv[pnrAt+1]:null;
-const PNR_EXAMPLES=new Set(['ton-relay','blink','two-motors','parts-counter']);
+const PNR_EXAMPLES=new Set(['ton-relay','blink','two-motors','parts-counter','fast-blocks']);
 const BOARDS={tangnano9k:['GW1NR-LV9QN88PC6/I5','GW1N-9C'],tangnano20k:['GW2AR-LV18QN88C8/I7','GW2A-18C']};
 const has=t=>spawnSync(t,['-V'],{stdio:'ignore'}).status!==null||spawnSync(t,['--version'],{stdio:'ignore'}).status!==null;
 const iverilog=has('iverilog'),yosys=has('yosys');

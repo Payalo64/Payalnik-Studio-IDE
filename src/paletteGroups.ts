@@ -1,3 +1,4 @@
+import {isFastKind} from './fastBlocks';
 import type {Kind} from './core';
 import {isSensor} from './sensors';
 import {isPeripheral} from './peripherals';
@@ -8,10 +9,11 @@ import {isLinkKind} from './link';
 import {isModbusKind} from './modbus';
 
 /** Palette groups, in display order. */
-export const PALETTE_GROUPS=['Входи й виходи','Логіка','Числа й математика','Таймери й регулятори','Пам\'ять і стан','Обробка сигналів','Датчики','Модулі','Зв\'язок','Екран'] as const;
+export const PALETTE_GROUPS=['Входи й виходи','Логіка','Числа й математика','Таймери й регулятори','Пам\'ять і стан','Обробка сигналів','Датчики','Модулі','Зв\'язок','Швидкі (FPGA)','Екран'] as const;
 export type PaletteGroup=typeof PALETTE_GROUPS[number];
 export function paletteGroup(k:Kind):PaletteGroup{
  if(['input','output','adc','pwm'].includes(k))return 'Входи й виходи';
+ if(isFastKind(k))return 'Швидкі (FPGA)';
  if(['constant','not','and','or','xor'].includes(k))return 'Логіка';
  if(['number','add','subtract','multiply','greater'].includes(k))return 'Числа й математика';
  if(['timer','counter','counterUD','pid'].includes(k))return 'Таймери й регулятори';
