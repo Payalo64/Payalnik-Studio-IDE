@@ -213,3 +213,20 @@ for(const e of examples.filter(x=>x.board===id)){
  validateBoard(e.project,id);
  write(id+'-example-'+e.id,generate(e.project),e.project.blocks.length);
 }
+
+// Web panel (ESP32 / ESP8266): every widget kind, station mode with access-point fallback.
+if(board.platform==='espressif32'||board.platform==='espressif8266'){
+ used.clear();
+ const pins={o:pick(digitalPins(board).filter(p=>!board.inputOnly.includes(p)&&!board.analogOnly.includes(p))),a:board.adc.length?pick(board.adc):null};
+ {
+  const B=(id,kind,extra={})=>({id,kind,pin:0,value:false,number:2,interval:100,x:0,y:0,...extra});
+  const project={version:1,variables:[{name:'pump',type:'bool',initial:false},{name:'pulse',type:'bool',initial:false},{name:'level',type:'real',initial:20},{name:'temp',type:'real',initial:0},{name:'setp',type:'int',initial:25}],
+   blocks:[B('g','getBool',{variable:'pump'}),B('o','output',{pin:pins.o}),pins.a===null?B('a','number',{number:21.5}):B('a','adc',{pin:pins.a}),B('w','setNumber',{variable:'temp'})],
+   wires:[{source:'g',target:'o',port:'a'},{source:'a',target:'w',port:'a'}],
+   web:{title:'Smoke',hostname:'payalnik-smoke',mode:'sta',apSsid:'Payalnik-Smoke',widgets:[
+    {kind:'switch',label:'Pump',variable:'pump'},{kind:'button',label:'Pulse',variable:'pulse'},{kind:'slider',label:'Level',variable:'level',min:0,max:100,step:1,unit:'%'},
+    {kind:'slider',label:'Setpoint',variable:'setp',min:0,max:50},{kind:'value',label:'Temp',variable:'temp',unit:'C'},{kind:'chart',label:'Temp',variable:'temp',setpoint:'setp'}]}};
+  validateBoard(project,id);
+  write(id+'-web',generate(project,{web:{wifiSsid:'smoke-net',wifiPassword:'smoke-pass',apPassword:'ap-pass-123',viewPassword:'view-pass-1',controlPassword:'control-pass-2'}}),project.blocks.length);
+ }
+}
