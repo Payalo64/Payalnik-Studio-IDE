@@ -12,6 +12,17 @@ fn board_target(id: &str) -> Option<BoardTarget> {
   (f.len() == 5 && f[0] == id).then(|| BoardTarget { family: f[1], platform: f[2], board: f[3], fqbn: f[4] })
  })
 }
+/// Wi-Fi update target: an mDNS name (name.local) or an IPv4 address, nothing else reaches pio.
+fn ota_target_ok(host:&str)->bool{
+ if host.len()>64||host.is_empty(){return false;}
+ let ipv4=host.split('.').count()==4&&host.split('.').all(|p|!p.is_empty()&&p.len()<=3&&p.chars().all(|c|c.is_ascii_digit())&&p.parse::<u16>().map(|n|n<=255).unwrap_or(false));
+ let mdns=host.ends_with(".local")&&{let name=&host[..host.len()-6];!name.is_empty()&&name.len()<=32&&name.chars().all(|c|c.is_ascii_lowercase()||c.is_ascii_digit()||c=='-')&&!name.starts_with('-')&&!name.ends_with('-')};
+ ipv4||mdns
+}
+/// The OTA password travels in PLATFORMIO_UPLOAD_FLAGS, so it may not hold spaces or quotes.
+fn ota_password_ok(pw:&str)->bool{(8..=63).contains(&pw.len())&&pw.chars().all(|c|c.is_ascii_graphic()&&c!='"'&&c!='\''&&c!='\\')}
+const OTA_INI: &str = "upload_protocol = espota\n";
+
 /// Boards without a serial bootloader (ATtiny85) are flashed through an "Arduino as ISP"
 /// programmer on the selected COM port.
 fn isp_upload(fqbn: &str) -> bool { fqbn.starts_with("ATTinyCore:") }
@@ -72,6 +83,12 @@ mod firmware_config_tests {
   let both = sensor_dependencies("#include <DHT.h>\n  #include <OneWire.h>\n#include <DallasTemperature.h>\n#include <DHT.h>\n",&["atmelavr@5.1.0"]);
   assert_eq!(both.len(), 4);
   assert_eq!(both[0], DHT);
+ }
+ #[test]
+ fn validates_ota_targets_and_passwords(){
+  for ok in ["payalnik.local","greenhouse-2.local","192.168.1.34","10.0.0.1"] {assert!(ota_target_ok(ok),"{}",ok);}
+  for bad in ["","COM3","Payalnik.local","-x.local",".local","256.1.1.1","1.2.3","1.2.3.4.5","host.local; rm -rf /","a.b.local","http://x.local"] {assert!(!ota_target_ok(bad),"{}",bad);}
+  assert!(ota_password_ok("ota-pass-12")&&!ota_password_ok("short")&&!ota_password_ok("has space 123")&&!ota_password_ok("quote\"inside1"));
  }
  #[test]
  fn isp_boards_use_arduino_as_isp(){

@@ -48,7 +48,7 @@ async fn list_ports() -> Result<Vec<String>, String> {
  tauri::async_runtime::spawn_blocking(|| serialport::available_ports().map(|p|p.into_iter().map(|v|v.port_name).collect()).map_err(|e|e.to_string())).await.map_err(|e|e.to_string())?
 }
 #[tauri::command]
-async fn firmware_build(board: String, code: String, port: Option<String>, display: Option<bool>, backend: Option<String>, export_artifacts:Option<bool>) -> Result<FirmwareResult,String> {
+async fn firmware_build(board: String, code: String, port: Option<String>, display: Option<bool>, backend: Option<String>, export_artifacts:Option<bool>, ota_host:Option<String>, ota_password:Option<String>) -> Result<FirmwareResult,String> {
  tauri::async_runtime::spawn_blocking(move || {
   let _guard=device_lock()?;
   let bt=board_target(&board).ok_or("Unsupported board")?;
@@ -58,6 +58,14 @@ async fn firmware_build(board: String, code: String, port: Option<String>, displ
   if code.len()>1_000_000 {return Err("Sketch too large".into());}
   if let Some(ref name)=port {
    if !serialport::available_ports().map_err(|e|e.to_string())?.iter().any(|p|&p.port_name==name){return Err("Selected serial port unavailable".into());}
+  }
+  // Wi-Fi update (ArduinoOTA / espota): ESP boards, PlatformIO, a checked host and password.
+  if let Some(ref host)=ota_host {
+   if port.is_some(){return Err("Choose either a serial port or Wi-Fi".into());}
+   if !matches!(bt.family,"espressif32"|"espressif8266")||with_display{return Err("Wi-Fi update needs an ESP32 or ESP8266 board".into());}
+   if !ota_target_ok(host){return Err("Invalid Wi-Fi update address".into());}
+   if !ota_password.as_deref().map(ota_password_ok).unwrap_or(false){return Err("Invalid Wi-Fi update password".into());}
+   if backend.as_deref().unwrap_or("platformio")!="platformio"{return Err("Wi-Fi update requires PlatformIO".into());}
   }
   let export=export_artifacts.unwrap_or(false);
   let backend=backend.as_deref().unwrap_or("platformio");
@@ -93,11 +101,13 @@ async fn firmware_build(board: String, code: String, port: Option<String>, displ
   let base_ini=if with_display {
    fs::write(dir.path().join("src/display.cpp"), include_str!("../firmware/lcdwiki_display.cpp")).map_err(|e|e.to_string())?;
    include_str!("../firmware/lcdwiki_platformio.ini").to_string()
-  } else { format!("[env:target]\nplatform = {}\nboard = {}\nframework = arduino\n{}",platform,target,if isp_upload(fqbn){ISP_INI}else{""}) };
+  } else { format!("[env:target]\nplatform = {}\nboard = {}\nframework = arduino\n{}{}",platform,target,if isp_upload(fqbn){ISP_INI}else{""},if ota_host.is_some(){OTA_INI}else{""}) };
   fs::write(dir.path().join("platformio.ini"), add_lib_deps(&base_ini,&sensor_deps)).map_err(|e|e.to_string())?;
   let mut cmd=Command::new("pio");
   cmd.current_dir(dir.path()).arg("run").stdin(Stdio::null());
   if let Some(name)=port {cmd.args(["-t","upload","--upload-port"]).arg(name);}
+  // The password goes through the environment, never into a file in the build folder.
+  if let (Some(host),Some(pw))=(&ota_host,&ota_password) {cmd.args(["-t","upload","--upload-port"]).arg(host).env("PLATFORMIO_UPLOAD_FLAGS",format!("--auth={}",pw));}
   let out=cmd.output().map_err(|e|format!("PlatformIO CLI (pio) must be installed and on PATH: {}",e))?;
   Ok(FirmwareResult{success:out.status.success(),log:format!("{}\n{}",String::from_utf8_lossy(&out.stdout),String::from_utf8_lossy(&out.stderr)),artifacts:if export&&out.status.success(){store_firmware(collect_firmware(&dir.path().join(".pio/build/target"))?)}else{vec![]}})
  }).await.map_err(|e|e.to_string())?

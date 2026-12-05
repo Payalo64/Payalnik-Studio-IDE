@@ -6,7 +6,7 @@ import type {WebSecrets} from './webPanel';
  * into the firmware at build time.
  */
 const KEY='payalnik.webSecrets';
-export const emptySecrets=():WebSecrets=>({wifiSsid:'',wifiPassword:'',apPassword:'',viewPassword:'',controlPassword:''});
+export const emptySecrets=():WebSecrets=>({wifiSsid:'',wifiPassword:'',apPassword:'',viewPassword:'',controlPassword:'',otaPassword:''});
 export function loadWebSecrets():WebSecrets{
  try{const v=JSON.parse(localStorage.getItem(KEY)??'null');if(v&&typeof v==='object')return {...emptySecrets(),...Object.fromEntries(Object.entries(v).filter(([k,x])=>k in emptySecrets()&&typeof x==='string'))};}catch{/* storage may be unavailable */}
  return emptySecrets();
