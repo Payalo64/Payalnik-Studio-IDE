@@ -10,6 +10,7 @@ import {validateWebPanel} from './webPanel';
 import {validateBlePanel} from './ble';
 import {validateMacros} from './macros';
 import {validateModules} from './customModules';
+import {validateFpgaConfig} from './fpga';
 import {validateLinkConfig} from './link';
 import {validateModbusConfig} from './modbus';
 
@@ -53,6 +54,7 @@ export function validateLogic(q:unknown):Project{
  validateModbusConfig(q.modbus);
  validateMacros(q.macros,validBlock,validWire);
  validateModules(q.modules);
+ validateFpgaConfig(q.fpga);
  return q as unknown as Project;
 }
 

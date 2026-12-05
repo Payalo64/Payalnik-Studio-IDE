@@ -30,3 +30,15 @@ jobs:
         with:
           name: payalnik-studio-web-alpha
           path: dist/
+  fpga:
+    # Stage 7: examples as Verilog, their scenarios on Icarus, synthesis with Yosys for the Tang Nano boards.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: sudo apt-get update && sudo apt-get install -y iverilog yosys
+      - run: npm install --no-audit --no-fund
+      - run: npm run test:core
+      - run: node scripts/fpga-check.cjs --require-tools
