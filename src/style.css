@@ -59,3 +59,7 @@
 .modal.examples li p{margin:4px 0 0;font-size:13px;opacity:.85}
 .scenario-panel .ok{color:#34d399}.scenario-panel .bad{color:#f87171}
 .scenario-panel li.bad{outline:1px solid #f87171;outline-offset:2px}
+.modal.help{width:min(620px,92vw);max-height:86vh;overflow:auto}
+.modal.help dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0}
+.modal.help dt{font-weight:700;opacity:.8}.modal.help dd{margin:0}
+.modal.help button.active{background:#50c6c0;color:#0f1620}
