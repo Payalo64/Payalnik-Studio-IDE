@@ -84,7 +84,7 @@ async fn firmware_build(board: String, code: String, port: Option<String>, displ
    // The generated code goes into a .cpp file: Arduino's .ino preprocessing would insert function
    // prototypes above the struct types they use (e.g. StudioSignal) and break the build.
    fs::write(sketch.join("StudioSketch.ino"),"// Payalnik Studio: firmware is in studio_main.cpp\n").map_err(|e|e.to_string())?;
-   fs::write(sketch.join("studio_main.cpp"),code).map_err(|e|e.to_string())?;
+   fs::write(sketch.join("studio_main.cpp"),&code).map_err(|e|e.to_string())?;
    let out=tool_command("arduino-cli")?.args(["compile","--fqbn",fqbn,"--build-path"]).arg(&build).arg(&sketch).stdin(Stdio::null()).output().map_err(|e|format!("arduino-cli: {}",e))?;
    let mut log=format!("{}\n{}",String::from_utf8_lossy(&out.stdout),String::from_utf8_lossy(&out.stderr));
    if !out.status.success(){return Ok(FirmwareResult{success:false,log,artifacts:vec![]});}
@@ -99,7 +99,7 @@ async fn firmware_build(board: String, code: String, port: Option<String>, displ
   }
   let dir=tempfile::tempdir().map_err(|e|e.to_string())?;
   fs::create_dir(dir.path().join("src")).map_err(|e|e.to_string())?;
-  fs::write(dir.path().join("src/main.cpp"), code).map_err(|e|e.to_string())?;
+  fs::write(dir.path().join("src/main.cpp"), &code).map_err(|e|e.to_string())?;
   let base_ini=if let Some(cfg)=display_cfg {
    fs::write(dir.path().join("src/display.cpp"), include_str!("../firmware/lcdwiki_display.cpp")).map_err(|e|e.to_string())?;
    cfg
