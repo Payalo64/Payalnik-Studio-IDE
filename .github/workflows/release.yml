@@ -1,10 +1,14 @@
 name: Windows release
-# A tag v<version> (matching tauri.conf.json) builds the Windows app and publishes a GitHub release with
+# A tag v<version> (matching tauri.conf.json), or a release published on GitHub with such a tag, builds
+# the Windows app and attaches to the release
 # the MSI installer, a portable .exe that runs without installation (needs WebView2, built into
 # Windows 10/11) and SHA-256 checksums. The web version links to the latest release.
+# From a phone: Releases → Draft a new release → tag v<version> (create on publish, target main) → Publish.
 on:
   push:
     tags: ['v*']
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       tag:
