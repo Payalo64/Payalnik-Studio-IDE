@@ -1,0 +1,17 @@
+# Board targets for firmware builds.
+# Format: <studio board id>|<PlatformIO platform@version>|<PlatformIO board>|<Arduino CLI FQBN>
+# Single source of truth for the desktop build (src-tauri/src/firmware_config.rs), the CI smoke
+# builds (scripts/hardware-smoke.cjs) and the pin profiles in src/boards.ts (checked by tests).
+esp32dev|espressif32@6.10.0|esp32dev|esp32:esp32:esp32
+lcdwiki-e32r40t|espressif32@6.10.0|esp32dev|esp32:esp32:esp32
+esp32-s3-devkitc-1|espressif32@6.10.0|esp32-s3-devkitc-1|esp32:esp32:esp32s3
+esp32-c3-devkitm-1|espressif32@6.10.0|esp32-c3-devkitm-1|esp32:esp32:esp32c3
+esp32-c3-supermini|espressif32@6.10.0|esp32-c3-devkitm-1|esp32:esp32:esp32c3
+nodemcuv2|espressif8266@4.2.1|nodemcuv2|esp8266:esp8266:nodemcuv2
+d1_mini|espressif8266@4.2.1|d1_mini|esp8266:esp8266:d1_mini
+esp01_1m|espressif8266@4.2.1|esp01_1m|esp8266:esp8266:generic
+nanoatmega328|atmelavr@5.1.0|nanoatmega328|arduino:avr:nano:cpu=atmega328old
+nanoatmega328new|atmelavr@5.1.0|nanoatmega328new|arduino:avr:nano:cpu=atmega328
+nanoatmega168|atmelavr@5.1.0|nanoatmega168|arduino:avr:nano:cpu=atmega168
+uno|atmelavr@5.1.0|uno|arduino:avr:uno
+megaatmega2560|atmelavr@5.1.0|megaatmega2560|arduino:avr:mega:cpu=atmega2560

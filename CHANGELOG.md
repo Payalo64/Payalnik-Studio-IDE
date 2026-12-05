@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Five more boards on the existing toolchains: Arduino Nano with the new bootloader, Arduino Nano ATmega168, Wemos D1 mini, ESP-01/ESP-01S (GPIO0–3, no ADC) and ESP32-C3 SuperMini (13 boards in total, all in the hardware smoke builds).
+- Fixed: Arduino CLI builds for «Arduino Nano ATmega328P» used the new-bootloader FQBN while PlatformIO used the old bootloader; the profile is now explicitly the old bootloader (`cpu=atmega328old`) and the new one is a separate board.
+- Board build targets (PlatformIO platform and board, Arduino CLI FQBN) moved to `src-tauri/firmware/boards.txt`, shared by the desktop build, CI and a consistency test against the pin profiles. Analog-only pins (ESP8266 A0, Nano A6/A7) are a profile property instead of per-board special cases, and peripheral auto-pins no longer pick them.
 - Actuator and display blocks: hobby servo (angle 0–180°; LEDC on ESP32 without a library, `Servo.h` on AVR/ESP8266), WS2812 strip (Adafruit NeoPixel; LED count, colour, 0–100 % fill), TM1637 4-digit display (own driver; brightness) and MAX7219 8-digit display (own driver; decimals). Up to four servos and four strips per project. On ESP32 core 2.x servo channels are placed so they never share an LEDC timer with `analogWrite` or `tone`, and the board check rejects combinations that do not fit; on AVR, PWM on the Servo timer pins (9/10, Mega 44–46) is rejected. Simulator, virtual stand (servo, NeoPixels, 7-segment digits), save/load and hardware smoke builds cover all four; TM1637/MAX7219 output was checked bit-for-bit against the simulator text on 175 values.
 - Library table entries may be limited to platforms (`Header.h|spec|atmelavr`); Servo is resolved only for AVR because ESP8266 ships its own.
 - Fixed: projects and clipboard fragments containing peripheral blocks were rejected as invalid when opened.

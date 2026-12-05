@@ -51,16 +51,7 @@ async fn list_ports() -> Result<Vec<String>, String> {
 async fn firmware_build(board: String, code: String, port: Option<String>, display: Option<bool>, backend: Option<String>, export_artifacts:Option<bool>) -> Result<FirmwareResult,String> {
  tauri::async_runtime::spawn_blocking(move || {
   let _guard=device_lock()?;
-  let (platform,target)=match board.as_str() {
-   "esp32dev"|"lcdwiki-e32r40t"=>("espressif32@6.10.0","esp32dev"),
-   "esp32-s3-devkitc-1"=>("espressif32@6.10.0","esp32-s3-devkitc-1"),
-   "esp32-c3-devkitm-1"=>("espressif32@6.10.0","esp32-c3-devkitm-1"),
-   "nodemcuv2"=>("espressif8266@4.2.1","nodemcuv2"),
-   "nanoatmega328"=>("atmelavr@5.1.0","nanoatmega328"),
-   "uno"=>("atmelavr@5.1.0","uno"),
-   "megaatmega2560"=>("atmelavr@5.1.0","megaatmega2560"),
-   _=>return Err("Unsupported board".into())
-  };
+  let (platform,target,fqbn)=board_target(&board).ok_or("Unsupported board")?;
   let with_display=display.unwrap_or(false);
   if with_display && board!="lcdwiki-e32r40t" {return Err("Display driver only available for LCDWiki E32R40T".into());}
   if code.len()>1_000_000 {return Err("Sketch too large".into());}
@@ -74,16 +65,6 @@ async fn firmware_build(board: String, code: String, port: Option<String>, displ
   let sensor_deps=sensor_dependencies(&code,platform);
   if backend=="arduino-cli"&&!sensor_deps.is_empty(){return Err("Projects with sensor or peripheral libraries currently require PlatformIO".into());}
   if backend=="arduino-cli" {
-   let fqbn=match board.as_str(){
-    "esp32dev"|"lcdwiki-e32r40t"=>"esp32:esp32:esp32",
-    "esp32-s3-devkitc-1"=>"esp32:esp32:esp32s3",
-    "esp32-c3-devkitm-1"=>"esp32:esp32:esp32c3",
-    "nodemcuv2"=>"esp8266:esp8266:nodemcuv2",
-    "nanoatmega328"=>"arduino:avr:nano:cpu=atmega328",
-    "uno"=>"arduino:avr:uno",
-    "megaatmega2560"=>"arduino:avr:mega:cpu=atmega2560",
-    _=>return Err("Unsupported Arduino CLI board".into())
-   };
    let dir=tempfile::tempdir().map_err(|e|e.to_string())?;
    let sketch=dir.path().join("StudioSketch");
    let build=dir.path().join("build");
