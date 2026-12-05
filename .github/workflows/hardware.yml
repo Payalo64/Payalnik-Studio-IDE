@@ -33,6 +33,7 @@ jobs:
       - run: node scripts/hardware-smoke.cjs ${{ matrix.board }}
       - run: pio run -d build/hardware-smoke/${{ matrix.board }}
       - run: for d in build/hardware-smoke/${{ matrix.board }}-blocks*; do [ -d "$d" ] || continue; pio run -d "$d" || exit 1; done
+      - run: for d in build/hardware-smoke/${{ matrix.board }}-example-*; do [ -d "$d" ] || continue; pio run -d "$d" || exit 1; done
       - run: if [ -d build/hardware-smoke/${{ matrix.board }}-sensors ]; then pio run -d build/hardware-smoke/${{ matrix.board }}-sensors; fi
       - run: for d in build/hardware-smoke/${{ matrix.board }}-peripherals*; do pio run -d "$d" || exit 1; done
       - run: if [ -d build/hardware-smoke/${{ matrix.board }}-displays ]; then pio run -d build/hardware-smoke/${{ matrix.board }}-displays; fi
