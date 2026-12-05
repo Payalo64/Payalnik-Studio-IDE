@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import {tr} from './i18n';
 import {outputType,type Block,type Kind,type Project} from './core';
 import {runScenario,settable,settableBool,SCENARIO_LIMIT,SCENARIO_STEPS,SCENARIO_WAIT_MAX,type Scenario,type ScenarioResult,type ScenarioStep} from './scenarios';
 import {useConfirm} from './ConfirmDialog';
@@ -25,8 +26,8 @@ export function ScenarioPanel({project,label,onChange,onShow}:Props){
  const setStep=(k:number,t:ScenarioStep)=>update(current!.steps.map((s,i)=>i===k?t:s));
  function addScenario(){
   if(list.length>=SCENARIO_LIMIT)return;
-  let n=list.length+1;while(list.some(s=>s.name==='Сценарій '+n))n++;
-  onChange([...list,{name:'Сценарій '+n,steps:[]}]);setOpen(list.length);setResults({});
+  let n=list.length+1;while(list.some(s=>s.name===tr('Сценарій ')+n))n++;
+  onChange([...list,{name:tr('Сценарій ')+n,steps:[]}]);setOpen(list.length);setResults({});
  }
  function newStep(op:ScenarioStep['op']):ScenarioStep{
   if(op==='wait')return {op,ms:1000};
@@ -45,43 +46,43 @@ export function ScenarioPanel({project,label,onChange,onShow}:Props){
  const passed=Object.values(results).filter(r=>r.passed).length,ran=Object.keys(results).length;
  return <section className="scenario-panel" style={{display:'block',padding:12,border:'1px solid #475569',margin:'12px 0'}}>
   {confirmDialog}
-  <h3>Сценарії тестування</h3>
-  <p>«Встанови вхід → почекай → перевір вихід». Запускаються на симуляторі з нуля, зберігаються у файлі проєкту і проходять у CI.</p>
+  <h3>{tr('Сценарії тестування')}</h3>
+  <p>{tr('«Встанови вхід → почекай → перевір вихід». Запускаються на симуляторі з нуля, зберігаються у файлі проєкту і проходять у CI.')}</p>
   <div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center'}}>
    {list.map((s,i)=>{const r=results[s.name];return <button key={i} className={i===index?'active':''} onClick={()=>setOpen(i)}>{r?(r.passed?'✓ ':'✗ '):''}{s.name}</button>;})}
-   <button onClick={addScenario} disabled={list.length>=SCENARIO_LIMIT}>+ Сценарій</button>
-   {list.length>0&&<button onClick={()=>run(list)}>Запустити всі</button>}
-   {ran>0&&<span className={passed===ran?'ok':'bad'}>Пройшли {passed} з {ran}</span>}
+   <button onClick={addScenario} disabled={list.length>=SCENARIO_LIMIT}>{tr('+ Сценарій')}</button>
+   {list.length>0&&<button onClick={()=>run(list)}>{tr('Запустити всі')}</button>}
+   {ran>0&&<span className={passed===ran?'ok':'bad'}>{tr('Пройшли {0} з {1}',passed,ran)}</span>}
   </div>
   {error&&<p role="alert">{error}</p>}
   {current&&<div className="scenario">
    <div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',marginTop:8}}>
-    <input aria-label="Назва сценарію" value={current.name} maxLength={80} onChange={e=>{const name=e.target.value;if(name.trim()&&!list.some((s,i)=>i!==index&&s.name===name))update(current.steps,name);}}/>
-    <button onClick={()=>run([current])}>Запустити</button>
-    {results[current.name]&&<button onClick={()=>onShow(results[current.name].frames)}>Показати в осцилографі</button>}
-    <button onClick={async()=>{if(await ask('Видалити сценарій «'+current.name+'»?','Видалити')){onChange(list.filter((_,i)=>i!==index));setOpen(Math.max(0,index-1));setResults({});}}}>Видалити</button>
+    <input aria-label={tr('Назва сценарію')} value={current.name} maxLength={80} onChange={e=>{const name=e.target.value;if(name.trim()&&!list.some((s,i)=>i!==index&&s.name===name))update(current.steps,name);}}/>
+    <button onClick={()=>run([current])}>{tr('Запустити')}</button>
+    {results[current.name]&&<button onClick={()=>onShow(results[current.name].frames)}>{tr('Показати в осцилографі')}</button>}
+    <button onClick={async()=>{if(await ask(tr('Видалити сценарій «')+current.name+'»?',tr('Видалити'))){onChange(list.filter((_,i)=>i!==index));setOpen(Math.max(0,index-1));setResults({});}}}>{tr('Видалити')}</button>
    </div>
    <ol>{current.steps.map((t,k)=>{const fail=results[current.name]?.failures.find(f=>f.step===k+1);return <li key={k} className={fail?'bad':''}>
-    <select aria-label="Дія" value={t.op} onChange={e=>setStep(k,newStep(e.target.value as ScenarioStep['op']))}><option value="set">Встановити</option><option value="wait">Почекати</option><option value="expect">Перевірити</option></select>{' '}
+    <select aria-label={tr('Дія')} value={t.op} onChange={e=>setStep(k,newStep(e.target.value as ScenarioStep['op']))}><option value="set">{tr('Встановити')}</option><option value="wait">{tr('Почекати')}</option><option value="expect">{tr('Перевірити')}</option></select>{' '}
     {t.op==='set'&&<>
-     <select aria-label="Вхід" value={t.block} onChange={e=>{const b=inputs.find(x=>x.id===e.target.value);if(b)setStep(k,{op:'set',block:b.id,value:settableBool(b.kind)?Boolean(t.value):Number(t.value)||0});}}>{!inputs.some(b=>b.id===t.block)&&<option value={t.block}>— оберіть вхід —</option>}{inputs.map(b=><option key={b.id} value={b.id}>{label(b)}</option>)}</select>{' = '}
-     {valueInput(settableBool(inputs.find(b=>b.id===t.block)?.kind??'input')?'bool':'number',t.value,v=>setStep(k,{...t,value:v}),'Значення входу')}</>}
-    {t.op==='wait'&&<><input aria-label="Мілісекунди" type="number" min={1} max={SCENARIO_WAIT_MAX} step={1} style={{width:90}} value={t.ms} onChange={e=>{const ms=Math.trunc(Number(e.target.value));if(ms>0&&ms<=SCENARIO_WAIT_MAX)setStep(k,{op:'wait',ms});}}/> мс</>}
+     <select aria-label={tr('Вхід')} value={t.block} onChange={e=>{const b=inputs.find(x=>x.id===e.target.value);if(b)setStep(k,{op:'set',block:b.id,value:settableBool(b.kind)?Boolean(t.value):Number(t.value)||0});}}>{!inputs.some(b=>b.id===t.block)&&<option value={t.block}>{tr('— оберіть вхід —')}</option>}{inputs.map(b=><option key={b.id} value={b.id}>{label(b)}</option>)}</select>{' = '}
+     {valueInput(settableBool(inputs.find(b=>b.id===t.block)?.kind??'input')?'bool':'number',t.value,v=>setStep(k,{...t,value:v}),tr('Значення входу'))}</>}
+    {t.op==='wait'&&<><input aria-label={tr('Мілісекунди')} type="number" min={1} max={SCENARIO_WAIT_MAX} step={1} style={{width:90}} value={t.ms} onChange={e=>{const ms=Math.trunc(Number(e.target.value));if(ms>0&&ms<=SCENARIO_WAIT_MAX)setStep(k,{op:'wait',ms});}}/> {tr('мс')}</>}
     {t.op==='expect'&&<>
-     <select aria-label="Що перевірити" value={target(t)} onChange={e=>{const [kind,id]=[e.target.value.slice(0,2),e.target.value.slice(2)];const next:ScenarioStep&{op:'expect'}=kind==='b:'?{op:'expect',block:id}:{op:'expect',variable:id};const ty=targetType(next);setStep(k,{...next,value:ty==='bool'?true:0});}}>
-      {outputs.map(b=><option key={b.id} value={'b:'+b.id}>{label(b)}</option>)}{vars.map(v=><option key={v.name} value={'v:'+v.name}>змінна {v.name}</option>)}
-      {t.block!==undefined&&!outputs.some(b=>b.id===t.block)&&<option value={target(t)}>— оберіть блок —</option>}
+     <select aria-label={tr('Що перевірити')} value={target(t)} onChange={e=>{const [kind,id]=[e.target.value.slice(0,2),e.target.value.slice(2)];const next:ScenarioStep&{op:'expect'}=kind==='b:'?{op:'expect',block:id}:{op:'expect',variable:id};const ty=targetType(next);setStep(k,{...next,value:ty==='bool'?true:0});}}>
+      {outputs.map(b=><option key={b.id} value={'b:'+b.id}>{label(b)}</option>)}{vars.map(v=><option key={v.name} value={'v:'+v.name}>{tr('змінна {0}',v.name)}</option>)}
+      {t.block!==undefined&&!outputs.some(b=>b.id===t.block)&&<option value={target(t)}>{tr('— оберіть блок —')}</option>}
      </select>{' '}
-     {targetType(t)==='number'&&<select aria-label="Умова" value={t.value!==undefined?'eq':'range'} onChange={e=>setStep(k,e.target.value==='eq'?{op:'expect',block:t.block,variable:t.variable,value:0}:{op:'expect',block:t.block,variable:t.variable,min:0,max:1})}><option value="eq">=</option><option value="range">у межах</option></select>}{' '}
-     {t.value!==undefined||targetType(t)==='bool'?valueInput(targetType(t),t.value,v=>setStep(k,{op:'expect',block:t.block,variable:t.variable,value:v}),'Очікуване значення')
-      :<>{valueInput('number',t.min,v=>setStep(k,{...t,min:Math.min(Number(v),t.max??Infinity)}),'Мінімум')} … {valueInput('number',t.max,v=>setStep(k,{...t,max:Math.max(Number(v),t.min??-Infinity)}),'Максимум')}</>}</>}
-    {' '}<button aria-label="Вище" disabled={k===0} onClick={()=>{const s=[...current.steps];[s[k-1],s[k]]=[s[k],s[k-1]];update(s);}}>↑</button>
-    <button aria-label="Нижче" disabled={k===current.steps.length-1} onClick={()=>{const s=[...current.steps];[s[k],s[k+1]]=[s[k+1],s[k]];update(s);}}>↓</button>
-    <button aria-label="Видалити крок" onClick={()=>update(current.steps.filter((_,i)=>i!==k))}>✕</button>
+     {targetType(t)==='number'&&<select aria-label={tr('Умова')} value={t.value!==undefined?'eq':'range'} onChange={e=>setStep(k,e.target.value==='eq'?{op:'expect',block:t.block,variable:t.variable,value:0}:{op:'expect',block:t.block,variable:t.variable,min:0,max:1})}><option value="eq">=</option><option value="range">{tr('у межах')}</option></select>}{' '}
+     {t.value!==undefined||targetType(t)==='bool'?valueInput(targetType(t),t.value,v=>setStep(k,{op:'expect',block:t.block,variable:t.variable,value:v}),tr('Очікуване значення'))
+      :<>{valueInput('number',t.min,v=>setStep(k,{...t,min:Math.min(Number(v),t.max??Infinity)}),tr('Мінімум'))} … {valueInput('number',t.max,v=>setStep(k,{...t,max:Math.max(Number(v),t.min??-Infinity)}),tr('Максимум'))}</>}</>}
+    {' '}<button aria-label={tr('Вище')} disabled={k===0} onClick={()=>{const s=[...current.steps];[s[k-1],s[k]]=[s[k],s[k-1]];update(s);}}>↑</button>
+    <button aria-label={tr('Нижче')} disabled={k===current.steps.length-1} onClick={()=>{const s=[...current.steps];[s[k],s[k+1]]=[s[k+1],s[k]];update(s);}}>↓</button>
+    <button aria-label={tr('Видалити крок')} onClick={()=>update(current.steps.filter((_,i)=>i!==k))}>✕</button>
     {fail&&<div role="alert">✗ {localize(fail.message)}</div>}
    </li>;})}</ol>
-   <div style={{display:'flex',gap:8}}>{(['set','wait','expect'] as const).map(op=><button key={op} disabled={current.steps.length>=SCENARIO_STEPS} onClick={()=>update([...current.steps,newStep(op)])}>+ {op==='set'?'Встановити':op==='wait'?'Почекати':'Перевірити'}</button>)}</div>
-   {results[current.name]&&<p className={results[current.name].passed?'ok':'bad'}>{results[current.name].passed?'✓ Сценарій пройдено':'✗ Помилок: '+results[current.name].failures.length} · віртуальний час {results[current.name].time} мс</p>}
+   <div style={{display:'flex',gap:8}}>{(['set','wait','expect'] as const).map(op=><button key={op} disabled={current.steps.length>=SCENARIO_STEPS} onClick={()=>update([...current.steps,newStep(op)])}>+ {op==='set'?tr('Встановити'):op==='wait'?tr('Почекати'):tr('Перевірити')}</button>)}</div>
+   {results[current.name]&&<p className={results[current.name].passed?'ok':'bad'}>{results[current.name].passed?tr('✓ Сценарій пройдено'):tr('✗ Помилок: {0}',results[current.name].failures.length)} · {tr('віртуальний час {0} мс',results[current.name].time)}</p>}
   </div>}
  </section>;
 }

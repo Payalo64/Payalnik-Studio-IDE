@@ -1,4 +1,5 @@
 import {useMemo,useState} from 'react';
+import {tr} from './i18n';
 import type {Kind,Project} from './core';
 import type {BoardId} from './boards';
 import {wiringModel,wiringSvg,jpegPdf} from './wiring';
@@ -24,7 +25,7 @@ async function raster(svg:string):Promise<{canvas:HTMLCanvasElement;w:number;h:n
 /** «Схема підключення»: board, module cards and wires generated from the project. */
 export function WiringPanel({project,board,label,fileName}:{project:Project;board:BoardId;label:(k:Kind)=>string;fileName:string}){
  const [error,setError]=useState('');
- const svg=useMemo(()=>wiringSvg(wiringModel(project,board,label),board,'Схема підключення — '+fileName),[project,board,label,fileName]);
+ const svg=useMemo(()=>wiringSvg(wiringModel(project,board,label),board,tr('Схема підключення — ')+fileName),[project,board,label,fileName]);
  const base=(fileName||'project')+'-wiring';
  async function png(){try{const {canvas}=await raster(svg);canvas.toBlob(b=>{if(b)saveBlob(b,base+'.png');},'image/png');setError('');}catch(e){setError(errorMessage(e));}}
  async function pdf(){
@@ -35,8 +36,8 @@ export function WiringPanel({project,board,label,fileName}:{project:Project;boar
   }catch(e){setError(errorMessage(e));}
  }
  return <section className="wiring-panel" style={{display:'block'}}>
-  <h3>Схема підключення</h3>
-  <p>Будується з проєкту: піни плати ліворуч, модулі праворуч, колір дроту — напрямок сигналу. Перед підключенням звірте живлення кожного модуля.</p>
+  <h3>{tr('Схема підключення')}</h3>
+  <p>{tr('Будується з проєкту: піни плати ліворуч, модулі праворуч, колір дроту — напрямок сигналу. Перед підключенням звірте живлення кожного модуля.')}</p>
   <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
    <button onClick={()=>saveBlob(new Blob([svg],{type:'image/svg+xml;charset=utf-8'}),base+'.svg')}>SVG</button>
    <button onClick={()=>void png()}>PNG</button>

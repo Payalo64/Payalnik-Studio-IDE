@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import {tr} from './i18n';
 import type {Frame} from './simulator';
 import type {Block,Project} from './core';
 import {samples,statistics,traceCSV,traceVCD,pulseMeasurements,triggeredWindow,type Edge} from './trace';
@@ -31,18 +32,18 @@ export function TracePanel({history,project,label}:{history:Frame[];project:Proj
   const a=document.createElement('a');a.href=url;a.download='fbd-trace.vcd';a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
  }
  return <section style={{display:'block',padding:12,border:'1px solid #475569'}}>
- <h3>Віртуальні вимірювання</h3><p>До 4 каналів · 1000 останніх кадрів · віртуальний час, не фізичні вимірювання</p>
+ <h3>{tr('Віртуальні вимірювання')}</h3><p>{tr('До 4 каналів · 1000 останніх кадрів · віртуальний час, не фізичні вимірювання')}</p>
  <div style={{display:'flex',flexWrap:'wrap',gap:12}}>{project.blocks.map(b=><label key={b.id}><input type="checkbox" checked={ids.includes(b.id)} disabled={!ids.includes(b.id)&&ids.length>=4} onChange={e=>setSelected(old=>e.target.checked?[...old.filter(id=>project.blocks.some(b=>b.id===id)),b.id]:old.filter(id=>id!==b.id))}/>{b.kind} {b.id.slice(0,7)}</label>)}</div>
- <button onClick={()=>setMode('scope')}>Осцилограф</button><button onClick={()=>setMode('logic')}>Логічний аналізатор</button>
- <select aria-label="Часове вікно" value={windowMs} onChange={e=>setWindowMs(Number(e.target.value))}>{[1000,5000,10000,30000,60000].map(n=><option key={n} value={n}>{n/1000} с</option>)}</select>
- <label>Тригер <select value={triggerMode} onChange={e=>setTriggerMode(e.target.value as 'auto'|Edge)}><option value="auto">AUTO</option><option value="rising">Rising</option><option value="falling">Falling</option></select></label><label>Канал <select value={ids.includes(triggerId)?triggerId:ids[0]??''} onChange={e=>setTriggerId(e.target.value)}>{ids.map((id,i)=><option key={id} value={id}>CH{i+1}</option>)}</select></label><label>Рівень <input type="number" step="any" value={level} onChange={e=>setLevel(Number(e.target.value))}/></label><p>{triggerMode==='auto'?'AUTO':trigger?'Синхронізовано':'Очікування повного кадру; показано останні дані'}</p><button disabled={!ids.length||!history.length} onClick={exportCSV}>Експорт CSV</button><button disabled={!ids.length||!history.length} title="Value Change Dump для PulseView або GTKWave" onClick={exportVCD}>Експорт VCD</button>
+ <button onClick={()=>setMode('scope')}>{tr('Осцилограф')}</button><button onClick={()=>setMode('logic')}>{tr('Логічний аналізатор')}</button>
+ <select aria-label={tr('Часове вікно')} value={windowMs} onChange={e=>setWindowMs(Number(e.target.value))}>{[1000,5000,10000,30000,60000].map(n=><option key={n} value={n}>{tr('{0} с',n/1000)}</option>)}</select>
+ <label>{tr('Тригер')} <select value={triggerMode} onChange={e=>setTriggerMode(e.target.value as 'auto'|Edge)}><option value="auto">AUTO</option><option value="rising">Rising</option><option value="falling">Falling</option></select></label><label>{tr('Канал')} <select value={ids.includes(triggerId)?triggerId:ids[0]??''} onChange={e=>setTriggerId(e.target.value)}>{ids.map((id,i)=><option key={id} value={id}>CH{i+1}</option>)}</select></label><label>{tr('Рівень')} <input type="number" step="any" value={level} onChange={e=>setLevel(Number(e.target.value))}/></label><p>{triggerMode==='auto'?'AUTO':trigger?tr('Синхронізовано'):tr('Очікування повного кадру; показано останні дані')}</p><button disabled={!ids.length||!history.length} onClick={exportCSV}>{tr('Експорт CSV')}</button><button disabled={!ids.length||!history.length} title={tr('Value Change Dump для PulseView або GTKWave')} onClick={exportVCD}>{tr('Експорт VCD')}</button>
  <svg viewBox="0 0 840 290" style={{width:'100%',maxHeight:340,background:'#111827'}}>
  {Array.from({length:11},(_,i)=><g key={i}><line x1={80+i*74} y1={20} x2={80+i*74} y2={260} stroke="#334155"/><text x={80+i*74} y={280} fill="#cbd5e1" fontSize="10" textAnchor="middle">{((start+i*windowMs/10)/1000).toFixed(1)}s</text></g>)}
  {trigger&&<line x1={x(trigger.trigger)} x2={x(trigger.trigger)} y1={20} y2={260} stroke="#f97316" strokeDasharray="5 3"/>}
  {tracks.map((points,i)=><g key={ids[i]}><text x={4} y={35+i*60} fill={colors[i]} fontSize="11">CH{i+1}</text><path fill="none" stroke={colors[i]} strokeWidth="2" d={points.map((p,j)=>j===0?'M '+x(p.time)+' '+y(p.value,i):' H '+x(p.time)+' V '+y(p.value,i)).join('')}/></g>)}
  </svg>
- {mode==='scope'&&<p>Шкала: {lo.toPrecision(4)} … {hi.toPrecision(4)} (значення FBD)</p>}
- {mode==='logic'&&<p>Логічний режим: нуль = LOW, інше = HIGH.</p>}
- <table><thead><tr><th>Канал</th><th>Min</th><th>Max</th><th>Mean</th><th>Pk–Pk</th><th>Hz</th><th>Period ms</th><th>Duty %</th></tr></thead><tbody>{ids.map((id,i)=>{const s=statistics(visible,id);const m=pulseMeasurements(samples(visible,id),level);return <tr key={id}><td style={{color:colors[i]}}>CH{i+1}</td>{[s?.min,s?.max,s?.mean,s?.peakToPeak,m?.frequencyHz,m?.periodMs,m?.dutyPercent].map((v,j)=><td key={j}>{v===undefined?'—':v.toFixed(3)}</td>)}</tr>;})}</tbody></table><p>Частота та Duty Cycle оцінюються за повними циклами на заданому порозі. Точність обмежена кроком симуляції.</p>
+ {mode==='scope'&&<p>{tr('Шкала: {0} … {1} (значення FBD)',lo.toPrecision(4),hi.toPrecision(4))}</p>}
+ {mode==='logic'&&<p>{tr('Логічний режим: нуль = LOW, інше = HIGH.')}</p>}
+ <table><thead><tr><th>{tr('Канал')}</th><th>Min</th><th>Max</th><th>Mean</th><th>Pk–Pk</th><th>Hz</th><th>Period ms</th><th>Duty %</th></tr></thead><tbody>{ids.map((id,i)=>{const s=statistics(visible,id);const m=pulseMeasurements(samples(visible,id),level);return <tr key={id}><td style={{color:colors[i]}}>CH{i+1}</td>{[s?.min,s?.max,s?.mean,s?.peakToPeak,m?.frequencyHz,m?.periodMs,m?.dutyPercent].map((v,j)=><td key={j}>{v===undefined?'—':v.toFixed(3)}</td>)}</tr>;})}</tbody></table><p>{tr('Частота та Duty Cycle оцінюються за повними циклами на заданому порозі. Точність обмежена кроком симуляції.')}</p>
  </section>;
 }
