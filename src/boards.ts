@@ -175,8 +175,13 @@ export function validateModbusBoard(id:BoardId,p:Project):string[]{
  if(!cfg||!p.blocks.some(b=>isModbusKind(b.kind)))return [];
  const board=boards[id];
  if(board.limited||board.cliOnly)throw Error('This board does not support Modbus');
+ if(cfg.transport==='tcp'){
+  if(board.platform!=='espressif32'&&board.platform!=='espressif8266')throw Error('Modbus TCP needs an ESP32 or ESP8266 board');
+  if(!p.web)throw Error('Modbus TCP needs the web panel: it uses its Wi-Fi settings');
+  return [cfg.mode==='slave'&&!cfg.readOnly?'Modbus TCP has no password: anyone on the Wi-Fi network can write holding registers and coils; turn on read-only if they should not':'Modbus TCP has no password: keep the device on a trusted network'];
+ }
  if(p.link?.transport==='uart'&&p.blocks.some(b=>isLinkKind(b.kind)))throw Error('Modbus RTU and the UART link cannot share the board yet; use ESP-NOW for the link');
- const warnings=validateUart(id,p,{...cfg.uart,de:cfg.de},'Modbus');
+ const warnings=validateUart(id,p,{...cfg.uart!,de:cfg.de},'Modbus');
  if(cfg.de===undefined)warnings.push('Modbus without a DE pin: use a TTL bus or an RS-485 module with automatic direction control');
  return warnings;
 }

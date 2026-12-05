@@ -53,5 +53,36 @@ check(rows.find(r=>r[0]==='DE')[1]==='0','the master drives DE high while it tra
 // Every reply carries a valid CRC.
 const crc=b=>{let c=0xFFFF;for(const x of b){c^=x;for(let i=0;i<8;i++)c=c&1?(c>>>1)^0xA001:c>>>1;}return c;};
 for(const r of rows.filter(r=>r[0]==='R'&&r.length>2)){const b=r.slice(2).map(x=>parseInt(x,16));check(crc(b.slice(0,-2))===(b.at(-2)|b.at(-1)<<8),'reply '+r[1]+' has a valid CRC');}
-if(fail.length){console.error('Modbus host check FAILED:\n  '+fail.join('\n  '));console.error(lines.filter(l=>!/^[AB] /.test(l)||/ (1000|1350|1550|3400|3550) /.test(l)).join('\n'));process.exit(1);}
-console.log('Modbus host check: master/slave exchange, exceptions, broadcast and CRC all passed');
+
+// --- Modbus TCP: the same master and slave over a fake Wi-Fi stack, plus a read-only slave.
+const tcpMaster={...master,modbus:{...master.modbus,transport:'tcp',uart:undefined,de:undefined,tcp:{port:502,host:'192.168.4.1'}}};
+const tcpSlave={...slave,modbus:{...slave.modbus,transport:'tcp',uart:undefined,tcp:{port:502}}};
+const tcpRo={...slave,blocks:[B('k','number',{number:-12.3}),B('w_t','mbWrite',{device:'t'})],wires:[{source:'k',target:'w_t',port:'a'}],modbus:{...slave.modbus,transport:'tcp',uart:undefined,tcp:{port:503},readOnly:true}};
+for(const p of [tcpMaster,tcpSlave,tcpRo])for(const k of ['uart','de'])delete p.modbus[k];
+const inc=path.join(dir,'inc');fs.mkdirSync(inc);fs.writeFileSync(path.join(inc,'ESP8266WiFi.h'),'');
+fs.writeFileSync(path.join(dir,'ta.cpp'),sketch(tcpMaster,'  ::probe_a(v_r_t, v_r_st, v_ok_t, v_ok_bad, v_ok_absent);'));
+fs.writeFileSync(path.join(dir,'tb.cpp'),sketch(tcpSlave,'  ::probe_b(v_r_sp, v_r_led, v_ok);'));
+fs.writeFileSync(path.join(dir,'tc.cpp'),sketch(tcpRo,''));
+const texe=path.join(dir,'tcp-host');
+execFileSync('g++',['-std=gnu++17','-w','-I'+inc,'-DSKETCH_A="'+path.join(dir,'ta.cpp')+'"','-DSKETCH_B="'+path.join(dir,'tb.cpp')+'"','-DSKETCH_C="'+path.join(dir,'tc.cpp')+'"','-DOUT_DIR="'+dir+'"','-o',texe,path.join(__dirname,'host','modbus-tcp-host.cpp')],{stdio:'inherit'});
+execFileSync(texe,{stdio:'inherit'});
+const tlines=fs.readFileSync(path.join(dir,'modbus-tcp.txt'),'utf8').trim().split('\n'),trows=tlines.map(l=>l.split(' '));
+const tat=(who,t)=>trows.find(r=>r[0]===who&&Number(r[1])===t)?.slice(2).map(Number);
+const treply=name=>(trows.find(r=>r[0]==='R'&&r[1]===name)??[]).slice(2).join(' ');
+check(near(tat('A',1000)[0],-12.3)&&tat('A',1000)[2]===1,'TCP: master reads the slave\'s input register');
+check(tat('A',1350)[1]===0&&tat('A',1550)[1]===1,'TCP: master reads the discrete input');
+check(near(tat('B',1350)[0],3.25)&&near(tat('B',1550)[0],4.25)&&tat('B',1550)[1]===1,'TCP: master writes f32 and the coil on change');
+check(tat('A',1000)[3]===0&&tat('A',1000)[4]===0,'TCP: an exception and an unanswered unit id both read as not OK');
+check(tat('B',2950)[2]===1&&tat('B',3550)[2]===0,'TCP: slave «Modbus OK» drops after the master stops');
+check(Number(trows.find(r=>r[0]==='CONNECTS')[1])===1,'TCP: the master keeps one connection');
+check(treply('read-input')==='00 01 00 00 00 05 05 04 02 FF 85','TCP: MBAP reply to function 04 echoes the transaction id');
+check(treply('unit-255').startsWith('00 02 00 00 00 07 FF 03 04'),'TCP: unit id 255 is answered');
+check(treply('other-unit')==='','TCP: another unit id gets no answer');
+check(/^00 04 00 00 00 04 05 01 01 0[01] 00 05 00 00 00 04 05 02 01 0[01]$/.test(treply('pipelined')),'TCP: two pipelined requests get two answers');
+check(treply('split-1')===''&&treply('split-2')==='00 06 00 00 00 05 05 04 02 FF 85','TCP: a request split over two packets is answered once complete');
+check(treply('illegal-address')==='00 07 00 00 00 03 05 83 02','TCP: unknown address → exception 02');
+check(treply('bad-protocol').endsWith('CLOSED'),'TCP: a non-zero protocol id closes the connection');
+check(treply('read-only-write')==='00 09 00 00 00 03 05 86 01','TCP: a read-only slave refuses writes with exception 01');
+check(treply('read-only-read').startsWith('00 0A 00 00 00 07 05 03 04'),'TCP: a read-only slave still answers reads');
+if(fail.length){console.error('Modbus host check FAILED:\n  '+fail.join('\n  '));console.error(lines.filter(l=>!/^[AB] /.test(l)||/ (1000|1350|1550|3400|3550) /.test(l)).join('\n'));if(typeof tlines!=='undefined')console.error('TCP:\n'+tlines.filter(l=>!/^[AB] /.test(l)||/ (1000|1350|1550|2950|3550) /.test(l)).join('\n'));process.exit(1);}
+console.log('Modbus host check: RTU and TCP master/slave exchange, exceptions, broadcast, MBAP framing, read-only and CRC all passed');
