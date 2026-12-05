@@ -76,3 +76,4 @@
 .board-card small{color:var(--muted2);font-size:11px;line-height:1.35}
 .board-art{display:block;background:var(--panel2);border-radius:6px;padding:4px;align-self:stretch;text-align:center}
 .board-art svg{width:120px;height:72px}
+.usb-drivers{margin:6px 0}.usb-drivers summary{cursor:pointer;color:var(--muted)}.usb-drivers table{border-collapse:collapse;margin-top:6px}.usb-drivers td,.usb-drivers th{padding:3px 8px;text-align:left;border-bottom:1px solid var(--border2)}
