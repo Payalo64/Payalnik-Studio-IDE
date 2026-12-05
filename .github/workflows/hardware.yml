@@ -42,6 +42,8 @@ jobs:
         with:
           name: examples-firmware-uno
           path: build/hardware-smoke/uno-example-*/.pio/build/target/firmware.hex
+          # The firmware sits under .pio, which upload-artifact v4 skips unless told otherwise.
+          include-hidden-files: true
           if-no-files-found: ignore
       - run: if [ -d build/hardware-smoke/${{ matrix.board }}-sensors ]; then pio run -d build/hardware-smoke/${{ matrix.board }}-sensors; fi
       - run: for d in build/hardware-smoke/${{ matrix.board }}-peripherals*; do pio run -d "$d" || exit 1; done
@@ -52,6 +54,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: firmware-smoke-${{ matrix.board }}
+          include-hidden-files: true
           path: |
             build/hardware-smoke/${{ matrix.board }}/.pio/build/target/firmware.bin
             build/hardware-smoke/${{ matrix.board }}/.pio/build/target/firmware.hex
