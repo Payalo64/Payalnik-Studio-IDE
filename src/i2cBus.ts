@@ -22,6 +22,28 @@ export function i2cDefaultPins(boardId:BoardId):[number,number]{
  return [pins[0],pins[1]];
 }
 
+/**
+ * Pins for a new bus: the fixed AVR pins, else the board default when both are free, else the
+ * first free pair (an I2C0 pair on RP2040/RP2350), preferring pins without boot/USB cautions.
+ */
+export function i2cSuggestPins(boardId:BoardId,project:Project):[number,number]{
+ const pair=fixed[boardId];
+ if(pair)return pair;
+ const board=boards[boardId],taken=new Set([...occupied(project),...(spiSafe(boardId,project))]);
+ const free=(pin:number)=>!taken.has(pin);
+ if(board.platform==='raspberrypi'){
+  const pairs=rpSda.map((sda,i)=>[sda,rpScl[i]] as [number,number]).filter(([a,b])=>board.gpio.includes(a)&&board.gpio.includes(b));
+  return [defaults[boardId]!,...pairs].find(([a,b])=>free(a)&&free(b))??defaults[boardId]!;
+ }
+ const def=i2cDefaultPins(boardId);
+ if(free(def[0])&&free(def[1]))return def;
+ const pins=digitalPins(board).filter(p=>!board.inputOnly.includes(p)&&free(p));
+ const calm=pins.filter(p=>!board.caution.includes(p));
+ const pick=calm.length>=2?calm:pins;
+ return pick.length>=2?[pick[0],pick[1]]:def;
+}
+const spiSafe=(id:BoardId,p:Project)=>{try{return spiReserved(id,p);}catch{return [];}};
+
 /** Board-independent checks: shape, frequency, device IDs, addresses, models. */
 export function validateI2cConfig(c:unknown):I2cConfig{
  const cfg=c as I2cConfig;

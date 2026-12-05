@@ -72,3 +72,24 @@ export function applyPositions(p:Project,notes:Note[],pos:Positions):{logic:Proj
  if(!pos.size)return {logic:p,notes};
  return {logic:{...p,blocks:p.blocks.map(b=>{const q=pos.get(b.id);return q?{...b,...q}:b;})},notes:notes.map(n=>{const q=pos.get(n.id);return q?{...n,...q}:n;})};
 }
+
+/**
+ * Top-left corner for a new w×h box near `at` that overlaps no existing box. With `view` (the
+ * visible part of the canvas, in flow coordinates) the nearest free grid spot inside it wins, so
+ * the new block stays in sight; otherwise, or when the view is full, it tries spots down a column
+ * and then in the next columns to the right. Always snapped to the grid.
+ */
+export function freeSpot(boxes:Box[],at:{x:number;y:number},w=BLOCK_W,h=70,view?:{x:number;y:number;w:number;h:number}):{x:number;y:number}{
+ const gap=GRID;
+ const hit=(x:number,y:number)=>boxes.some(b=>x<b.x+b.w+gap&&x+w+gap>b.x&&y<b.y+b.h+gap&&y+h+gap>b.y);
+ const x0=snap(at.x),y0=snap(at.y);
+ if(view&&view.w>=w&&view.h>=h){
+  const spots:{x:number;y:number;d:number}[]=[];
+  for(let x=snap(view.x)+GRID;x+w<=view.x+view.w;x+=GRID)for(let y=snap(view.y)+GRID;y+h<=view.y+view.h;y+=GRID)spots.push({x,y,d:(x-x0)**2+(y-y0)**2});
+  spots.sort((a,b)=>a.d-b.d);
+  const s=spots.find(s=>!hit(s.x,s.y));
+  if(s)return {x:s.x,y:s.y};
+ }
+ for(let col=0;col<12;col++)for(let row=0;row<24;row++){const x=x0+col*(w+2*gap),y=y0+row*2*gap;if(!hit(x,y))return {x,y};}
+ return {x:x0,y:y0};
+}
