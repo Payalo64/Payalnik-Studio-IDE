@@ -207,6 +207,20 @@ if(require('../build/core-check/i2cBus').hasI2c(id)&&!restricted){
  }
 }
 
+// Link between boards: ESP-NOW on ESP32/ESP8266, UART on every board that supports it (fixed UART
+// pins on Mega and RP2040, software serial on AVR and ESP8266, Serial1 on ESP32).
+if(!restricted){
+ const {linkSuggestPins}=require('../build/core-check/pinMap');
+ const kinds=board.platform==='espressif32'||board.platform==='espressif8266'?['espnow','uart']:['uart'];
+ for(const transport of kinds){
+  const blocks=[{id:'level',kind:'number',pin:0,value:false,number:21.5,x:0,y:0},{id:'tx3',kind:'linkSend',pin:0,value:false,number:3,interval:1000,x:0,y:0},{id:'rx7',kind:'linkRecv',pin:0,value:false,number:7,x:0,y:0},{id:'ok7',kind:'linkAlive',pin:0,value:false,number:7,interval:3000,x:0,y:0}];
+  const proj={version:1,blocks,wires:[{source:'level',target:'tx3',port:'a'}]};
+  proj.link=transport==='espnow'?{transport,network:1,wifiChannel:1}:{transport,network:1,uart:{...linkSuggestPins(id,proj),baud:9600}};
+  validateBoard(proj,id);
+  write(id+'-link-'+transport,generate(proj,{globals:['static volatile double smoke_sink = 0;'],loop:['  smoke_sink = v_rx7 + (v_ok7 ? 1.0 : 0.0);']}),blocks.length);
+ }
+}
+
 // Examples from the «Приклади» menu compile on their own board (their scenarios run in vitest).
 const {examples}=require('../build/core-check/examples');
 for(const e of examples.filter(x=>x.board===id)){

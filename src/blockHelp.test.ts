@@ -8,10 +8,11 @@ import {statefulBlocks} from './statefulBlocks';
 import {signalBlocks} from './signalBlocks';
 import {varKinds} from './variables';
 import {examples} from './examples';
+import {LINK_KINDS} from './link';
 import type {Kind} from './core';
 
 const base=['input','output','constant','not','and','or','xor','adc','number','add','subtract','multiply','greater','pwm','timer','counter','uiBool','uiNumber','pid','counterUD','i2cRead','i2cPort','i2cText'];
-const all=[...base,...Object.keys(sensors),...Object.keys(signalBlocks),...Object.keys(statefulBlocks),...Object.keys(extraBlocks),...Object.keys(varKinds),...Object.keys(peripherals)] as Kind[];
+const all=[...base,...Object.keys(sensors),...Object.keys(signalBlocks),...Object.keys(statefulBlocks),...Object.keys(extraBlocks),...Object.keys(varKinds),...Object.keys(peripherals),...LINK_KINDS] as Kind[];
 
 describe('block help',()=>{
  it('covers every block kind and nothing else',()=>{

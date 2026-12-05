@@ -77,6 +77,8 @@ export function StandView({project,board,inputs,setInput,frame}:{project:Project
    case 'switches':{const v=Number(inputs[part.blockId]??0);return <>
     <span className="stand-switches" role="group" aria-label={'74HC165 GPIO '+part.pin}>{Array.from({length:part.count},(_,k)=><label key={k} title={tr('Регістр ')+(Math.floor(k/8)+1)+', D'+(k%8)}><input type="checkbox" checked={Boolean(v>>>k&1)} onChange={e=>setInput(part.blockId,(e.target.checked?v|1<<k:v&~(1<<k))>>>0)}/>{k}</label>)}</span>
     <span className="stand-state mono">{Number(value(part.blockId)??0)}</span></>;}
+   case 'linkIn':{if(part.alive){const on=asBool(inputs[part.blockId]);return <><label className="stand-latch"><input type="checkbox" checked={on} onChange={e=>setInput(part.blockId,e.target.checked)}/> {tr('інша плата на зв\'язку')}</label><span className={'stand-state'+(on?' on':'')}>{on?tr('зв\'язок є'):tr('немає зв\'язку')}</span></>;}
+    const v=Number(inputs[part.blockId]??0);return <><label className="stand-slider">{tr('Отримано')}<input type="number" step="any" value={v} onChange={e=>{const n=Number(e.target.value);if(Number.isFinite(n))setInput(part.blockId,n);}}/></label><span className="stand-state mono">{v}</span></>;}
    default:return null;
   }
  };
@@ -102,14 +104,15 @@ export function StandView({project,board,inputs,setInput,frame}:{project:Project
     {groups.map((values,g)=><WokwiPart key={g} tag="wokwi-7segment" label={part.model} props={{digits:4,color:'red',values}}/>)}</span>
     <span className="stand-state mono">{part.model}</span></>;
   }
+  if(part.kind==='linkOut'){const v=Number(value(part.blockId)??0);return <><span className="stand-chip mono">{tr('Надсилає')}</span><span className="stand-state mono">{Number.isFinite(v)?Math.round(v*1000)/1000:0}</span></>;}
   if(part.kind==='pwm'){const d=duty(value(part.blockId));return <><WokwiPart tag="wokwi-led" label={tr('ШІМ GPIO ')+part.pin+' '+Math.round(d*100)+'%'} props={{color:ledColor(i),value:d>0,brightness:d}}/><span className="stand-state mono">{tr('ШІМ {0} %',Math.round(d*100))}</span></>;}
   return null;
  };
  return <div className="stand">
   {loadError&&<p role="alert">{loadError}</p>}
-  <div className="stand-col">{ins.map(part=><div key={part.id} className="stand-part"><span className="stand-pin">GPIO {part.pin}</span>{input(part)}</div>)}</div>
+  <div className="stand-col">{ins.map(part=><div key={part.id} className="stand-part"><span className="stand-pin">{part.pin>=0?'GPIO '+part.pin:tr('канал ')+('channel' in part?part.channel:'')}</span>{input(part)}</div>)}</div>
   <div className="stand-board" aria-label={tr('Плата ')+boards[board].name}><b>{boards[board].name}</b><span>{tr('{0} входів · {1} виходів',ins.length,outs.length)}</span></div>
-  <div className="stand-col">{outs.map((part,i)=><div key={part.id} className="stand-part"><span className="stand-pin">GPIO {part.pin}</span>{output(part,i)}</div>)}</div>
+  <div className="stand-col">{outs.map((part,i)=><div key={part.id} className="stand-part"><span className="stand-pin">{part.pin>=0?'GPIO '+part.pin:tr('канал ')+('channel' in part?part.channel:'')}</span>{output(part,i)}</div>)}</div>
  </div>;
 }
 
