@@ -1,3 +1,4 @@
+import {expandMacros} from './macros';
 import {isSensor,sensors} from './sensors';
 import {pidConfig,pidStep,freshPID,type PIDState} from './pid';
 import {isSignal,signalBlocks,freshSignal,type SignalState} from './signalBlocks';
@@ -26,7 +27,7 @@ export class Simulator {
  private i2cHold=new Map<string,{t:number;v:number}>();
  private i2cRange=new Map<string,{min:number;max:number;initial:number}>();
  constructor(project:Project){
-  const p=structuredClone(project);
+  const p=structuredClone(expandMacros(project));
   generate(p,{uiInputs:Object.fromEntries(p.blocks.filter(b=>b.kind==='uiBool'||b.kind==='uiNumber').map(b=>[b.id,'0']))});
   for(const b of p.blocks)if(b.kind==='i2cRead'){const d=p.i2c!.devices.find(x=>x.id===b.device)!;if(isI2cModel(d.model))this.i2cRange.set(b.id,(i2cCatalog[d.model].measurements as Record<string,{min:number;max:number;initial:number}>)[b.measurement!]);}
   const blocks=new Map(p.blocks.map(b=>[b.id,b]));

@@ -45,7 +45,7 @@ export function pasteFragment(p:Project,notes:Note[],f:Fragment,offset={x:40,y:4
  const wires:Wire[]=[];
  for(const w of f.wires){
   const source=map.get(w.source),target=map.get(w.target);
-  if(source&&target&&!wires.some(x=>x.target===target&&x.port===w.port))wires.push({source,target,port:w.port});
+  if(source&&target&&!wires.some(x=>x.target===target&&x.port===w.port))wires.push({source,target,port:w.port,...(w.from?{from:w.from}:{})});
  }
  const added=f.notes.map(n=>({...n,id:noteId(),x:n.x+offset.x,y:n.y+offset.y}));
  return {logic:{...p,blocks:[...p.blocks,...blocks],wires:[...p.wires,...wires]},notes:[...notes,...added],ids:[...blocks.map(b=>b.id),...added.map(n=>n.id)]};

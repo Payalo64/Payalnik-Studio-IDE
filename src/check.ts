@@ -1,4 +1,5 @@
-import {generate,inputType,outputType,ports,type Kind,type Project} from './core';
+import {generate,type Kind,type Project} from './core';
+import {blockInType,blockOutType,blockPorts,checkMacro} from './macros';
 import {validateBoard,type BoardId} from './boards';
 import {localize} from './messages';
 import {tr} from './i18n';
@@ -18,13 +19,16 @@ export function checkProject(p:Project,board:BoardId,label:(k:Kind)=>string=k=>k
  for(const w of p.wires){
   const s=byId.get(w.source),t=byId.get(w.target);
   if(!s||!t){issues.push({level:'error',message:tr('З\'єднання веде до неіснуючого блока: {0}',shortId(s?w.target:w.source)),blockId:s?.id??t?.id});continue;}
-  if(!ports(t.kind).includes(w.port)){issues.push({level:'error',message:tr('{0}: немає входу «{1}»',name(t.id),w.port),blockId:t.id});continue;}
-  const out=outputType(s.kind),inp=inputType(t.kind);
+  const macros=p.macros??[];
+  if(!blockPorts(t,macros).includes(w.port)){issues.push({level:'error',message:tr('{0}: немає входу «{1}»',name(t.id),w.port),blockId:t.id});continue;}
+  const out=blockOutType(s,w.from??'out',macros),inp=blockInType(t,w.port,macros)??'bool';
   if(out===null)issues.push({level:'error',message:tr('{0} не має виходу, але з\'єднаний з {1}',name(s.id),name(t.id)),blockId:s.id});
   else if(out!==inp)issues.push({level:'error',message:tr('{0} → {1}: тип {2} не підходить до входу {3}',name(s.id),name(t.id),out.toUpperCase(),inp.toUpperCase()),blockId:t.id});
  }
- for(const b of p.blocks)for(const port of ports(b.kind))
+ for(const b of p.blocks)for(const port of blockPorts(b,p.macros))
   if(!p.wires.some(w=>w.target===b.id&&w.port===port))issues.push({level:'error',message:tr('{0}: вхід «{1}» не під\'єднано',name(b.id),port),blockId:b.id});
+ // Macros: each one's own contents, then (inside validateBoard and generate) the expanded scheme.
+ for(const m of p.macros??[])for(const message of checkMacro(m,p.macros??[]))issues.push({level:p.blocks.some(b=>b.kind==='macro'&&b.macro===m.id)?'error':'warning',message:tr('Макрос «{0}»: {1}',m.name,localize(message)),blockId:p.blocks.find(b=>b.kind==='macro'&&b.macro===m.id)?.id});
  try{for(const message of validateBoard(p,board))issues.push({level:'warning',message:localize(message)});}
  catch(e){issues.push({level:'error',message:localize(errorText(e)),blockId:blameBlock(p,e)});}
  if(!issues.some(i=>i.level==='error')){
@@ -36,8 +40,10 @@ export function checkProject(p:Project,board:BoardId,label:(k:Kind)=>string=k=>k
 const errorText=(e:unknown)=>e instanceof Error?e.message:String(e);
 /** Generator messages end with ": <id>" or ": <id>.<port>"; map that back to a block. */
 function blameBlock(p:Project,e:unknown):string|undefined{
- const m=/:\s*([A-Za-z][A-Za-z0-9_]*)(?:\.[A-Za-z]+)?\s*$/.exec(errorText(e));
+ const m=/:\s*([A-Za-z][A-Za-z0-9_]*)(?:\.[A-Za-z][A-Za-z0-9_]*)?\s*$/.exec(errorText(e));
  if(m&&p.blocks.some(b=>b.id===m[1]))return m[1];
+ // A block inside a macro is <instance>_<inner> after expansion: blame the macro block.
+ if(m){const inst=p.blocks.find(b=>b.kind==='macro'&&m[1].startsWith(b.id+'_'));if(inst)return inst.id;}
  const pin=/GPIO:?\s*(\d+)\s*$/.exec(errorText(e));
  return pin?p.blocks.find(b=>b.pin===Number(pin[1]))?.id:undefined;
 }

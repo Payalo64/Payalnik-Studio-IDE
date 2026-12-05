@@ -2,6 +2,7 @@ import type {Scenario} from './scenarios';
 import {debugCpp,projectSignature} from './debugFirmware';
 import {validateWeb,validateWebSecrets,webPanelCpp,type WebPanel,type WebSecrets} from './webPanel';
 import {bleFirmware,validateBle,validateBlePasskey,type BlePanel} from './ble';
+import {expandMacros,isMacroKind,type MacroDef,type MacroKind} from './macros';
 import {isSensor,sensors,sensorCpp,type SensorKind} from './sensors';
 import {pidConfig,pidCpp,pidRuntime,type PIDConfig} from './pid';
 import {isSignal,isThreshold,signalBlocks,signalCpp,type SignalKind} from './signalBlocks';
@@ -18,20 +19,23 @@ export const I2C_PORT_BITS=['d0','d1','d2','d3','d4','d5','d6','d7'];
 import {isLinkKind,linkFirmware,validateLinkBlocks,type LinkConfig,type LinkKind} from './link';
 import {isModbusKind,modbusFirmware,validateModbusBlocks,type ModbusConfig,type ModbusKind} from './modbus';
 import {isVarKind,varKinds,fits,validateVariables,varHelpers,varGlobals,varSnapshots,varBlockCpp,type VarKind,type Variable} from './variables';
-export type Kind = SensorKind|VarKind|PeripheralKind|LinkKind|ModbusKind|'pid'|'counterUD'|SignalKind|StatefulKind|ExtraKind| 'input'|'output'|'constant'|'not'|'and'|'or'|'xor'|'adc'|'number'|'add'|'subtract'|'multiply'|'greater'|'pwm'|'timer'|'counter'|'uiBool'|'uiNumber'|'i2cRead'|'i2cPort'|'i2cText';
-export type Block = {id:string; kind:Kind; pin:number; value:boolean; number?:number; interval?:number; widget?:string; pid?:PIDConfig; variable?:string; pins?:Record<string,number>; color?:string; device?:string; measurement?:string; screen?:ScreenText; x:number; y:number};
-export type Wire = {source:string; target:string; port:string};
-export type Project = {version:1; blocks:Block[]; wires:Wire[]; variables?:Variable[]; i2c?:I2cConfig; displays?:TftDisplay[]; scenarios?:Scenario[]; web?:WebPanel; ble?:BlePanel; link?:LinkConfig; modbus?:ModbusConfig};
+export type Kind = MacroKind|SensorKind|VarKind|PeripheralKind|LinkKind|ModbusKind|'pid'|'counterUD'|SignalKind|StatefulKind|ExtraKind| 'input'|'output'|'constant'|'not'|'and'|'or'|'xor'|'adc'|'number'|'add'|'subtract'|'multiply'|'greater'|'pwm'|'timer'|'counter'|'uiBool'|'uiNumber'|'i2cRead'|'i2cPort'|'i2cText';
+export type Block = {id:string; kind:Kind; pin:number; value:boolean; number?:number; interval?:number; widget?:string; pid?:PIDConfig; variable?:string; pins?:Record<string,number>; color?:string; device?:string; measurement?:string; screen?:ScreenText; macro?:string; port?:string; x:number; y:number};
+/** `from` names the output of a macro block (other blocks have one output). */
+export type Wire = {source:string; target:string; port:string; from?:string};
+export type Project = {version:1; blocks:Block[]; wires:Wire[]; variables?:Variable[]; i2c?:I2cConfig; displays?:TftDisplay[]; scenarios?:Scenario[]; web?:WebPanel; ble?:BlePanel; macros?:MacroDef[]; link?:LinkConfig; modbus?:ModbusConfig};
 /** Minimum period between two reads of one I²C measurement block, ms. */
 export const I2C_MIN_INTERVAL=10;
-export const ports=(kind:Kind):string[]=>kind==='linkSend'||kind==='mbWrite'?['a']:isLinkKind(kind)||isModbusKind(kind)?[]:kind==='i2cPort'?I2C_PORT_BITS:kind==='i2cText'?['a']:isPeripheral(kind)?peripherals[kind].ports:isVarKind(kind)?(varKinds[kind].read?[]:['a']):kind==='pid'?['a','b']:kind==='counterUD'?['a','b','reset']:isSignal(kind)?['a'].slice(0,signalBlocks[kind].arity):isStateful(kind)?['a','b'].slice(0,statefulBlocks[kind].arity):isExtra(kind)?(extraBlocks[kind].arity===2?['a','b']:['a']):['and','or','xor','add','subtract','multiply','greater'].includes(kind)?['a','b']:['not','output','pwm','timer','counter'].includes(kind)?['a']:[];
+export const ports=(kind:Kind):string[]=>kind==='macroOut'?['a']:kind==='macro'||kind==='macroIn'?[]:kind==='linkSend'||kind==='mbWrite'?['a']:isLinkKind(kind)||isModbusKind(kind)?[]:kind==='i2cPort'?I2C_PORT_BITS:kind==='i2cText'?['a']:isPeripheral(kind)?peripherals[kind].ports:isVarKind(kind)?(varKinds[kind].read?[]:['a']):kind==='pid'?['a','b']:kind==='counterUD'?['a','b','reset']:isSignal(kind)?['a'].slice(0,signalBlocks[kind].arity):isStateful(kind)?['a','b'].slice(0,statefulBlocks[kind].arity):isExtra(kind)?(extraBlocks[kind].arity===2?['a','b']:['a']):['and','or','xor','add','subtract','multiply','greater'].includes(kind)?['a','b']:['not','output','pwm','timer','counter'].includes(kind)?['a']:[];
 export const usesPin=(k:Kind)=>isSensor(k)||['input','output','adc','pwm'].includes(k);
-export const outputType=(k:Kind):'bool'|'number'|null=>k==='linkSend'||k==='mbWrite'?null:k==='linkRecv'||k==='mbRead'?'number':k==='linkAlive'||k==='mbOk'?'bool':k==='i2cPort'||k==='i2cText'?null:isPeripheral(k)?peripherals[k].output:isVarKind(k)?(varKinds[k].read?varKinds[k].signal:null):isSensor(k)||k==='pid'||k==='counterUD'?'number':isSignal(k)?'number':isExtra(k)?extraBlocks[k].output:['output','pwm'].includes(k)?null:['adc','number','add','subtract','multiply','counter','uiNumber','i2cRead'].includes(k)?'number':'bool';
+export const outputType=(k:Kind):'bool'|'number'|null=>isMacroKind(k)?null:k==='linkSend'||k==='mbWrite'?null:k==='linkRecv'||k==='mbRead'?'number':k==='linkAlive'||k==='mbOk'?'bool':k==='i2cPort'||k==='i2cText'?null:isPeripheral(k)?peripherals[k].output:isVarKind(k)?(varKinds[k].read?varKinds[k].signal:null):isSensor(k)||k==='pid'||k==='counterUD'?'number':isSignal(k)?'number':isExtra(k)?extraBlocks[k].output:['output','pwm'].includes(k)?null:['adc','number','add','subtract','multiply','counter','uiNumber','i2cRead'].includes(k)?'number':'bool';
 export const inputType=(k:Kind)=>k==='i2cText'||k==='linkSend'||k==='mbWrite'?'number':isPeripheral(k)?peripherals[k].input:isVarKind(k)?varKinds[k].signal:k==='pid'?'number':isSignal(k)?'number':isExtra(k)?extraBlocks[k].input:['add','subtract','multiply','greater','pwm'].includes(k)?'number':'bool';
 export const empty=():Project=>({version:1,blocks:[],wires:[]});
 export type GenerateHooks={includes?:string[]; globals?:string[]; setup?:string[]; loop?:string[]; uiInputs?:Record<string,string>; debug?:boolean; web?:WebSecrets};
-export function generate(p:Project,hooks:GenerateHooks={}):string {
- if(p.version!==1||!Array.isArray(p.blocks)||!Array.isArray(p.wires)) throw Error('Invalid project');
+export function generate(project:Project,hooks:GenerateHooks={}):string {
+ if(project.version!==1||!Array.isArray(project.blocks)||!Array.isArray(project.wires)) throw Error('Invalid project');
+ // Macro blocks become copies of their contents (ids <block>_<inner>); see macros.ts.
+ const p=expandMacros(project);
  const map=new Map<string,Block>(), pins=new Map<number,Block[]>();
  for(const b of p.blocks){
   // Generated C++ names are <prefix>_<id>: a sensor or PID block with id "t" would declare time_t, sensor_t or pid_t.
