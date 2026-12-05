@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- DFPlayer Mini MP3 block without a library: the track number input plays the N-th file on change (0 = stop), volume 0–30, output TRUE while BUSY is low. Commands are sent at 9600 8N1 by a bit-banged TX on any GPIO (no SoftwareSerial / UART conflicts on any core), after the player's ~1.5 s boot; frames were checked against the DFPlayer manual and decoded back from the generated sender on a host.
 - Fixes from the first hands-on test of 0.9.6 on Windows:
   - the I²C sidebar section no longer breaks the sidebar layout (it inherited the page `section` flex rule); sidebar is 210 px wide;
   - a new I²C bus starts on free pins (default pair when free, otherwise a free pair; I2C0 pairs on Pico; never on SPI pins);

@@ -7,7 +7,7 @@
  * rest, including TM1637, MAX7219, HX711 and the ESP32 servo (LEDC), are driven directly.
  */
 export type PinMode='in'|'out';
-export type PeripheralKind='buzzer'|'hcsr04'|'encoder'|'stepper'|'servo'|'ws2812'|'tm1637'|'max7219'|'pir'|'hx711'|'uln2003'|'hc595'|'rfid'|'sdlog';
+export type PeripheralKind='buzzer'|'hcsr04'|'encoder'|'stepper'|'servo'|'ws2812'|'tm1637'|'max7219'|'pir'|'hx711'|'uln2003'|'hc595'|'rfid'|'sdlog'|'dfplayer';
 export type Role={role:string;label:string;mode:PinMode};
 type Param={field:'number'|'interval';label:string;min:number;max:number;default:number};
 type Def={label:string;roles:Role[];ports:string[];input:'bool'|'number';output:'bool'|'number'|null;spi?:boolean;param?:Param;note?:string;color?:boolean;limit?:number};
@@ -26,6 +26,7 @@ export const peripherals:Record<PeripheralKind,Def>={
  uln2003:{label:'28BYJ-48 ULN2003',roles:[{role:'in1',label:'IN1',mode:'out'},{role:'in2',label:'IN2',mode:'out'},{role:'in3',label:'IN3',mode:'out'},{role:'in4',label:'IN4',mode:'out'}],ports:['a'],input:'number',output:'number',param:{field:'number',label:'Швидкість, напівкроків/с',min:1,max:1000,default:500},note:'Напівкроковий режим: 4096 напівкроків на оберт вала. Котушки знеструмлюються, коли ціль досягнута. Живлення двигуна 5 В окремо від плати.'},
  rfid:{label:'RFID MFRC522',roles:[{role:'cs',label:'SDA/CS',mode:'out'},{role:'rst',label:'RST',mode:'out'}],ports:[],input:'bool',output:'number',spi:true,limit:2,param:{field:'interval',label:'Утримання UID після зняття картки, мс',min:100,max:60000,default:1000},note:'Вихід — перші 4 байти UID картки як ціле число (0 — картки немає). Живлення 3,3 В! MOSI/MISO/SCK — апаратна шина SPI плати.'},
  sdlog:{label:'SD ЖУРНАЛ CSV',roles:[{role:'cs',label:'CS',mode:'out'}],ports:['a','b','c','d'],input:'number',output:'bool',spi:true,limit:1,param:{field:'interval',label:'Період запису, мс',min:100,max:3600000,default:1000},note:'Дописує рядок «ms,a,b,c,d» у /LOG.CSV (FAT32) з указаним періодом; файл закривається після кожного запису. Вихід TRUE — картка працює. MOSI/MISO/SCK — апаратна шина SPI плати.'},
+ dfplayer:{label:'MP3 DFPlayer',roles:[{role:'tx',label:'TX → RX',mode:'out'},{role:'busy',label:'BUSY',mode:'in'}],ports:['a'],input:'number',output:'bool',limit:1,param:{field:'number',label:'Гучність 0–30',min:0,max:30,default:20},note:'Вхід — номер треку: зміна на N>0 запускає N-й файл картки (порядок запису на FAT32), 0 — стоп. Вихід TRUE, поки плеєр грає (BUSY). TX плати → RX плеєра; для 5-вольтових плат — через резистор 1 кОм. Плеєру потрібно ~1,5 с після ввімкнення.'},
  hc595:{label:'74HC595 ×8',roles:[{role:'ds',label:'DS',mode:'out'},{role:'shcp',label:'SH_CP',mode:'out'},{role:'stcp',label:'ST_CP',mode:'out'}],ports:['d0','d1','d2','d3','d4','d5','d6','d7'],input:'bool',output:null,note:'Входи d0–d7 → виходи Q0–Q7; регістр оновлюється лише при зміні. Один регістр без каскаду; OE на GND, MR на VCC.'},
 };
 export const isPeripheral=(k:string):k is PeripheralKind=>Object.hasOwn(peripherals,k);
@@ -184,6 +185,36 @@ const SD_MODE=`#if defined(ARDUINO_ARCH_ESP32)
 #else
 #define STUDIO_SD_APPEND FILE_WRITE
 #endif`;
+/** DFPlayer Mini serial commands, 9600 8N1, sent by a bit-banged TX so any GPIO works on every core. */
+export const DF_PLAY=0x03,DF_VOLUME=0x06,DF_STOP=0x16,DF_READY_MS=1500;
+export function dfFrame(cmd:number,arg:number):number[]{
+ const f=[0x7e,0xff,0x06,cmd,0x00,(arg>>8)&0xff,arg&0xff];
+ const sum=(0x10000-f.slice(1).reduce((a,b)=>a+b,0))&0xffff;
+ return [...f,sum>>8,sum&0xff,0xef];
+}
+const RT_DFPLAYER=`#if defined(ARDUINO_ARCH_AVR)
+#define STUDIO_DF_BIT 100
+#else
+#define STUDIO_DF_BIT 104
+#endif
+struct StudioDFPlayer {
+  uint8_t tx;
+  void begin(uint8_t p) { tx = p; pinMode(tx, OUTPUT); digitalWrite(tx, HIGH); }
+  void put(uint8_t b) {
+    noInterrupts();
+    digitalWrite(tx, LOW); delayMicroseconds(STUDIO_DF_BIT);
+    for (uint8_t i = 0; i < 8; i++) { digitalWrite(tx, (b >> i) & 1 ? HIGH : LOW); delayMicroseconds(STUDIO_DF_BIT); }
+    digitalWrite(tx, HIGH);
+    interrupts();
+    delayMicroseconds(STUDIO_DF_BIT);
+  }
+  void cmd(uint8_t c, uint16_t arg) {
+    uint8_t f[10] = {0x7E, 0xFF, 0x06, c, 0x00, (uint8_t)(arg >> 8), (uint8_t)arg, 0, 0, 0xEF};
+    uint16_t sum = 0; for (uint8_t i = 1; i < 7; i++) sum += f[i];
+    sum = (uint16_t)(0 - sum); f[7] = (uint8_t)(sum >> 8); f[8] = (uint8_t)sum;
+    for (uint8_t i = 0; i < 10; i++) put(f[i]);
+  }
+};`;
 const rgb=(c:string)=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));
 
 export function peripheralCpp(b:PinBlock,arg:(port:string)=>string,index=0,pwmPins=0):{globals:string[];setup:string[];body:string;includes?:string[];runtime?:string;spi?:boolean}{
@@ -200,6 +231,8 @@ export function peripheralCpp(b:PinBlock,arg:(port:string)=>string,index=0,pwmPi
   case 'sdlog':{const row=['a','b','c','d'].map(k=>' f.print(\',\'); f.print('+arg(k)+', 3);').join('');return {spi:true,includes:['#include <SD.h>'],runtime:SD_MODE,globals:['static bool sd_ok_'+id+' = false;','static bool sd_s_'+id+' = false;','static uint32_t sd_t_'+id+' = 0;'],
    setup:['  sd_ok_'+id+' = SD.begin('+p.cs+');','  if (sd_ok_'+id+') { File f = SD.open("/LOG.CSV", STUDIO_SD_APPEND); if (f) { if (f.size() == 0) f.println("ms,a,b,c,d"); f.close(); } else sd_ok_'+id+' = false; }'],
    body:'  if (sd_ok_'+id+' && (!sd_s_'+id+' || (uint32_t)(studio_now - sd_t_'+id+') >= '+b.interval+'UL)) { sd_s_'+id+' = true; sd_t_'+id+' = studio_now; File f = SD.open("/LOG.CSV", STUDIO_SD_APPEND); if (f) { f.print((unsigned long)studio_now);'+row+' f.println(); f.close(); } else sd_ok_'+id+' = false; }\n  bool v_'+id+' = sd_ok_'+id+';'};}
+  case 'dfplayer':return {runtime:RT_DFPLAYER,globals:['static StudioDFPlayer df_'+id+';','static bool df_ready_'+id+' = false;','static int32_t df_sent_'+id+' = 0;'],setup:['  df_'+id+'.begin('+p.tx+');','  pinMode('+p.busy+', INPUT);'],
+   body:'  { if (!df_ready_'+id+' && studio_now >= '+DF_READY_MS+'UL) { df_ready_'+id+' = true; df_'+id+'.cmd(0x06, '+b.number+'); }\n    int32_t want = studio_to_int('+arg('a')+'); if (want < 0) want = 0; if (want > 2999) want = 2999;\n    if (df_ready_'+id+' && want != df_sent_'+id+') { df_sent_'+id+' = want; if (want > 0) df_'+id+'.cmd(0x03, (uint16_t)want); else df_'+id+'.cmd(0x16, 0); } }\n  bool v_'+id+' = digitalRead('+p.busy+') == LOW;'};
   case 'pir':return {globals:[],setup:['  pinMode('+p.out+', INPUT);'],body:'  bool v_'+id+' = digitalRead('+p.out+') == HIGH;'};
   case 'hx711':return {runtime:RT_HX711,globals:['static StudioHX711 hx_'+id+';','static int32_t hx_off_'+id+' = 0;'],setup:['  hx_'+id+'.begin('+p.dout+', '+p.sck+');'],
    body:'  hx_'+id+'.poll();\n  if ('+arg('tare')+' && hx_'+id+'.ok) hx_off_'+id+' = hx_'+id+'.raw;\n  double v_'+id+' = hx_'+id+'.ok ? (double)(hx_'+id+'.raw - hx_off_'+id+') / '+b.number+'.0 : 0.0;'};
@@ -229,6 +262,7 @@ export function simulatePeripheral(b:PinBlock,s:PeripheralState,input:(port:stri
   case 'tm1637':case 'max7219':return Number(input('a'));
   case 'buzzer':return Boolean(input('a'));
   case 'pir':return external===true;
+  case 'dfplayer':{s.pos+=delta;const n=Number(input('a')),want=Number.isFinite(n)?Math.max(0,Math.min(2999,n<0?-Math.round(-n):Math.round(n))):0;if(s.pos>=DF_READY_MS)s.last=want;return s.pos>=DF_READY_MS&&s.last>0&&external!==false;}
   case 'rfid':{const uid=typeof external==='number'&&Number.isInteger(external)&&external>0&&external<=0xffffffff?external:0;if(uid){s.last=uid;s.base=0;}else if(s.last>0){s.base+=delta;if(s.base>=b.interval!)s.last=-1;}return Math.max(0,s.last);}
   case 'sdlog':return external!==false;
   case 'hx711':{const load=typeof external==='number'&&Number.isFinite(external)?external:0;if(input('tare'))s.base=load;return load-s.base;}
