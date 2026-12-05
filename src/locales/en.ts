@@ -170,6 +170,7 @@ export const EN:Record<string,string>={
  "ЗВ'ЯЗОК Є":"LINK OK",
  "ЗВ'ЯЗОК ▸ NUM":"LINK ▸ NUM",
  "ЗВ'ЯЗОК ◂ NUM":"LINK ◂ NUM",
+ "Завантажити для Windows":"Download for Windows",
  "Заголовок":"Title",
  "Задати":"Set",
  "Закрити":"Close",
