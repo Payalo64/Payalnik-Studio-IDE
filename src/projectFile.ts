@@ -5,6 +5,7 @@ import {isKind} from './kinds';
 import {validateI2cConfig} from './i2cBus';
 import {validateTftDisplays} from './tftDisplays';
 import {validateVariables} from './variables';
+import {validateScenarios} from './scenarios';
 
 /** A free-text comment placed on the FBD canvas; it never reaches the firmware. */
 export type Note={id:string;text:string;x:number;y:number;w:number};
@@ -34,6 +35,7 @@ export function validateLogic(q:unknown):Project{
  validateVariables(q.variables);
  if(q.i2c!==undefined)validateI2cConfig(q.i2c);
  validateTftDisplays(q.displays);
+ validateScenarios(q.scenarios);
  return q as unknown as Project;
 }
 

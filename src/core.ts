@@ -1,3 +1,4 @@
+import type {Scenario} from './scenarios';
 import {isSensor,sensors,sensorCpp,type SensorKind} from './sensors';
 import {pidConfig,pidCpp,pidRuntime,type PIDConfig} from './pid';
 import {isSignal,isThreshold,signalBlocks,signalCpp,type SignalKind} from './signalBlocks';
@@ -15,7 +16,7 @@ import {isVarKind,varKinds,fits,validateVariables,varHelpers,varGlobals,varSnaps
 export type Kind = SensorKind|VarKind|PeripheralKind|'pid'|'counterUD'|SignalKind|StatefulKind|ExtraKind| 'input'|'output'|'constant'|'not'|'and'|'or'|'xor'|'adc'|'number'|'add'|'subtract'|'multiply'|'greater'|'pwm'|'timer'|'counter'|'uiBool'|'uiNumber'|'i2cRead'|'i2cPort'|'i2cText';
 export type Block = {id:string; kind:Kind; pin:number; value:boolean; number?:number; interval?:number; widget?:string; pid?:PIDConfig; variable?:string; pins?:Record<string,number>; color?:string; device?:string; measurement?:string; screen?:ScreenText; x:number; y:number};
 export type Wire = {source:string; target:string; port:string};
-export type Project = {version:1; blocks:Block[]; wires:Wire[]; variables?:Variable[]; i2c?:I2cConfig; displays?:TftDisplay[]};
+export type Project = {version:1; blocks:Block[]; wires:Wire[]; variables?:Variable[]; i2c?:I2cConfig; displays?:TftDisplay[]; scenarios?:Scenario[]};
 /** Minimum period between two reads of one I²C measurement block, ms. */
 export const I2C_MIN_INTERVAL=10;
 export const ports=(kind:Kind):string[]=>kind==='i2cPort'?I2C_PORT_BITS:kind==='i2cText'?['a']:isPeripheral(kind)?peripherals[kind].ports:isVarKind(kind)?(varKinds[kind].read?[]:['a']):kind==='pid'?['a','b']:kind==='counterUD'?['a','b','reset']:isSignal(kind)?['a'].slice(0,signalBlocks[kind].arity):isStateful(kind)?['a','b'].slice(0,statefulBlocks[kind].arity):isExtra(kind)?(extraBlocks[kind].arity===2?['a','b']:['a']):['and','or','xor','add','subtract','multiply','greater'].includes(kind)?['a','b']:['not','output','pwm','timer','counter'].includes(kind)?['a']:[];
