@@ -1,6 +1,7 @@
 import type {Block,Project} from './core';
 import {isSensor,sensors,type SensorKind} from './sensors';
 import type {Signal} from './simulator';
+import {isPeripheral,peripheralPins,HCSR04_MIN_CM,HCSR04_MAX_CM,type PeripheralKind} from './peripherals';
 
 /**
  * Virtual test bench: the parts that stand in for real hardware during simulation, derived from
@@ -13,7 +14,11 @@ export type StandPart=
  |{kind:'pot';id:string;pin:number;blockId:string;max:number}
  |{kind:'led';id:string;pin:number;blockId:string}
  |{kind:'pwm';id:string;pin:number;blockId:string}
- |{kind:'sensor';id:string;pin:number;model:string;element:'wokwi-dht22'|'wokwi-ds18b20';channels:SensorChannel[]};
+ |{kind:'sensor';id:string;pin:number;model:string;element:'wokwi-dht22'|'wokwi-ds18b20';channels:SensorChannel[]}
+ |{kind:'distance';id:string;pin:number;blockId:string;min:number;max:number}
+ |{kind:'encoder';id:string;pin:number;blockId:string}
+ |{kind:'buzzer';id:string;pin:number;blockId:string}
+ |{kind:'stepper';id:string;pin:number;blockId:string};
 
 const LED_COLORS=['red','green','yellow','blue','orange','white'];
 export const ledColor=(index:number)=>LED_COLORS[index%LED_COLORS.length];
@@ -21,13 +26,18 @@ export const ledColor=(index:number)=>LED_COLORS[index%LED_COLORS.length];
 export function standParts(p:Project):{inputs:StandPart[];outputs:StandPart[]}{
  const inputs:StandPart[]=[],outputs:StandPart[]=[];
  const bySensorPin=new Map<number,Extract<StandPart,{kind:'sensor'}>>();
- const sorted=[...p.blocks].sort((a,b)=>a.pin-b.pin||a.id.localeCompare(b.id));
+ const pinOf=(b:Block)=>isPeripheral(b.kind)?Math.min(...peripheralPins(b as Block&{kind:PeripheralKind}).map(x=>x.pin)):b.pin;
+ const sorted=[...p.blocks].sort((a,b)=>pinOf(a)-pinOf(b)||a.id.localeCompare(b.id));
  for(const b of sorted){
   switch(b.kind){
    case 'input':inputs.push({kind:'button',id:b.id,pin:b.pin,blockId:b.id});break;
    case 'adc':inputs.push({kind:'pot',id:b.id,pin:b.pin,blockId:b.id,max:4095});break;
    case 'output':outputs.push({kind:'led',id:b.id,pin:b.pin,blockId:b.id});break;
    case 'pwm':outputs.push({kind:'pwm',id:b.id,pin:b.pin,blockId:b.id});break;
+   case 'hcsr04':inputs.push({kind:'distance',id:b.id,pin:pinOf(b),blockId:b.id,min:HCSR04_MIN_CM,max:HCSR04_MAX_CM});break;
+   case 'encoder':inputs.push({kind:'encoder',id:b.id,pin:pinOf(b),blockId:b.id});break;
+   case 'buzzer':outputs.push({kind:'buzzer',id:b.id,pin:pinOf(b),blockId:b.id});break;
+   case 'stepper':outputs.push({kind:'stepper',id:b.id,pin:pinOf(b),blockId:b.id});break;
    default:
     if(isSensor(b.kind))addSensor(b,b.kind,bySensorPin,inputs);
   }

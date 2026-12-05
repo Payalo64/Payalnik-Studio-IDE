@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Peripheral blocks with named pin roles and no third-party libraries: buzzer (tone, frequency), HC-SR04 ultrasonic ranger (TRIG/ECHO, period, 2–400 cm), KY-040 rotary encoder (CLK/DT, reset input, quadrature decoding), STEP/DIR stepper driver (target position in, current position out, speed in steps/s). Pins are auto-assigned from free board GPIO, validated per role (outputs never on input-only pins), with warnings for 5 V ECHO on 3.3 V boards and Timer2 use by tone() on AVR. All four run in the simulator and on the virtual stand, and compile in the hardware smoke builds.
 - Virtual stand in the simulator, built automatically from the scheme: buttons (momentary or latched) for digital inputs, potentiometers for ADC, LEDs for outputs, dimmed LEDs for PWM, DHT/DS18B20 with temperature and humidity sliders. Parts are Wokwi elements (`@wokwi/elements`, MIT); the input list stays available under «Входи списком».
 - Project variables BOOL / INT / REAL with initial values; read and write blocks; reads see the start-of-cycle value, writes apply from the next cycle, one writer per variable — identical in simulator and firmware. INT is int32 (rounded half away from zero, saturated). Variables are shown live in the simulator and compiled in the hardware smoke builds.
 - Editor: undo/redo (Ctrl+Z / Ctrl+Y) for the scheme, screens and notes; drags and typing merge into one step.

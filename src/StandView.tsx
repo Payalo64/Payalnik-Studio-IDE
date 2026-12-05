@@ -43,11 +43,19 @@ export function StandView({project,board,inputs,setInput,frame}:{project:Project
     <WokwiPart tag={part.element} label={part.model+' GPIO '+part.pin}/>
     {part.channels.map(c=>{const v=Number(inputs[c.blockId]??sensorDefault(c));return <label key={c.blockId} className="stand-slider">{c.quantity==='humidity'?'Вологість':'Температура'} <b className="mono">{v} {c.unit}</b>
      <input type="range" min={c.min} max={c.max} step={0.5} value={v} onChange={e=>setInput(c.blockId,Number(e.target.value))}/></label>;})}</>;
+   case 'distance':{const v=Number(inputs[part.blockId]??100);return <>
+    <WokwiPart tag="wokwi-hc-sr04" label={'HC-SR04 GPIO '+part.pin}/>
+    <label className="stand-slider">Відстань <b className="mono">{v} см</b><input type="range" min={part.min} max={part.max} value={v} onChange={e=>setInput(part.blockId,Number(e.target.value))}/></label></>;}
+   case 'encoder':{const v=Number(inputs[part.blockId]??0);return <>
+    <WokwiPart tag="wokwi-ky-040" label={'Енкодер GPIO '+part.pin}/>
+    <button aria-label="Повернути проти годинникової стрілки" onClick={()=>setInput(part.blockId,v-1)}>⟲</button><button aria-label="Повернути за годинниковою стрілкою" onClick={()=>setInput(part.blockId,v+1)}>⟳</button><span className="stand-state mono">{Number(value(part.blockId)??0)}</span></>;}
    default:return null;
   }
  };
  const output=(part:StandPart,i:number)=>{
   if(part.kind==='led'){const on=asBool(value(part.blockId));return <><WokwiPart tag="wokwi-led" label={'Світлодіод GPIO '+part.pin+(on?' увімкнено':' вимкнено')} props={{color:ledColor(i),value:on}}/><span className={'stand-state'+(on?' on':'')}>{on?'УВІМК':'ВИМК'}</span></>;}
+  if(part.kind==='buzzer'){const on=asBool(value(part.blockId));return <><WokwiPart tag="wokwi-buzzer" label={'Зумер GPIO '+part.pin+(on?' звучить':' тихо')} props={{hasSignal:on}}/><span className={'stand-state'+(on?' on':'')}>{on?'звучить':'тихо'}</span></>;}
+  if(part.kind==='stepper'){return <><WokwiPart tag="wokwi-stepper-motor" label={'Кроковий двигун GPIO '+part.pin}/><span className="stand-state mono">позиція {Number(value(part.blockId)??0)} кроків</span></>;}
   if(part.kind==='pwm'){const d=duty(value(part.blockId));return <><WokwiPart tag="wokwi-led" label={'ШІМ GPIO '+part.pin+' '+Math.round(d*100)+'%'} props={{color:ledColor(i),value:d>0,brightness:d}}/><span className="stand-state mono">ШІМ {Math.round(d*100)} %</span></>;}
   return null;
  };

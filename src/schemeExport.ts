@@ -1,6 +1,7 @@
 import {outputType,ports,usesPin,type Kind,type Project} from './core';
 import type {Note} from './projectFile';
 import {BLOCK_W,blockHeight} from './arrange';
+import {isPeripheral,peripheralPins,type PeripheralKind} from './peripherals';
 
 const esc=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]!));
 const WIRE={bool:'#2f9e44',number:'#e8590c'} as const;
@@ -37,7 +38,7 @@ export function schemeToSvg(p:Project,notes:Note[],label:(k:Kind)=>string=k=>k,t
   out.push(`<path d="M${x1} ${y1} C${x1+dx} ${y1} ${x2-dx} ${y2} ${x2} ${y2}" fill="none" stroke="${WIRE[outputType(s.kind)??'bool']}" stroke-width="2"/>`);
  }
  for(const b of p.blocks){
-  const bh=blockHeight(b.kind),detail=usesPin(b.kind)?'GPIO '+b.pin:b.kind==='constant'?String(b.value):b.kind==='number'?String(b.number??0):b.variable??'';
+  const bh=blockHeight(b.kind),detail=usesPin(b.kind)?'GPIO '+b.pin:b.kind==='constant'?String(b.value):b.kind==='number'?String(b.number??0):isPeripheral(b.kind)?peripheralPins(b as typeof b&{kind:PeripheralKind}).map(x=>x.role.label+' '+x.pin).join(' '):b.variable??'';
   out.push(`<g><rect x="${b.x}" y="${b.y}" width="${BLOCK_W}" height="${bh}" rx="6" fill="#eef6f8" stroke="#2b6f80"/>`,
    `<text x="${b.x+10}" y="${b.y+18}" font-size="12" font-weight="600" fill="#101722">${esc(label(b.kind))}</text>`);
   if(detail)out.push(`<text x="${b.x+BLOCK_W-10}" y="${b.y+18}" font-size="10" text-anchor="end" fill="#4a5a6c">${esc(detail)}</text>`);

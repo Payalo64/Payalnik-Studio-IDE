@@ -4,6 +4,7 @@ import {isSignal,signalBlocks,freshSignal,type SignalState} from './signalBlocks
 import {isStateful,statefulBlocks,freshState,type RuntimeState} from './statefulBlocks';
 import {extraBlocks,isExtra,finiteOrZero} from './extraBlocks';
 import {generate,ports,type Project,type Block} from './core';
+import {isPeripheral,simulatePeripheral,freshPeripheral,type PeripheralKind,type PeripheralState} from './peripherals';
 import {isVarKind,varKinds,coerce,validateVariables,type Variable} from './variables';
 export type Signal=boolean|number;
 export type Frame={time:number;values:Record<string,Signal>;variables?:Record<string,Signal>};
@@ -19,6 +20,7 @@ export class Simulator {
  private states=new Map<string,RuntimeState>();
  private time=0;
  private varDefs:Variable[]=[];
+ private periph=new Map<string,PeripheralState>();
  private vars=new Map<string,Signal>();
  constructor(project:Project){
   const p=structuredClone(project);
@@ -31,7 +33,7 @@ export class Simulator {
   this.varDefs=validateVariables(p.variables);
   this.resetVariables();
  }
- reset(){this.time=0;this.timers.clear();this.counters.clear();this.states.clear();this.signalStates.clear();this.pids.clear();this.upDown.clear();this.resetVariables();}
+ reset(){this.time=0;this.timers.clear();this.counters.clear();this.states.clear();this.signalStates.clear();this.pids.clear();this.upDown.clear();this.periph.clear();this.resetVariables();}
  private resetVariables(){this.vars=new Map(this.varDefs.map(v=>[v.name,v.initial]));}
  /** Values every variable holds now (after the last step). */
  variables():Record<string,Signal>{return Object.fromEntries(this.vars);}
@@ -46,7 +48,7 @@ export class Simulator {
    const external=Object.hasOwn(inputs,b.id)?inputs[b.id]:undefined;
    const analog=(max:number)=>typeof external==='number'&&Number.isFinite(external)?clamp(external,max):0;
    let v:Signal=false;
-   if(isVarKind(b.kind)){const def=this.varDefs.find(d=>d.name===b.variable)!;if(varKinds[b.kind].read)v=start.get(def.name)!;else{v=coerce(def.type,arg('a'));this.vars.set(def.name,v);}}else if(isSensor(b.kind)){const d=sensors[b.kind];v=typeof external==='number'&&Number.isFinite(external)?Math.max(d.min,Math.min(d.max,external)):Math.max(0,d.min);}else if(b.kind==='pid'){const s=this.pids.get(b.id)??freshPID();v=pidStep(s,n('a'),n('b'),this.time,b.interval!,pidConfig(b.pid));this.pids.set(b.id,s);}else if(b.kind==='counterUD'){const s=this.upDown.get(b.id)??{up:false,down:false,count:0};const up=Boolean(arg('a')),down=Boolean(arg('b'));if(arg('reset'))s.count=0;else if((up&&!s.up)!==(down&&!s.down))s.count=Math.max(-2147483648,Math.min(2147483647,s.count+(up&&!s.up?1:-1)));s.up=up;s.down=down;v=s.count;this.upDown.set(b.id,s);}else if(isSignal(b.kind)){const state=this.signalStates.get(b.id)??freshSignal();v=finiteOrZero(signalBlocks[b.kind].evaluate(n('a'),state,this.time,b.interval!));this.signalStates.set(b.id,state);}else if(isStateful(b.kind)){const state=this.states.get(b.id)??freshState();v=statefulBlocks[b.kind].evaluate(Boolean(arg('a')),Boolean(arg('b')),state,this.time,b.interval??1);this.states.set(b.id,state);}else if(isExtra(b.kind)){v=extraBlocks[b.kind].evaluate(arg('a'),arg('b'));if(typeof v==='number')v=finiteOrZero(v);}else switch(b.kind){
+   if(isPeripheral(b.kind)){const s=this.periph.get(b.id)??freshPeripheral();v=simulatePeripheral(b as Block&{kind:PeripheralKind},s,port=>arg(port),external,delta);this.periph.set(b.id,s);}else if(isVarKind(b.kind)){const def=this.varDefs.find(d=>d.name===b.variable)!;if(varKinds[b.kind].read)v=start.get(def.name)!;else{v=coerce(def.type,arg('a'));this.vars.set(def.name,v);}}else if(isSensor(b.kind)){const d=sensors[b.kind];v=typeof external==='number'&&Number.isFinite(external)?Math.max(d.min,Math.min(d.max,external)):Math.max(0,d.min);}else if(b.kind==='pid'){const s=this.pids.get(b.id)??freshPID();v=pidStep(s,n('a'),n('b'),this.time,b.interval!,pidConfig(b.pid));this.pids.set(b.id,s);}else if(b.kind==='counterUD'){const s=this.upDown.get(b.id)??{up:false,down:false,count:0};const up=Boolean(arg('a')),down=Boolean(arg('b'));if(arg('reset'))s.count=0;else if((up&&!s.up)!==(down&&!s.down))s.count=Math.max(-2147483648,Math.min(2147483647,s.count+(up&&!s.up?1:-1)));s.up=up;s.down=down;v=s.count;this.upDown.set(b.id,s);}else if(isSignal(b.kind)){const state=this.signalStates.get(b.id)??freshSignal();v=finiteOrZero(signalBlocks[b.kind].evaluate(n('a'),state,this.time,b.interval!));this.signalStates.set(b.id,state);}else if(isStateful(b.kind)){const state=this.states.get(b.id)??freshState();v=statefulBlocks[b.kind].evaluate(Boolean(arg('a')),Boolean(arg('b')),state,this.time,b.interval??1);this.states.set(b.id,state);}else if(isExtra(b.kind)){v=extraBlocks[b.kind].evaluate(arg('a'),arg('b'));if(typeof v==='number')v=finiteOrZero(v);}else switch(b.kind){
     case 'input':case 'uiBool':v=external===true;break;
     case 'adc':v=analog(4095);break;
     case 'uiNumber':v=analog(100);break;
