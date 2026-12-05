@@ -18,8 +18,8 @@ import {WEB_PAGE_SCRIPT,SHA256_JS} from './webPage';
  */
 export type WebWidgetKind='button'|'switch'|'slider'|'value'|'chart';
 export type WebWidget={kind:WebWidgetKind;label:string;variable:string;min?:number;max?:number;step?:number;unit?:string;setpoint?:string};
-export type WebPanel={title:string;hostname:string;mode:'ap'|'sta';apSsid:string;widgets:WebWidget[]};
-export type WebSecrets={wifiSsid:string;wifiPassword:string;apPassword:string;viewPassword:string;controlPassword:string};
+export type WebPanel={title:string;hostname:string;mode:'ap'|'sta';apSsid:string;widgets:WebWidget[];ota?:boolean};
+export type WebSecrets={wifiSsid:string;wifiPassword:string;apPassword:string;viewPassword:string;controlPassword:string;otaPassword?:string};
 
 export const WEB_WIDGETS_MAX=24, WEB_SESSIONS=4, WEB_RATE=20, WEB_LOCK_FAILS=5, WEB_LOCK_MS=30000, WEB_SESSION_MS=12*3600*1000;
 export const isControl=(k:WebWidgetKind)=>k==='button'||k==='switch'||k==='slider';
@@ -33,7 +33,7 @@ export function defaultWebPanel():WebPanel{return {title:'Payalnik',hostname:'pa
 export function validateWebPanel(v:unknown):WebPanel|undefined{
  if(v===undefined)return undefined;
  const ok=isObj(v)&&typeof v.title==='string'&&LABEL.test(v.title)&&typeof v.hostname==='string'&&HOST.test(v.hostname)&&(v.mode==='ap'||v.mode==='sta')
-  &&typeof v.apSsid==='string'&&/^[\x20-\x7e]{1,32}$/.test(v.apSsid)&&!/["\\]/.test(v.apSsid)&&Array.isArray(v.widgets)&&v.widgets.length<=WEB_WIDGETS_MAX
+  &&typeof v.apSsid==='string'&&/^[\x20-\x7e]{1,32}$/.test(v.apSsid)&&!/["\\]/.test(v.apSsid)&&(v.ota===undefined||typeof v.ota==='boolean')&&Array.isArray(v.widgets)&&v.widgets.length<=WEB_WIDGETS_MAX
   &&v.widgets.every(w=>isObj(w)&&['button','switch','slider','value','chart'].includes(w.kind as string)&&typeof w.label==='string'&&LABEL.test(w.label)&&typeof w.variable==='string'
    &&['min','max','step'].every(k=>w[k]===undefined||typeof w[k]==='number'&&Number.isFinite(w[k]))&&(w.unit===undefined||typeof w.unit==='string'&&/^[^<>&"'\\]{0,8}$/.test(w.unit))&&(w.setpoint===undefined||typeof w.setpoint==='string'));
  if(!ok)throw Error('Invalid web panel');
@@ -61,10 +61,13 @@ export function validateWebSecrets(s:WebSecrets|undefined,web:WebPanel):WebSecre
  if(!printable(s.viewPassword)||!printable(s.controlPassword)||s.viewPassword.length<8||s.controlPassword.length<8||s.viewPassword.length>63||s.controlPassword.length>63)throw Error('Web panel passwords need 8–63 printable ASCII characters');
  if(s.viewPassword===s.controlPassword)throw Error('View and control passwords must differ');
  if(!printable(s.apPassword)||s.apPassword.length<8||s.apPassword.length>63)throw Error('Wi-Fi access point password needs 8–63 characters');
+ if(web.ota&&!otaPasswordOk(s.otaPassword??''))throw Error('Wi-Fi update password needs 8–63 characters without spaces or quotes');
  if(web.mode==='sta'&&(!s.wifiSsid||s.wifiSsid.length>32||!printable(s.wifiSsid)||s.wifiPassword.length>63||!printable(s.wifiPassword)))throw Error('Wi-Fi network name and password are required');
  return s;
 }
 
+/** Same rule as ota_password_ok in firmware_config.rs: it is passed to espota on the command line. */
+export const otaPasswordOk=(pw:string)=>pw.length>=8&&pw.length<=63&&/^[\x21-\x7e]+$/.test(pw)&&!/["'\\]/.test(pw);
 /** C++ string literal (ASCII only after validation). */
 const cstr=(s:string)=>'"'+s.replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"';
 export const WEB_AUTH_CPP=String.raw`
@@ -156,7 +159,7 @@ static StudioRole studio_auth_check(StudioAuth &a, const char *token, uint32_t n
 `;
 
 /** Firmware parts: Wi-Fi (station with access-point fallback, or access point), mDNS, HTTP API. */
-export function webPanelCpp(web:WebPanel,vars:Variable[],secrets:WebSecrets){
+export function webPanelCpp(web:WebPanel,vars:Variable[],secrets:WebSecrets,outputs:{pin:number;pwm:boolean}[]=[]){
  const byName=new Map(vars.map(v=>[v.name,v]));
  const shown=[...new Set(web.widgets.flatMap(w=>[w.variable,...(w.setpoint?[w.setpoint]:[])]))];
  const writable=[...new Set(web.widgets.filter(w=>isControl(w.kind)).map(w=>w.variable))];
@@ -167,13 +170,14 @@ export function webPanelCpp(web:WebPanel,vars:Variable[],secrets:WebSecrets){
  const sets=writable.map(n=>{const v=byName.get(n)!,w=web.widgets.find(x=>x.variable===n&&isControl(x.kind))!;
   const clamp=w.kind==='slider'?'constrain(x, '+w.min+', '+w.max+')':'x';
   return '  if (name == "'+n+'") { '+(v.type==='bool'?store(n)+' = (value == "1" || value == "true");':'char *end = nullptr; const double x = strtod(value.c_str(), &end); if (value.length() == 0 || *end || !isfinite(x)) { studio_web.send(400, "text/plain", "bad value"); return; } '+store(n)+' = '+(v.type==='int'?'studio_to_int(':'(')+clamp+');')+' studio_web.send(204); return; }';});
- const includes=['#if defined(ESP32)','#include <WiFi.h>','#include <WebServer.h>','#include <ESPmDNS.h>','typedef WebServer StudioWebServer;','#else','#include <ESP8266WiFi.h>','#include <ESP8266WebServer.h>','#include <ESP8266mDNS.h>','typedef ESP8266WebServer StudioWebServer;','#endif'];
+ const ota=web.ota===true;
+ const includes=[...(ota?['#include <ArduinoOTA.h>']:[]),'#if defined(ESP32)','#include <WiFi.h>','#include <WebServer.h>','#include <ESPmDNS.h>','typedef WebServer StudioWebServer;','#else','#include <ESP8266WiFi.h>','#include <ESP8266WebServer.h>','#include <ESP8266mDNS.h>','typedef ESP8266WebServer StudioWebServer;','#endif'];
  const globals=[
   WEB_AUTH_CPP,
   'static const char STUDIO_PAGE[] PROGMEM = R"STUDIO_PAGE('+page+')STUDIO_PAGE";',
   'static StudioWebServer studio_web(80);',
   'static StudioAuth studio_auth;',
-  'static bool studio_ap = false, studio_mdns = false;',
+  'static bool studio_ap = false, studio_mdns = false, studio_ota = false;',
   'static uint32_t studio_wifi_start = 0;',
   'static void studio_random(uint8_t *out, size_t n) { for (size_t i = 0; i < n; i += 4) { uint32_t r =',
   '#if defined(ESP32)',
@@ -214,12 +218,20 @@ export function webPanelCpp(web:WebPanel,vars:Variable[],secrets:WebSecrets){
  const loop=[
   '  studio_web.handleClient();',
   ...(web.mode==='sta'?[
-   '  if (WiFi.status() == WL_CONNECTED && !studio_mdns) studio_mdns = MDNS.begin('+cstr(web.hostname)+');',
+   ...(ota?[]:['  if (WiFi.status() == WL_CONNECTED && !studio_mdns) studio_mdns = MDNS.begin('+cstr(web.hostname)+');']),
    // No network after 20 s: open the access point as well, so the panel stays reachable.
    '  if (!studio_ap && WiFi.status() != WL_CONNECTED && (uint32_t)(millis() - studio_wifi_start) > 20000UL) { WiFi.mode(WIFI_AP_STA); WiFi.softAP('+cstr(web.apSsid)+', '+cstr(secrets.apPassword)+'); studio_ap = true; }']:[]),
   '#if !defined(ESP32)',
   '  if (studio_mdns) MDNS.update();',
   '#endif',
+  // Wi-Fi update: starts once the board is on a network (or runs its access point). ArduinoOTA also
+  // announces name.local. An interrupted or corrupt upload is rejected before the boot partition
+  // switches, so the old firmware keeps running.
+  ...(ota?['  if (!studio_ota && (WiFi.status() == WL_CONNECTED || studio_ap)) {',
+   '    ArduinoOTA.setHostname('+cstr(web.hostname)+');','    ArduinoOTA.setPassword('+cstr(secrets.otaPassword??'')+');',
+   // The loop stops while the update is written: switch every output off first.
+   '    ArduinoOTA.onStart([]() {'+outputs.map(o=>o.pwm?' studio_pwm('+o.pin+', 0);':' digitalWrite('+o.pin+', LOW);').join('')+' });',
+   '    ArduinoOTA.begin(); studio_ota = true;','  }','  if (studio_ota) ArduinoOTA.handle();']:[]),
  ];
  return {includes,globals,setup,loop};
 }

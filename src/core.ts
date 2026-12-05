@@ -149,7 +149,7 @@ export function generate(p:Project,hooks:GenerateHooks={}):string {
  const dbg=hooks.debug?debugCpp(watched,projectSignature(p)):null;
  // Web panel: needs the device secrets (Wi-Fi, passwords), which never live in the project file.
  if(p.web)validateWeb(p);
- const web=p.web?webPanelCpp(p.web,p.variables??[],validateWebSecrets(hooks.web,p.web)):null;
+ const web=p.web?webPanelCpp(p.web,p.variables??[],validateWebSecrets(hooks.web,p.web),p.blocks.filter(b=>b.kind==='output'||b.kind==='pwm').map(b=>({pin:b.pin,pwm:b.kind==='pwm'}))):null;
  if(dbg)order.forEach((b,k)=>{
   const i=watched.indexOf(b);if(i<0)return;
   if(b.kind==='output')body[k]='  bool dbg_pin_'+b.id+' = '+arg(b,'a')+';\n  DBG_FORCE('+i+', dbg_pin_'+b.id+');\n  digitalWrite('+b.pin+', dbg_pin_'+b.id+' ? HIGH : LOW);';

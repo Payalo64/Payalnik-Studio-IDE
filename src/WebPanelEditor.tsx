@@ -32,6 +32,7 @@ export function WebPanelEditor({project,board,onChange}:{project:Project;board:B
     <label>{tr('Ім’я в мережі')}<input value={web.hostname} maxLength={32} onChange={e=>update({hostname:e.target.value.toLowerCase()})}/><small>{'http://'+web.hostname+'.local'}</small></label>
     <label>{tr('Режим Wi-Fi')}<select value={web.mode} onChange={e=>update({mode:e.target.value as WebPanel['mode']})}><option value="sta">{tr('Підключатися до мережі (точка доступу — якщо мережі немає 20 с)')}</option><option value="ap">{tr('Лише власна точка доступу')}</option></select></label>
     <label>{tr('Назва точки доступу')}<input value={web.apSsid} maxLength={32} onChange={e=>update({apSsid:e.target.value})}/></label>
+    <label className="inline"><input type="checkbox" checked={web.ota===true} onChange={e=>update({ota:e.target.checked||undefined})}/> {tr('Оновлення прошивки по Wi-Fi (OTA)')}</label>
    </div>
    <h3>{tr('Віджети')}</h3>
    {!vars.length&&<p className="hint">{tr('Спершу створіть змінні проєкту: віджети працюють лише зі змінними.')}</p>}
@@ -56,8 +57,10 @@ export function WebPanelEditor({project,board,onChange}:{project:Project;board:B
     <label>{tr('Пароль точки доступу')}<input type="password" value={secrets.apPassword} maxLength={63} autoComplete="new-password" onChange={e=>putSecret('apPassword',e.target.value)}/></label>
     <label>{tr('Пароль «перегляд»')}<input type="password" value={secrets.viewPassword} maxLength={63} autoComplete="new-password" onChange={e=>putSecret('viewPassword',e.target.value)}/></label>
     <label>{tr('Пароль «керування»')}<input type="password" value={secrets.controlPassword} maxLength={63} autoComplete="new-password" onChange={e=>putSecret('controlPassword',e.target.value)}/></label>
+    {web.ota&&<label>{tr('Пароль оновлення (OTA)')}<input type="password" value={secrets.otaPassword??''} maxLength={63} autoComplete="new-password" onChange={e=>putSecret('otaPassword',e.target.value)}/></label>}
    </div>
    {problem?<p role="alert" className="bad">{problem}</p>:<p className="ok">{tr('Налаштування в порядку: панель увійде в прошивку при наступному збиранні.')}</p>}
+   {web.ota&&<p className="hint">{tr('Після першої прошивки через USB нові версії можна записувати по Wi-Fi: «Пристрій» → порт «Wi-Fi». Перед записом плата вимикає всі виходи. Перервана або пошкоджена передача не встановлюється — лишається стара прошивка.')}</p>}
    <p className="hint">{tr('Зв’язок іде звичайним HTTP без шифрування: пароль не передається (браузер доводить його через HMAC-SHA256 з одноразовим кодом), але сам обмін видно в мережі. Використовуйте у своїй мережі; після 5 невдалих входів панель блокується на 30 с.')}</p>
   </>}
  </div>;

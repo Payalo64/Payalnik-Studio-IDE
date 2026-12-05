@@ -90,3 +90,4 @@
 .web-editor .web-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px 14px;margin:8px 0}
 .web-editor .web-grid label{display:flex;flex-direction:column;gap:3px}.web-editor .web-grid small{color:var(--muted2)}
 .web-widgets td{padding:3px 4px;vertical-align:middle}.web-editor .ok{color:var(--ok)}.web-editor .bad{color:var(--bad)}
+.web-editor .web-grid label.inline{flex-direction:row;align-items:center}
