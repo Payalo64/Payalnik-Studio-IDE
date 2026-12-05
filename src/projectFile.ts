@@ -8,6 +8,7 @@ import {validateVariables} from './variables';
 import {validateScenarios} from './scenarios';
 import {validateWebPanel} from './webPanel';
 import {validateLinkConfig} from './link';
+import {validateModbusConfig} from './modbus';
 
 /** A free-text comment placed on the FBD canvas; it never reaches the firmware. */
 export type Note={id:string;text:string;x:number;y:number;w:number};
@@ -40,6 +41,7 @@ export function validateLogic(q:unknown):Project{
  validateScenarios(q.scenarios);
  validateWebPanel(q.web);
  validateLinkConfig(q.link);
+ validateModbusConfig(q.modbus);
  return q as unknown as Project;
 }
 

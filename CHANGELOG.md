@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Modbus RTU over UART or RS-485, implemented in the generated code with no library. Configured in the «Modbus RTU» sidebar section: role, address, TX/RX, an optional DE/RE pin for an RS-485 module, baud rate 1200–115200, 8N1/8E1/8O1/8N2, and a map of up to 32 points. Point types: u16/s16 with a ×1–×1000 scale, f32 in two registers (high word first), or bits for coils and discrete inputs. Blocks «MODBUS ▸ NUM», «MODBUS ◂ NUM» and «MODBUS Є».
+  - **Slave** (the board is a device for SCADA, an HMI or a PLC): functions 01–06, 15 and 16, exceptions 01/02/03, broadcast writes. A frame ends after 3.5 characters of silence.
+  - **Master** (it polls meters, drives and I/O modules): one request at a time, with a poll cycle and a response timeout. Writes go out on change or after a failed write. A point is OK while it has fewer than three errors in a row.
+  - **Serial port:** shared with the UART link — ESP32 Serial1, the hardware UARTs on Mega and RP2040/RP2350, software serial (8N1 only) on Uno/Nano and ESP8266. Modbus and the UART link can't share a board yet.
+  - **Bench:** the stand plays the other side of the bus.
+  - **CI:**
+    - a host check compiles a generated master and slave with g++ and wires them together. It checks reads and writes of every type, exception and timeout handling, the slave's activity timeout, and the DE pin. It also sends the slave raw requests: unknown function or address, another slave id, a broken CRC, a broadcast write, coil writes and an oversized count;
+    - the hardware smoke builds a slave and a master on every supported board.
 - Link between boards. Three blocks in a new «Зв'язок» palette group, with numbered channels 0–31 and a «Зв'язок між платами» sidebar section:
   - «ЗВ'ЯЗОК ◂ NUM» sends a number. It goes out when the value changes, at most every 50 ms, and repeats with its period, so a late or missed receiver catches up.
   - «ЗВ'ЯЗОК ▸ NUM» outputs the last number received on its channel.

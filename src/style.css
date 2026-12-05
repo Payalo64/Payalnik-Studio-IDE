@@ -101,3 +101,8 @@
 .link{display:flex;flex-direction:column;gap:6px;margin-top:12px}
 .link .link-uart,.link .link-add{display:flex;flex-wrap:wrap;gap:6px}
 .link .hint.bad{color:var(--bad)}
+.modbus-points{border-collapse:collapse;font-size:.85em;width:100%}
+.modbus-points th,.modbus-points td{padding:2px 3px;text-align:left}
+.modbus-points input{width:5.5em}
+.modbus-points td:first-child input{width:6em}
+.modbus-actions{white-space:nowrap}

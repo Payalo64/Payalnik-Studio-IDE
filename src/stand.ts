@@ -36,8 +36,8 @@ export type StandPart=
  |{kind:'keypad';id:string;pin:number;blockId:string}
  |{kind:'switches';id:string;pin:number;blockId:string;count:number}
  |{kind:'strip';id:string;pin:number;blockId:string;count:number;color:string}
- |{kind:'linkIn';id:string;pin:-1;blockId:string;channel:number;alive:boolean}
- |{kind:'linkOut';id:string;pin:-1;blockId:string;channel:number}
+ |{kind:'linkIn';id:string;pin:-1;blockId:string;channel:number;alive:boolean;label?:string}
+ |{kind:'linkOut';id:string;pin:-1;blockId:string;channel:number;label?:string}
  |{kind:'digits';id:string;pin:number;blockId:string;model:'TM1637'|'MAX7219';digits:4|8;decimals:number};
 
 const LED_COLORS=['red','green','yellow','blue','orange','white'];
@@ -69,6 +69,9 @@ export function standParts(p:Project):{inputs:StandPart[];outputs:StandPart[]}{
    // The stand stands in for the other boards of the link: it sets what a channel receives.
    case 'linkRecv':case 'linkAlive':inputs.push({kind:'linkIn',id:b.id,pin:-1,blockId:b.id,channel:b.number??0,alive:b.kind==='linkAlive'});break;
    case 'linkSend':outputs.push({kind:'linkOut',id:b.id,pin:-1,blockId:b.id,channel:b.number??0});break;
+   // Modbus: the stand plays the other side of the bus (master or slave devices).
+   case 'mbRead':case 'mbOk':inputs.push({kind:'linkIn',id:b.id,pin:-1,blockId:b.id,channel:0,alive:b.kind==='mbOk',label:'Modbus '+(b.kind==='mbOk'&&p.modbus?.mode==='slave'?'':b.device??'')});break;
+   case 'mbWrite':outputs.push({kind:'linkOut',id:b.id,pin:-1,blockId:b.id,channel:0,label:'Modbus '+(b.device??'')});break;
    case 'servo':outputs.push({kind:'servo',id:b.id,pin:pinOf(b),blockId:b.id});break;
    case 'ws2812':outputs.push({kind:'strip',id:b.id,pin:pinOf(b),blockId:b.id,count:b.number??8,color:b.color??DEFAULT_COLOR});break;
    case 'tm1637':outputs.push({kind:'digits',id:b.id,pin:pinOf(b),blockId:b.id,model:'TM1637',digits:4,decimals:0});break;

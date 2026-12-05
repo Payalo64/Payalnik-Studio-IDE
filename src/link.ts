@@ -1,5 +1,7 @@
 import type {Block,Project} from './core';
 import {crc8} from './debugProtocol';
+import {uartCpp} from './uart';
+export {rpUart,megaUart} from './uart';
 
 /**
  * Link between microcontrollers: numbered channels (0–31) that carry a number from a «ЗВ'ЯЗОК ◂»
@@ -59,17 +61,6 @@ export function validateLinkBlocks(p:Project):LinkConfig|undefined{
 
 /** Pins the link occupies (UART only). */
 export const linkPins=(p:Project):{pin:number;role:'tx'|'rx'}[]=>p.link?.transport==='uart'&&p.link.uart?[{pin:p.link.uart.tx,role:'tx'},{pin:p.link.uart.rx,role:'rx'}]:[];
-
-/** Hardware UART a pin pair maps to on the RP2040/RP2350 (Serial1 = UART0, Serial2 = UART1). */
-export function rpUart(tx:number,rx:number):1|2|null{
- if([0,12,16,28].includes(tx)&&[1,13,17,29].includes(rx))return 1;
- if([4,8,20,24].includes(tx)&&[5,9,21,25].includes(rx))return 2;
- return null;
-}
-/** ATmega2560 hardware serial port for a pin pair (TX, RX). */
-export function megaUart(tx:number,rx:number):1|2|3|null{
- return tx===18&&rx===19?1:tx===16&&rx===17?2:tx===14&&rx===15?3:null;
-}
 
 /** One frame as sent on the wire. */
 export function linkFrame(network:number,channel:number,value:number):Uint8Array{
@@ -186,24 +177,11 @@ export function linkFirmware(cfg:LinkConfig,blocks:Block[],arg:(b:Block,port:str
    '#endif'];
  }else{
   const {tx,rx:rxPin,baud}=cfg.uart!;
-  const rp=rpUart(tx,rxPin)??1,mega=megaUart(tx,rxPin)??1;
-  includes=['#if !defined(ARDUINO_ARCH_ESP32) && !defined(ARDUINO_ARCH_RP2040) && !defined(__AVR_ATmega2560__)','#include <SoftwareSerial.h>','#endif'];
+  const port=uartCpp('STUDIO_LINK','studio_link_uart',tx,rxPin,baud);
+  includes=port.includes;
   globals=[
    '// UART link: TX GPIO '+tx+', RX GPIO '+rxPin+', '+baud+' baud.',
-   '#if defined(ARDUINO_ARCH_ESP32)',
-   '#define STUDIO_LINK_UART Serial1',
-   '#define STUDIO_LINK_BEGIN() Serial1.begin('+baud+', SERIAL_8N1, '+rxPin+', '+tx+')',
-   '#elif defined(ARDUINO_ARCH_RP2040)',
-   '#define STUDIO_LINK_UART Serial'+rp,
-   '#define STUDIO_LINK_BEGIN() do { Serial'+rp+'.setTX('+tx+'); Serial'+rp+'.setRX('+rxPin+'); Serial'+rp+'.begin('+baud+'); } while (0)',
-   '#elif defined(__AVR_ATmega2560__)',
-   '#define STUDIO_LINK_UART Serial'+mega,
-   '#define STUDIO_LINK_BEGIN() Serial'+mega+'.begin('+baud+')',
-   '#else',
-   'static SoftwareSerial studio_link_uart('+rxPin+', '+tx+');',
-   '#define STUDIO_LINK_UART studio_link_uart',
-   '#define STUDIO_LINK_BEGIN() studio_link_uart.begin('+baud+')',
-   '#endif',
+   ...port.globals,
    ...frame,
    'static uint8_t studio_link_buf[9];',
    'static uint8_t studio_link_len = 0;',

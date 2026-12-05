@@ -5,6 +5,7 @@ import {isSignal} from './signalBlocks';
 import {isStateful} from './statefulBlocks';
 import {isExtra,extraBlocks} from './extraBlocks';
 import {isLinkKind} from './link';
+import {isModbusKind} from './modbus';
 
 /** Palette groups, in display order. */
 export const PALETTE_GROUPS=['Входи й виходи','Логіка','Числа й математика','Таймери й регулятори','Пам\'ять і стан','Обробка сигналів','Датчики','Модулі','Зв\'язок','Екран'] as const;
@@ -15,7 +16,7 @@ export function paletteGroup(k:Kind):PaletteGroup{
  if(['number','add','subtract','multiply','greater'].includes(k))return 'Числа й математика';
  if(['timer','counter','counterUD','pid'].includes(k))return 'Таймери й регулятори';
  if(['uiBool','uiNumber'].includes(k))return 'Екран';
- if(isLinkKind(k))return 'Зв\'язок';
+ if(isLinkKind(k)||isModbusKind(k))return 'Зв\'язок';
  if(isSensor(k))return 'Датчики';
  if(isPeripheral(k))return 'Модулі';
  if(isSignal(k))return 'Обробка сигналів';

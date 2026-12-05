@@ -4,7 +4,9 @@ import {validateI2c} from './i2cBus';
 import {spiReserved} from './spiBus';
 import {pinUses} from './pinMap';
 import {tftPins} from './tftDisplays';
-import {linkPins,megaUart,rpUart,validateLinkConfig,isLinkKind} from './link';
+import {linkPins,validateLinkConfig,isLinkKind} from './link';
+import {validateModbusConfig,isModbusKind} from './modbus';
+import {megaUart,rpUart,type UartFormat} from './uart';
 import {isPeripheral,peripheralPins,peripherals,servoChannel,LEDC_CHANNELS,type PeripheralKind} from './peripherals';
 export type BoardId='esp32dev'|'esp32-s3-devkitc-1'|'lcdwiki-e32r24p'|'lcdwiki-e32r28t'|'lcdwiki-e32r28t-1'|'lcdwiki-e32r32p'|'lcdwiki-e32r35t'|'lcdwiki-e32r40t'|'esp32-c3-devkitm-1'|'esp32-c3-supermini'|'nodemcuv2'|'d1_mini'|'esp01_1m'|'nanoatmega328'|'nanoatmega328new'|'nanoatmega168'|'uno'|'megaatmega2560'|'esp32-c6-devkitc-1'|'rpipico'|'rpipico2w'|'attiny85'|'lgt8f328p';
 const range=(a:number,b:number)=>Array.from({length:b-a+1},(_,i)=>a+i);
@@ -97,8 +99,8 @@ export function validateBoard(p:Project,id:BoardId):string[]{
   if(board.caution.includes(pin))warnings.push('GPIO '+pin+': boot, USB, serial or onboard peripheral conflict possible');
  }
  // Display and UART link pins against everything else (GPIO blocks, peripheral roles, I²C, SPI, the other display).
- {const uses=pinUses(p,id,k=>k);for(const u of uses)if((u.kind.startsWith('tft.')||u.kind.startsWith('link.'))&&uses.filter(o=>o.pin===u.pin).length>1)throw Error('Invalid or duplicate GPIO: '+u.pin);}
- warnings.push(...validateLinkBoard(id,p));
+ {const uses=pinUses(p,id,k=>k);for(const u of uses)if((u.kind.startsWith('tft.')||u.kind.startsWith('link.')||u.kind.startsWith('modbus.'))&&uses.filter(o=>o.pin===u.pin).length>1)throw Error('Invalid or duplicate GPIO: '+u.pin);}
+ warnings.push(...validateLinkBoard(id,p),...validateModbusBoard(id,p));
  const spi=spiReserved(id,p);
  if(spi.length){
   for(const b of p.blocks){
@@ -138,22 +140,44 @@ export function validateLinkBoard(id:BoardId,p:Project):string[]{
   warnings.push('ESP-NOW: every board of the network must use Wi-Fi channel '+cfg.wifiChannel+' and network '+cfg.network+'; frames are not encrypted');
   return warnings;
  }
- const {tx,rx,baud}=cfg.uart!;
- for(const [pin,role] of [[tx,'TX'],[rx,'RX']] as const){
+ return validateUart(id,p,{...cfg.uart!,format:'8N1'},'link');
+}
+
+/**
+ * UART pins and speed for the link between boards or Modbus RTU: free pins, fixed UART pin pairs on
+ * Mega and RP2040/RP2350, software serial limits on other AVR boards and ESP8266.
+ */
+export function validateUart(id:BoardId,p:Project,u:{tx:number;rx:number;baud:number;format:UartFormat;de?:number},what:'link'|'Modbus'):string[]{
+ const board=boards[id],warnings:string[]=[];
+ const {tx,rx,baud}=u;
+ for(const [pin,role] of [[tx,'TX'],[rx,'RX'],...(u.de===undefined?[]:[[u.de,'DE']])] as [number,string][]){
   if(!board.gpio.includes(pin))throw Error('GPIO '+pin+' unavailable on selected profile');
   if(board.analogOnly.includes(pin))throw Error('GPIO '+pin+' is analog-only');
-  if(role==='TX'&&board.inputOnly.includes(pin))throw Error('GPIO '+pin+' is input-only');
+  if(role!=='RX'&&board.inputOnly.includes(pin))throw Error('GPIO '+pin+' is input-only');
   if(board.caution.includes(pin))warnings.push('GPIO '+pin+': boot, USB, serial or onboard peripheral conflict possible');
  }
  const soft=board.platform==='espressif8266'||board.platform==='atmelavr'&&board.target!=='megaatmega2560';
- if(board.target==='megaatmega2560'&&!megaUart(tx,rx))throw Error('Arduino Mega link needs a hardware UART: TX1 18/RX1 19, TX2 16/RX2 17 or TX3 14/RX3 15');
- if(board.platform==='raspberrypi'&&!rpUart(tx,rx))throw Error('RP2040/RP2350 link needs UART0 (TX 0/12/16/28, RX 1/13/17/29) or UART1 (TX 4/8/20/24, RX 5/9/21/25) pins');
- if(soft&&baud>57600)throw Error('Software serial link works up to 57600 baud');
- if(board.platform==='atmelavr'&&(tx<=1||rx<=1))throw Error('GPIO 0 and 1 are the USB serial port; choose other link pins');
+ if(board.target==='megaatmega2560'&&!megaUart(tx,rx))throw Error('Arduino Mega '+what+' needs a hardware UART: TX1 18/RX1 19, TX2 16/RX2 17 or TX3 14/RX3 15');
+ if(board.platform==='raspberrypi'&&!rpUart(tx,rx))throw Error('RP2040/RP2350 '+what+' needs UART0 (TX 0/12/16/28, RX 1/13/17/29) or UART1 (TX 4/8/20/24, RX 5/9/21/25) pins');
+ if(soft&&baud>57600)throw Error('Software serial '+what+' works up to 57600 baud');
+ if(soft&&u.format!=='8N1')throw Error('Software serial '+what+' supports only 8N1');
+ if(board.platform==='atmelavr'&&[tx,rx,u.de].some(x=>x!==undefined&&x<=1))throw Error('GPIO 0 and 1 are the USB serial port; choose other '+what+' pins');
  if(board.platform==='espressif8266'&&rx===16)throw Error('GPIO 16 cannot receive software serial');
- if(soft)warnings.push('Software serial link: keep the baud rate low (9600–38400) and other interrupt-heavy modules few');
+ if(soft)warnings.push('Software serial '+what+': keep the baud rate low (9600–38400) and other interrupt-heavy modules few');
  const spi=spiReserved(id,p);
- for(const pin of [tx,rx])if(spi.includes(pin))throw Error('GPIO '+pin+' is taken by the SPI bus (MOSI/MISO/SCK)');
+ for(const pin of [tx,rx,...(u.de===undefined?[]:[u.de])])if(spi.includes(pin))throw Error('GPIO '+pin+' is taken by the SPI bus (MOSI/MISO/SCK)');
+ return warnings;
+}
+
+/** Board checks of Modbus RTU: a serial port of its own (not shared with the UART link) and free pins. */
+export function validateModbusBoard(id:BoardId,p:Project):string[]{
+ const cfg=validateModbusConfig(p.modbus);
+ if(!cfg||!p.blocks.some(b=>isModbusKind(b.kind)))return [];
+ const board=boards[id];
+ if(board.limited||board.cliOnly)throw Error('This board does not support Modbus');
+ if(p.link?.transport==='uart'&&p.blocks.some(b=>isLinkKind(b.kind)))throw Error('Modbus RTU and the UART link cannot share the board yet; use ESP-NOW for the link');
+ const warnings=validateUart(id,p,{...cfg.uart,de:cfg.de},'Modbus');
+ if(cfg.de===undefined)warnings.push('Modbus without a DE pin: use a TTL bus or an RS-485 module with automatic direction control');
  return warnings;
 }
 
