@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Editor: undo/redo (Ctrl+Z / Ctrl+Y) for the scheme, screens and notes; drags and typing merge into one step.
+- `.payalnik` project files (schema 3 with notes and metadata); schema 1/2 JSON still opens; unsaved marker, confirmation before discarding, browser autosave with restore.
+- Copy, cut, paste, duplicate (Ctrl+C/X/V/D) through the system clipboard; rubber-band and Shift/Ctrl multi-selection; select all.
+- Align, distribute, layout by signal flow, snap to a 20 px grid, minimap; canvas comments; find on canvas (Ctrl+F).
+- «Перевірити» lists every problem in the scheme and jumps to the block; scheme export to SVG and PNG.
 - Firmware export: artifacts are fetched one by one as raw IPC buffers (`firmware_artifact`) instead of JSON arrays of numbers.
 - A panic during a device operation no longer leaves the device lock poisoned until restart.
 - Hysteresis and dead band accept fractional thresholds (e.g. ±0.5); timers still use whole milliseconds.
