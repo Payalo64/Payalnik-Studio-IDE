@@ -86,7 +86,7 @@ describe('FPGA target',()=>{
 
 describe('FPGA build report',()=>{
  it('reads nextpnr utilization and fmax',()=>{
-  const r=parseNextpnrReport(JSON.stringify({utilization:{LUT4:{used:120,available:8640},DFF:{used:300,available:6480},IOB:{used:3,available:71},PLL:{used:0,available:2}},fmax:{'clk':{achieved:118.4,constraint:27}}}))!;
+  const r=parseNextpnrReport(JSON.stringify({utilization:{LUT4:{used:120,available:8640},DFF:{used:300,available:6480},IOB:{used:3,available:71},PLL:{used:0,available:2},VCC:{used:1,available:1}},fmax:{'clk':{achieved:118.4,constraint:27}}}))!;
   expect(r.utilization.map(u=>u.name)).toEqual(['DFF','IOB','LUT4']);
   expect(r.fmax).toEqual([{clock:'clk',achieved:118.4,constraint:27}]);
   expect(parseNextpnrReport('not json')).toBeNull();
