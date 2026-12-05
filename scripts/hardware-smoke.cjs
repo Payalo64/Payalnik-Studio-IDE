@@ -18,7 +18,13 @@ const kinds=['not','and','or','xor','add','subtract','multiply','greater','timer
 for(const kind of kinds){const bid='b_'+kind;add(bid,kind);for(const port of ports(kind))wires.push({source:inputType(kind)==='bool'?(port==='a'?'dig':'truth'):(port==='a'?'adc':'num'),target:bid,port});}
 add('digitalout','output',{pin:out});wires.push({source:'b_toggle',target:'digitalout',port:'a'});
 add('pwmout','pwm',{pin:pwm});wires.push({source:'b_adcToPwm',target:'pwmout',port:'a'});
-const project={version:1,blocks,wires};validateBoard(project,id);
+// Project variables of every type, read and written (int32 conversion, lround, snapshots).
+const variables=[{name:'flag',type:'bool',initial:false},{name:'total',type:'int',initial:-1},{name:'level',type:'real',initial:0.5}];
+add('vflag','getBool',{variable:'flag'});add('vtotal','getNumber',{variable:'total'});add('vlevel','getNumber',{variable:'level'});
+add('wflag','setBool',{variable:'flag'});wires.push({source:'dig',target:'wflag',port:'a'});
+add('wtotal','setNumber',{variable:'total'});wires.push({source:'adc',target:'wtotal',port:'a'});
+add('wlevel','setNumber',{variable:'level'});wires.push({source:'num',target:'wlevel',port:'a'});
+const project={version:1,blocks,wires,variables};validateBoard(project,id);
 const versions={espressif32:'6.10.0',espressif8266:'4.2.1',atmelavr:'5.1.0'};
 const sink=list=>list.filter(b=>outputType(b.kind)!==null).map(b=>'(double)v_'+b.id).join(' + ');
 function write(name,code,count){
