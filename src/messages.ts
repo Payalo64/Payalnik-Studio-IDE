@@ -5,6 +5,7 @@
  */
 import {getLang} from './i18n';
 const id=(s:string)=>s.length>8?s.slice(0,7)+'…':s;
+const panel=(w:string)=>w==='BLE'?'BLE-панелі':'веб-панелі';
 type Rule=[RegExp,(...m:string[])=>string];
 const rules:Rule[]=[
  [/^Missing input: ([^.]+)\.(\w+)$/,(_,b,p)=>`Блок ${id(b)}: вхід «${p}» не під'єднано`],
@@ -59,11 +60,11 @@ const rules:Rule[]=[
  [/^Invalid sensor interval$/,()=>'Недійсний період опитування датчика'],
  [/^Invalid PID configuration$/,()=>'Недійсні налаштування PID'],
  [/^Invalid web panel$/,()=>'Налаштування веб-панелі у файлі пошкоджені'],
- [/^Web widget uses unknown variable (.*)$/,(_,n)=>`Віджет веб-панелі посилається на змінну ${n}, якої немає`],
- [/^Web widget type does not fit variable (.*)$/,(_,n)=>`Віджет веб-панелі не підходить до типу змінної ${n}: кнопка й перемикач — BOOL, повзунок і графік — число`],
- [/^Web control writes variable that the scheme also writes: (.*)$/,(_,n)=>`Змінну ${n} уже записує схема: керування з веб-панелі одразу перезаписувалось би`],
- [/^Web slider needs min < max: (.*)$/,(_,n)=>`Повзунок «${n}»: мінімум має бути менший за максимум`],
- [/^Web chart setpoint must be a number variable: (.*)$/,(_,n)=>`Графік «${n}»: уставка має бути числовою змінною`],
+ [/^(Web|BLE) widget uses unknown variable (.*)$/,(_,w,n)=>`Віджет ${panel(w)} посилається на змінну ${n}, якої немає`],
+ [/^(Web|BLE) widget type does not fit variable (.*)$/,(_,w,n)=>`Віджет ${panel(w)} не підходить до типу змінної ${n}: кнопка й перемикач — BOOL, повзунок і графік — число`],
+ [/^(Web|BLE) control writes variable that the scheme also writes: (.*)$/,(_,w,n)=>`Змінну ${n} уже записує схема: керування з ${panel(w)} одразу перезаписувалось би`],
+ [/^(?:Web|BLE) slider needs min < max: (.*)$/,(_,n)=>`Повзунок «${n}»: мінімум має бути менший за максимум`],
+ [/^(?:Web|BLE) chart setpoint must be a number variable: (.*)$/,(_,n)=>`Графік «${n}»: уставка має бути числовою змінною`],
  [/^Web panel needs device secrets$/,()=>'Для веб-панелі задайте паролі в «Секретах пристрою»'],
  [/^Web panel passwords need 8–63 printable ASCII characters$/,()=>'Паролі веб-панелі: 8–63 символи латиницею, цифрами або знаками'],
  [/^View and control passwords must differ$/,()=>'Паролі «перегляд» і «керування» мають відрізнятися'],
@@ -75,6 +76,15 @@ const rules:Rule[]=[
  [/^Invalid Wi-Fi update address$/,()=>'Адреса для оновлення: ім’я.local або IP-адреса'],
  [/^Invalid Wi-Fi update password$/,()=>'Пароль оновлення по Wi-Fi: 8–63 символи без пробілів і лапок'],
  [/^Wi-Fi update requires PlatformIO$/,()=>'Оновлення по Wi-Fi збирається лише через PlatformIO'],
+ [/^BLE panel needs an ESP32, ESP32-S3 or ESP32-C3 board$/,()=>'BLE-панель працює на ESP32, ESP32-S3 і ESP32-C3 (ESP32-C6 — згодом)'],
+ [/^BLE panel and the web panel cannot be used together yet$/,()=>'BLE-панель і веб-панель поки не можна увімкнути разом: оберіть одну'],
+ [/^BLE panel and ESP-NOW cannot be used together yet$/,()=>'BLE-панель і зв\'язок ESP-NOW поки не працюють разом; для зв\'язку оберіть UART'],
+ [/^BLE panel: pair the phone .*$/,()=>'BLE-панель: телефон під час першого підключення попросить код спарювання з «Секретів пристрою»'],
+ [/^BLE panel has no widgets$/,()=>'Додайте до BLE-панелі хоча б один віджет'],
+ [/^BLE panel description too long: (\d+) bytes.*$/,(_,n)=>`Опис BLE-панелі задовгий (${n} байт, можна до 500): скоротіть підписи або приберіть віджети`],
+ [/^BLE passkey needs 6 digits.*$/,()=>'Код спарювання BLE: 6 цифр, не однакові й не підряд (не 000000, не 123456) — задайте його в «Секретах пристрою»'],
+ [/^Invalid BLE panel$/,()=>'Недійсні налаштування BLE-панелі'],
+ [/^BLE panel: not simulated in Wokwi$/,()=>'BLE-панель у Wokwi не моделюється'],
  [/^Web panel needs an ESP32 or ESP8266 board$/,()=>'Веб-панель працює на платах ESP32 і ESP8266'],
  [/^Invalid scenarios$/,()=>'Сценарії тестування у файлі пошкоджені'],
  [/^Unknown block (.*)$/,(_,id)=>`Блока ${id} у схемі немає`],

@@ -7,6 +7,7 @@ import {validateTftDisplays} from './tftDisplays';
 import {validateVariables} from './variables';
 import {validateScenarios} from './scenarios';
 import {validateWebPanel} from './webPanel';
+import {validateBlePanel} from './ble';
 import {validateLinkConfig} from './link';
 import {validateModbusConfig} from './modbus';
 
@@ -40,6 +41,7 @@ export function validateLogic(q:unknown):Project{
  validateTftDisplays(q.displays);
  validateScenarios(q.scenarios);
  validateWebPanel(q.web);
+ validateBlePanel(q.ble);
  validateLinkConfig(q.link);
  validateModbusConfig(q.modbus);
  return q as unknown as Project;

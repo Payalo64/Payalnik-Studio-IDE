@@ -8,6 +8,7 @@ const {sensors}=require('../build/core-check/sensors');
 const {autoPins,peripherals}=require('../build/core-check/peripherals');
 const {sensorDependencies,addLibDeps}=require('./sensor-deps.cjs');
 const {inoSketch}=require('../build/core-check/inoExport');
+const {BLE_BOARDS}=require('../build/core-check/ble');
 const id=process.argv[2];
 if(!Object.hasOwn(boards,id))throw Error('Unknown board');
 const board=boards[id],used=new Set();
@@ -278,5 +279,11 @@ if(board.platform==='espressif32'||board.platform==='espressif8266'){
     {kind:'slider',label:'Setpoint',variable:'setp',min:0,max:50},{kind:'value',label:'Temp',variable:'temp',unit:'C'},{kind:'chart',label:'Temp',variable:'temp',setpoint:'setp'}]}};
   validateBoard(project,id);
   write(id+'-web',generate(project,{web:{wifiSsid:'smoke-net',wifiPassword:'smoke-pass',apPassword:'ap-pass-123',viewPassword:'view-pass-1',controlPassword:'control-pass-2',otaPassword:'ota-pass-77'}}),project.blocks.length);
+  // BLE panel (Bluedroid boards): the same widgets over Bluetooth, without Wi-Fi.
+  if(BLE_BOARDS.includes(id)){
+   const bleProject={...project,web:undefined,ble:{name:'Payalnik Smoke',widgets:project.web.widgets}};
+   validateBoard(bleProject,id);
+   write(id+'-ble',generate(bleProject,{web:{wifiSsid:'',wifiPassword:'',apPassword:'',viewPassword:'',controlPassword:'',blePasskey:'482915'}}),bleProject.blocks.length);
+  }
  }
 }

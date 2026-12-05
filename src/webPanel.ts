@@ -19,7 +19,7 @@ import {WEB_PAGE_SCRIPT,SHA256_JS} from './webPage';
 export type WebWidgetKind='button'|'switch'|'slider'|'value'|'chart';
 export type WebWidget={kind:WebWidgetKind;label:string;variable:string;min?:number;max?:number;step?:number;unit?:string;setpoint?:string};
 export type WebPanel={title:string;hostname:string;mode:'ap'|'sta';apSsid:string;widgets:WebWidget[];ota?:boolean};
-export type WebSecrets={wifiSsid:string;wifiPassword:string;apPassword:string;viewPassword:string;controlPassword:string;otaPassword?:string};
+export type WebSecrets={wifiSsid:string;wifiPassword:string;apPassword:string;viewPassword:string;controlPassword:string;otaPassword?:string;blePasskey?:string};
 
 export const WEB_WIDGETS_MAX=24, WEB_SESSIONS=4, WEB_RATE=20, WEB_LOCK_FAILS=5, WEB_LOCK_MS=30000, WEB_SESSION_MS=12*3600*1000;
 export const isControl=(k:WebWidgetKind)=>k==='button'||k==='switch'||k==='slider';
@@ -27,6 +27,9 @@ const HOST=/^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/;
 const LABEL=/^[^<>&"'\\\u0000-\u001f]{1,40}$/;
 const isObj=(v:unknown):v is Record<string,unknown>=>typeof v==='object'&&v!==null&&!Array.isArray(v);
 
+/** Shape of one widget in a project file (shared with the BLE panel). */
+export const validateWidgetShape=(w:unknown)=>isObj(w)&&['button','switch','slider','value','chart'].includes(w.kind as string)&&typeof w.label==='string'&&LABEL.test(w.label)&&typeof w.variable==='string'
+ &&['min','max','step'].every(k=>w[k]===undefined||typeof w[k]==='number'&&Number.isFinite(w[k]))&&(w.unit===undefined||typeof w.unit==='string'&&/^[^<>&"'\\]{0,8}$/.test(w.unit))&&(w.setpoint===undefined||typeof w.setpoint==='string');
 export function defaultWebPanel():WebPanel{return {title:'Payalnik',hostname:'payalnik',mode:'sta',apSsid:'Payalnik',widgets:[]};}
 
 /** Shape check for project files (variable references are checked by validateWeb). */
@@ -34,27 +37,30 @@ export function validateWebPanel(v:unknown):WebPanel|undefined{
  if(v===undefined)return undefined;
  const ok=isObj(v)&&typeof v.title==='string'&&LABEL.test(v.title)&&typeof v.hostname==='string'&&HOST.test(v.hostname)&&(v.mode==='ap'||v.mode==='sta')
   &&typeof v.apSsid==='string'&&/^[\x20-\x7e]{1,32}$/.test(v.apSsid)&&!/["\\]/.test(v.apSsid)&&(v.ota===undefined||typeof v.ota==='boolean')&&Array.isArray(v.widgets)&&v.widgets.length<=WEB_WIDGETS_MAX
-  &&v.widgets.every(w=>isObj(w)&&['button','switch','slider','value','chart'].includes(w.kind as string)&&typeof w.label==='string'&&LABEL.test(w.label)&&typeof w.variable==='string'
-   &&['min','max','step'].every(k=>w[k]===undefined||typeof w[k]==='number'&&Number.isFinite(w[k]))&&(w.unit===undefined||typeof w.unit==='string'&&/^[^<>&"'\\]{0,8}$/.test(w.unit))&&(w.setpoint===undefined||typeof w.setpoint==='string'));
+  &&v.widgets.every(validateWidgetShape);
  if(!ok)throw Error('Invalid web panel');
  return v as WebPanel;
 }
 
-/** Checks the panel against the project: variables exist, types fit widgets, controls are writable. */
-export function validateWeb(p:Project):void{
- const web=p.web;if(!web)return;
+/**
+ * Checks panel widgets against the project: variables exist, types fit widgets, controls are
+ * writable. `prefix` names the panel in messages: "Web" or "BLE".
+ */
+export function checkWidgets(p:Project,widgets:WebWidget[],prefix:'Web'|'BLE'):void{
  const vars=new Map((p.variables??[]).map(v=>[v.name,v]));
  const written=new Set(p.blocks.filter(b=>b.kind==='setBool'||b.kind==='setNumber').map(b=>b.variable));
- for(const w of web.widgets){
+ for(const w of widgets){
   const v=vars.get(w.variable);
-  if(!v)throw Error('Web widget uses unknown variable '+w.variable);
-  if((w.kind==='button'||w.kind==='switch')!==(v.type==='bool')&&w.kind!=='value')throw Error('Web widget type does not fit variable '+w.variable);
-  if(w.kind==='chart'&&v.type==='bool')throw Error('Web widget type does not fit variable '+w.variable);
-  if(isControl(w.kind)&&written.has(w.variable))throw Error('Web control writes variable that the scheme also writes: '+w.variable);
-  if(w.kind==='slider'&&!(w.min!==undefined&&w.max!==undefined&&w.min<w.max))throw Error('Web slider needs min < max: '+w.label);
-  if(w.setpoint!==undefined&&(w.kind!=='chart'||vars.get(w.setpoint)?.type===undefined||vars.get(w.setpoint)!.type==='bool'))throw Error('Web chart setpoint must be a number variable: '+w.label);
+  if(!v)throw Error(prefix+' widget uses unknown variable '+w.variable);
+  if((w.kind==='button'||w.kind==='switch')!==(v.type==='bool')&&w.kind!=='value')throw Error(prefix+' widget type does not fit variable '+w.variable);
+  if(w.kind==='chart'&&v.type==='bool')throw Error(prefix+' widget type does not fit variable '+w.variable);
+  if(isControl(w.kind)&&written.has(w.variable))throw Error(prefix+' control writes variable that the scheme also writes: '+w.variable);
+  if(w.kind==='slider'&&!(w.min!==undefined&&w.max!==undefined&&w.min<w.max))throw Error(prefix+' slider needs min < max: '+w.label);
+  if(w.setpoint!==undefined&&(w.kind!=='chart'||vars.get(w.setpoint)?.type===undefined||vars.get(w.setpoint)!.type==='bool'))throw Error(prefix+' chart setpoint must be a number variable: '+w.label);
  }
 }
+/** Checks the web panel against the project. */
+export function validateWeb(p:Project):void{if(p.web)checkWidgets(p,p.web.widgets,'Web');}
 export function validateWebSecrets(s:WebSecrets|undefined,web:WebPanel):WebSecrets{
  if(!s)throw Error('Web panel needs device secrets');
  const printable=(x:string)=>/^[\x20-\x7e]*$/.test(x);

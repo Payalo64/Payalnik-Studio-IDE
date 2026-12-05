@@ -103,7 +103,7 @@ export function DebugPanel({project,board,label,onLive}:{project:Project;board:B
   setBusy(true);await stop();setMessage(tr('Збирання та запис…'));
   try{
    validateBoard(project,board);
-   const r=await invoke<{success:boolean;log:string}>('firmware_build',{board,code:generate(project,{debug:true,web:project.web?loadWebSecrets():undefined}),port,display:false,backend:boards[board].cliOnly?'arduino-cli':'platformio',exportArtifacts:false});
+   const r=await invoke<{success:boolean;log:string}>('firmware_build',{board,code:generate(project,{debug:true,web:project.web||project.ble?loadWebSecrets():undefined}),port,display:false,backend:boards[board].cliOnly?'arduino-cli':'platformio',exportArtifacts:false});
    setMessage(r.success?tr('Прошивку записано. Підключіться до відладки.'):tr('Помилка')+'\n'+r.log.slice(-2000));
   }catch(e){setMessage(errorMessage(e));}finally{setBusy(false);}
  }
