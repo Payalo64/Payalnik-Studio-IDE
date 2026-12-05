@@ -71,6 +71,8 @@ export function standParts(p:Project):{inputs:StandPart[];outputs:StandPart[]}{
    case 'linkSend':outputs.push({kind:'linkOut',id:b.id,pin:-1,blockId:b.id,channel:b.number??0});break;
    // Modbus: the stand plays the other side of the bus (master or slave devices).
    case 'mbRead':case 'mbOk':inputs.push({kind:'linkIn',id:b.id,pin:-1,blockId:b.id,channel:0,alive:b.kind==='mbOk',label:'Modbus '+(b.kind==='mbOk'&&p.modbus?.mode==='slave'?'':b.device??'')});break;
+   case 'modRead':inputs.push({kind:'linkIn',id:b.id,pin:-1,blockId:b.id,channel:0,alive:false,label:(p.modules?.find(m=>m.id===b.device)?.name??b.device??'')+' · '+(b.measurement??'')});break;
+   case 'modWrite':outputs.push({kind:'linkOut',id:b.id,pin:-1,blockId:b.id,channel:0,label:(p.modules?.find(m=>m.id===b.device)?.name??b.device??'')+' · '+(b.measurement??'')});break;
    case 'mbWrite':outputs.push({kind:'linkOut',id:b.id,pin:-1,blockId:b.id,channel:0,label:'Modbus '+(b.device??'')});break;
    case 'servo':outputs.push({kind:'servo',id:b.id,pin:pinOf(b),blockId:b.id});break;
    case 'ws2812':outputs.push({kind:'strip',id:b.id,pin:pinOf(b),blockId:b.id,count:b.number??8,color:b.color??DEFAULT_COLOR});break;

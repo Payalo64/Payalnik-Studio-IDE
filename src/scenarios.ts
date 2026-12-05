@@ -22,7 +22,7 @@ export const SCENARIO_TICK=10;
 /** Peripherals whose output comes from the outside world (the stand) rather than from wires. */
 const EXTERNAL_PERIPHERALS=new Set<Kind>(['hcsr04','encoder','pir','hx711','rfid','keypad','hc165','sdlog']);
 /** Blocks a scenario may drive: GPIO/ADC inputs, dashboard inputs, sensors, I²C readings and input modules. */
-export function settable(kind:Kind){return kind==='input'||kind==='adc'||kind==='uiBool'||kind==='uiNumber'||kind==='i2cRead'||isSensor(kind)||EXTERNAL_PERIPHERALS.has(kind);}
+export function settable(kind:Kind){return kind==='modRead'||kind==='input'||kind==='adc'||kind==='uiBool'||kind==='uiNumber'||kind==='i2cRead'||isSensor(kind)||EXTERNAL_PERIPHERALS.has(kind);}
 /** Whether the driven value of a block is a boolean (buttons, switches, PIR, SD card presence). */
 export function settableBool(kind:Kind){return kind==='input'||kind==='uiBool'||kind==='pir'||kind==='sdlog';}
 

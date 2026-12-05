@@ -130,3 +130,7 @@ footer.collapsed{padding:4px 12px}footer.collapsed>:not(.footer-toggle):not([rol
 .macro-block{border-style:double;border-width:3px}
 .port-label{position:absolute;font-size:9px;white-space:nowrap;pointer-events:none;color:var(--muted);top:-5px}
 .port-label.in{left:9px}.port-label.out{right:9px}
+.modules-editor{margin-top:24px;max-width:1000px}.module-card{border:1px solid var(--border);border-radius:8px;padding:8px 12px;margin:8px 0}
+.module-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px}.module-grid label,.module-code{display:flex;flex-direction:column;gap:2px}
+.module-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0}.module-row input{width:120px}.module-row input[type=number]{width:80px}
+.module-code textarea{font:12px ui-monospace,monospace;width:100%;background:var(--bg);color:var(--code);border:1px solid var(--border);border-radius:4px}

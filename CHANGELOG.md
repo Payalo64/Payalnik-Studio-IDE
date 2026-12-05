@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Custom modules: a sensor or device the studio has no block for.** On the «Обладнання» tab under «Власні модулі»:
+  - **Description:** pins (role, label, input/output/set by code, GPIO), numeric parameters, values for the scheme (with a value for simulation) and commands from it.
+  - **Code:** headers, PlatformIO libraries and C++ for globals, `setup()` and `loop()`, with placeholders `{{pin.x}}`, `{{param.x}}`, `{{value.x}}`, `{{command.x}}`, `{{id}}`.
+  - **Blocks:** «МОДУЛЬ ▸» reads a value (NUM), «МОДУЛЬ ◂» sets a command. The module code runs at the start of each cycle.
+  - **Sharing:** modules export to `.payalnik-module.json` and import into another project.
+  - **Safety:**
+    - templates may not contain `#` lines (no `#include` of local files or `#define`), unbalanced brackets, unknown placeholders or the studio's own names;
+    - headers are plain names;
+    - libraries come from the PlatformIO registry only (`owner/Name@1.2.3`, checked again in the desktop build), and the build asks before fetching them, because a library may run scripts while building.
+  - **Checks:** module pins join the pin map and the conflict checks; each command has one writer.
+  - **Simulation:** module values come from the stand, the scenarios or the value for simulation.
+  - **CI:** the hardware smoke builds a module project on every board with libraries.
 - **Macros: part of a scheme as one block.** Select blocks and press «Макрос з виділеного» (the «Макроси» section of the palette): they become one macro block, and the wires that crossed the selection become its named inputs and outputs. The project keeps a library of up to 32 macros. Any of them can be placed again, opened in its own tab over the canvas (double-click the block or ✎), renamed, given new inputs and outputs (BOOL or NUM), or deleted when unused.
   - **Inside a macro:** «ВХІД МАКРОСУ» and «ВИХІД МАКРОСУ» blocks, logic blocks and other macros (up to 4 levels, never itself). Pins, modules, buses, links, UI inputs and variable writers stay outside, because two copies would clash.
   - **How it builds:** the generator, simulator, scenarios and board checks see the macro blocks replaced by copies of their contents (`m1_latch`, `m2_latch`…), so every macro block has its own timers, triggers and counters. Renaming a port updates every wire that uses it.

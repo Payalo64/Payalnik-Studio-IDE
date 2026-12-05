@@ -72,7 +72,9 @@ async fn firmware_build(board: String, code: String, port: Option<String>, displ
   if backend!="platformio" && backend!="arduino-cli" {return Err("Unknown compiler backend".into());}
   if backend=="arduino-cli" && with_display {return Err("LCDWiki LVGL build requires PlatformIO".into());}
   if backend=="platformio" && platform=="-" {return Err("This board builds only with Arduino CLI".into());}
-  let sensor_deps=sensor_dependencies(&code,&[bt.family,bt.board]);
+  let mut sensor_deps:Vec<&str>=sensor_dependencies(&code,&[bt.family,bt.board]);
+  // Custom modules may name PlatformIO registry libraries (customModules.ts); the page asked first.
+  for lib in module_libraries(&code)? { if !sensor_deps.contains(&lib) { sensor_deps.push(lib); } }
   if backend=="arduino-cli"&&!sensor_deps.is_empty(){return Err("Projects with sensor or peripheral libraries currently require PlatformIO".into());}
   if backend=="arduino-cli" {
    let dir=tempfile::tempdir().map_err(|e|e.to_string())?;

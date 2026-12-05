@@ -73,6 +73,30 @@ fn sensor_dependencies(code: &str, tags: &[&str]) -> Vec<&'static str> {
  deps
 }
 
+/// PlatformIO registry libraries requested by custom modules: lines `// payalnik-lib: owner/Name@1.2.3`
+/// (customModules.ts). Only registry specs are accepted — no URLs, paths or shell characters.
+fn module_libraries(code: &str) -> Result<Vec<&str>, String> {
+ let mut out = Vec::new();
+ for line in code.lines() {
+  let Some(spec) = line.trim().strip_prefix("// payalnik-lib: ") else { continue };
+  let spec = spec.trim();
+  if !library_spec_ok(spec) { return Err("Invalid module library".into()); }
+  if !out.contains(&spec) { out.push(spec); }
+ }
+ if out.len() > 16 { return Err("Too many module libraries".into()); }
+ Ok(out)
+}
+fn library_spec_ok(spec: &str) -> bool {
+ let Some((name, version)) = spec.rsplit_once('@') else { return false };
+ let (owner, lib) = match name.split_once('/') { Some((o, l)) => (Some(o), l), None => (None, name) };
+ let owner_ok = owner.map_or(true, |o| (1..=40).contains(&o.len()) && o.chars().next().is_some_and(|c| c.is_ascii_alphanumeric()) && !o.contains("..") && o.chars().all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c)));
+ let lib_ok = (1..=61).contains(&lib.len()) && !lib.contains("..") && lib.chars().next().is_some_and(|c| c.is_ascii_alphanumeric()) && lib.chars().all(|c| c.is_ascii_alphanumeric() || " _.+-".contains(c));
+ let v = version.strip_prefix(['~', '^']).unwrap_or(version);
+ let parts: Vec<&str> = v.split('.').collect();
+ let version_ok = parts.len() == 3 && parts.iter().all(|p| (1..=4).contains(&p.len()) && p.chars().all(|c| c.is_ascii_digit()));
+ owner_ok && lib_ok && version_ok
+}
+
 /// Normalizes line endings to LF (Windows checkouts embed CRLF through include_str!)
 /// and inserts `deps` into the first `lib_deps` section, creating one if absent.
 fn add_lib_deps(cfg: &str, deps: &[&str]) -> String {
@@ -92,6 +116,16 @@ fn add_lib_deps(cfg: &str, deps: &[&str]) -> String {
 
 #[cfg(test)]
 mod firmware_config_tests {
+ #[test]
+ fn module_libraries_only_from_the_registry() {
+  let code = "#include <Arduino.h>\n// payalnik-lib: adafruit/Adafruit BME680 Library@2.0.4\n// payalnik-lib: OneWire@^2.3.8\n// payalnik-lib: OneWire@^2.3.8\nvoid setup(){}\n";
+  assert_eq!(module_libraries(code).unwrap(), vec!["adafruit/Adafruit BME680 Library@2.0.4", "OneWire@^2.3.8"]);
+  for bad in ["https://github.com/x/y.git", "x@1.0", "../evil@1.0.0", "a/b/c@1.0.0", "lib@1.0.0; rm -rf /", "Name@latest", "file:///x@1.0.0", "-Lib@1.0.0"] {
+   assert!(module_libraries(&format!("// payalnik-lib: {}\n", bad)).is_err(), "{}", bad);
+  }
+  assert!(module_libraries("void loop(){} // payalnik-lib: inside a line is not a mark\n").unwrap().is_empty());
+ }
+
  use super::*;
  const DHT: &str = "adafruit/DHT sensor library@1.4.6";
  #[test]

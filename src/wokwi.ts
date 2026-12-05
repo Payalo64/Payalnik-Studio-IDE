@@ -215,6 +215,7 @@ export function wokwiDiagram(p:Project,board:BoardId):{diagram:WokwiDiagram;warn
  if(p.ble)warnings.push('BLE panel: not simulated in Wokwi');
  if(p.blocks.some(b=>isLinkKind(b.kind)))warnings.push('Link between boards: not simulated in Wokwi');
  if(p.blocks.some(b=>isModbusKind(b.kind)))warnings.push('Modbus: not simulated in Wokwi');
+ if(p.modules?.length)warnings.push('Custom modules: not simulated in Wokwi; their pins are not wired');
  return {diagram:{version:1,author:'Payalnik Studio',editor:'wokwi',parts,connections,dependencies:{}},warnings};
 }
 

@@ -1,4 +1,5 @@
 import {expandMacros} from './macros';
+import {modulePins} from './customModules';
 import {isSensor} from './sensors';
 import {usesPin,type Block,type Project} from './core';
 import {validateI2c} from './i2cBus';
@@ -109,7 +110,19 @@ export function validateBoard(project:Project,id:BoardId):string[]{
   if(board.caution.includes(pin))warnings.push('GPIO '+pin+': boot, USB, serial or onboard peripheral conflict possible');
  }
  // Display and UART link pins against everything else (GPIO blocks, peripheral roles, I²C, SPI, the other display).
- {const uses=pinUses(p,id,k=>k);for(const u of uses)if((u.kind.startsWith('tft.')||u.kind.startsWith('link.')||u.kind.startsWith('modbus.'))&&uses.filter(o=>o.pin===u.pin).length>1)throw Error('Invalid or duplicate GPIO: '+u.pin);}
+ // Custom module pins: on the board, outputs not on input-only pins.
+ if(p.modules?.length){
+  if(board.limited)throw Error('This board supports only blocks without libraries: module');
+  if(board.cliOnly&&p.modules.some(m=>m.libs.length))throw Error('This board supports only blocks without libraries: module');
+  if(p.modules.some(m=>m.libs.length))warnings.push('Custom modules add PlatformIO libraries: '+[...new Set(p.modules.flatMap(m=>m.libs))].join(', '));
+ }
+ for(const {pin} of modulePins(p)){
+  if(!board.gpio.includes(pin.gpio))throw Error('GPIO '+pin.gpio+' unavailable on selected profile');
+  if(pin.mode!=='in'&&board.inputOnly.includes(pin.gpio))throw Error('GPIO '+pin.gpio+' is input-only');
+  if(board.analogOnly.includes(pin.gpio))throw Error('GPIO '+pin.gpio+' is analog-only');
+  if(board.caution.includes(pin.gpio))warnings.push('GPIO '+pin.gpio+': boot, USB, serial or onboard peripheral conflict possible');
+ }
+ {const uses=pinUses(p,id,k=>k);for(const u of uses)if((u.kind.startsWith('tft.')||u.kind.startsWith('link.')||u.kind.startsWith('modbus.')||u.kind.startsWith('module.'))&&uses.filter(o=>o.pin===u.pin).length>1)throw Error('Invalid or duplicate GPIO: '+u.pin);}
  warnings.push(...validateLinkBoard(id,p),...validateModbusBoard(id,p));
  const spi=spiReserved(id,p);
  if(spi.length){

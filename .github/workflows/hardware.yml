@@ -36,6 +36,7 @@ jobs:
       - run: if [ -d build/hardware-smoke/${{ matrix.board }}-debug ]; then pio run -d build/hardware-smoke/${{ matrix.board }}-debug; fi
       - run: if [ -d build/hardware-smoke/${{ matrix.board }}-web ]; then pio run -d build/hardware-smoke/${{ matrix.board }}-web; fi
       - run: if [ -d build/hardware-smoke/${{ matrix.board }}-ble ]; then pio run -d build/hardware-smoke/${{ matrix.board }}-ble; fi
+      - run: if [ -d build/hardware-smoke/${{ matrix.board }}-module ]; then pio run -d build/hardware-smoke/${{ matrix.board }}-module; fi
       - run: for d in build/hardware-smoke/${{ matrix.board }}-example-*; do [ -d "$d" ] || continue; pio run -d "$d" || exit 1; done
       # Uno examples: run their scenarios on the compiled firmware in the avr8js ATmega328P emulator.
       - if: matrix.board == 'uno'

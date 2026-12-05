@@ -1,3 +1,4 @@
+import type {CustomModule} from './customModules';
 import {expandMacros} from './macros';
 import {isSensor,sensors} from './sensors';
 import {pidConfig,pidStep,freshPID,type PIDState} from './pid';
@@ -36,8 +37,11 @@ export class Simulator {
   const visit=(b:Block)=>{if(done.has(b.id))return;for(const port of ports(b.kind))visit(blocks.get(this.sources.get(b.id+':'+port)!)!);done.add(b.id);this.order.push(b);};
   p.blocks.forEach(visit);
   this.varDefs=validateVariables(p.variables);
+  this.modules=p.modules??[];
   this.resetVariables();
  }
+ private moduleSim(b:Block):number{return this.modules.find(m=>m.id===b.device)?.values.find(x=>x.name===b.measurement)?.sim??0;}
+ private modules:CustomModule[]=[];
  reset(){this.time=0;this.timers.clear();this.counters.clear();this.states.clear();this.signalStates.clear();this.pids.clear();this.upDown.clear();this.periph.clear();this.i2cHold.clear();this.resetVariables();}
  private resetVariables(){this.vars=new Map(this.varDefs.map(v=>[v.name,v.initial]));}
  /** Values every variable holds now (after the last step). */
@@ -57,6 +61,9 @@ export class Simulator {
     case 'input':case 'uiBool':case 'linkAlive':case 'mbOk':v=external===true;break;
     // The stand plays the other boards: it supplies what a channel receives.
     case 'linkRecv':case 'mbRead':v=typeof external==='number'&&Number.isFinite(external)?external:0;break;
+    // A custom module's value: what the stand or a scenario sets, else the value given for simulation.
+    case 'modRead':v=typeof external==='number'&&Number.isFinite(external)?external:this.moduleSim(b);break;
+    case 'modWrite':v=n('a');break;
     case 'linkSend':case 'mbWrite':v=n('a');break;
     case 'adc':v=analog(4095);break;
     case 'i2cText':v=Number(arg('a'));break;
