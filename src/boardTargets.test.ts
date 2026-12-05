@@ -14,10 +14,12 @@ describe('board table',()=>{
   for(const [id,family,platform,target,fqbn] of table){
    const b=boards[id as BoardId];
    expect(family).toBe(b.platform);
+   // Boards without a PlatformIO platform (LGT8F328P) build only with Arduino CLI.
+   if(b.cliOnly){expect([platform,target]).toEqual(['-','-']);expect(fqbn).toBe('lgt8fx:avr:328');continue;}
    // Versions are pinned: name@x.y.z, a release zip, or a git commit.
    expect(platform).toMatch(new RegExp('^('+family+'@\\d+\\.\\d+\\.\\d+|https://github\\.com/.+/releases/download/[^/]+/.+\\.zip|https://github\\.com/.+\\.git#[0-9a-f]{40})$'));
    expect(target).toBe(b.target);
-   expect(fqbn.split(':')[0]).toBe({atmelavr:'arduino',espressif8266:'esp8266',espressif32:'esp32',raspberrypi:'rp2040'}[b.platform]);
+   expect(fqbn.split(':')[0]).toBe(id==='attiny85'?'ATTinyCore':{atmelavr:'arduino',espressif8266:'esp8266',espressif32:'esp32',raspberrypi:'rp2040'}[b.platform]);
   }
  });
  it('maps the Nano bootloaders to the same bootloader in PlatformIO and Arduino CLI',()=>{

@@ -12,6 +12,10 @@ fn board_target(id: &str) -> Option<BoardTarget> {
   (f.len() == 5 && f[0] == id).then(|| BoardTarget { family: f[1], platform: f[2], board: f[3], fqbn: f[4] })
  })
 }
+/// Boards without a serial bootloader (ATtiny85) are flashed through an "Arduino as ISP"
+/// programmer on the selected COM port.
+fn isp_upload(fqbn: &str) -> bool { fqbn.starts_with("ATTinyCore:") }
+const ISP_INI: &str = "upload_protocol = stk500v1\nupload_speed = 19200\nupload_flags =\n    -P$UPLOAD_PORT\n    -b$UPLOAD_SPEED\n";
 const LIB_DEPS_KEY: &str = "lib_deps =\n";
 
 /// PlatformIO library specs required by the `#include` lines of generated code. A table line may
@@ -70,6 +74,13 @@ mod firmware_config_tests {
   assert_eq!(both[0], DHT);
  }
  #[test]
+ fn isp_boards_use_arduino_as_isp(){
+  let tiny=board_target("attiny85").unwrap();
+  assert!(isp_upload(tiny.fqbn)&&!isp_upload(board_target("uno").unwrap().fqbn));
+  assert!(ISP_INI.contains("upload_protocol = stk500v1")&&ISP_INI.contains("-P$UPLOAD_PORT"));
+  assert_eq!(board_target("lgt8f328p").map(|t|(t.platform,t.fqbn)),Some(("-","lgt8fx:avr:328")));
+ }
+ #[test]
  fn resolves_board_targets(){
   assert_eq!(board_target("nanoatmega328"),Some(BoardTarget{family:"atmelavr",platform:"atmelavr@5.1.0",board:"nanoatmega328",fqbn:"arduino:avr:nano:cpu=atmega328old"}));
   assert_eq!(board_target("esp32-c3-supermini").map(|t|(t.board,t.fqbn)),Some(("esp32-c3-devkitm-1","esp32:esp32:esp32c3")));
@@ -79,9 +90,10 @@ mod firmware_config_tests {
   assert_eq!(board_target("zx81"),None);
   assert_eq!(board_target("# Format: <studio board id>"),None);
   let ids:Vec<&str>=BOARDS.lines().filter(|l|!l.trim().is_empty()&&!l.starts_with('#')).map(|l|l.split('|').next().unwrap()).collect();
-  assert_eq!(ids.len(),16);
+  assert_eq!(ids.len(),18);
   for id in ids {
    let t=board_target(id).unwrap();
+   if t.platform=="-" {assert_eq!(t.board,"-","{}",id);assert!(t.fqbn.starts_with("lgt8fx:"),"{}",id);continue;}
    assert!(t.platform.starts_with(t.family)&&t.platform.contains('@')||t.platform.starts_with("https://"),"{}",id);
    assert!(t.fqbn.split(':').count()>=3,"{}",id);
   }
