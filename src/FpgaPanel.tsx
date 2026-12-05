@@ -1,5 +1,5 @@
 import type {Project} from './core';
-import {FPGA_DEBOUNCE_MS,ZYNQ_PARTS,boardOf,fpgaAutoPins,fpgaBoards,fpgaFiles,fpgaUnsupported,type FpgaBoardId,type FpgaConfig,type FpgaCustom,type ZynqPart} from './fpga';
+import {FPGA_DEBOUNCE_MS,ZYNQ_PARTS,boardOf,fpgaClockDiv,fpgaLogicHz,fpgaAutoPins,fpgaBoards,fpgaFiles,fpgaUnsupported,type FpgaBoardId,type FpgaConfig,type FpgaCustom,type ZynqPart} from './fpga';
 import {expandMacros} from './macros';
 import {zipStore} from './zip';
 import {FpgaBuild} from './FpgaBuild';
@@ -44,7 +44,7 @@ export function FpgaPanel({project,fileName,label,onChange,onFocus}:{project:Pro
     <label>{tr('Стандарт входів/виходів')} <select value={custom.ioStandard} onChange={e=>setCustom({ioStandard:e.target.value as FpgaCustom['ioStandard']})}>{['LVCMOS33','LVCMOS25','LVCMOS18'].map(x=><option key={x}>{x}</option>)}</select></label>
     <label>{tr('Кабель openFPGALoader')} <input value={custom.cable} maxLength={24} style={{width:110}} onChange={e=>setCustom({cable:e.target.value.toLowerCase().replace(/[^a-z0-9_]/g,'')})}/></label>
    </div>}
-   <p className="hint">{board.device} · {board.luts} LUT{board.vendor==='xilinx'?'6':'4'} · {tr('кварц')} {board.clockHz/1e6} {tr('МГц, пін')} {board.clockPin||'—'}</p>
+   <p className="hint">{board.device} · {board.luts} LUT{board.vendor==='xilinx'?'6':'4'} · {tr('кварц')} {board.clockHz/1e6} {tr('МГц, пін')} {board.clockPin||'—'}{fpgaClockDiv(board)>1&&<> · {tr('логіка на {0} МГц (кварц / {1})',fpgaLogicHz(board)/1e6,fpgaClockDiv(board))}</>}</p>
    {board.vendor==='xilinx'&&<p className="hint">{tr('Zynq: схема займає лише програмовану логіку (PL), процесор не використовується. Завантаження через JTAG; перемичку режиму завантаження поставте на JTAG. Піни роз’ємів (Pmod тощо) можна вписати вручну — звірте їх зі схемою плати.')}</p>}
    <table className="fpga-pins"><thead><tr><th>{tr('Блок')}</th><th>{tr('Пін ПЛІС')}</th><th title={tr('Без антидребезку: для частотоміра, енкодера й інших швидких сигналів')}>{tr('Швидкий')}</th></tr></thead><tbody>
     {io.map(b=><tr key={b.id}><td>{label(b.id)}</td><td>{board.freePins?<><input list={'fpga-pins-'+b.kind} value={String(cfg.pins[b.id]??'')} placeholder="R14" maxLength={4} style={{width:70}} onChange={e=>onChange({...cfg,pins:{...cfg.pins,[b.id]:e.target.value.toUpperCase().trim()}})}/>{(()=>{const r=board.pins.find(x=>x.pin===cfg.pins[b.id]);return r?<small> {r.name}</small>:null;})()}</>:<select value={cfg.pins[b.id]??''} onChange={e=>onChange({...cfg,pins:{...cfg.pins,[b.id]:Number(e.target.value)}})}>

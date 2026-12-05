@@ -52,8 +52,11 @@ fn fpga_target(board: &str, custom: Option<&FpgaCustom>) -> Result<FpgaTarget, S
  let (device, family, loader, mhz) = fpga_board(board).ok_or("Unknown FPGA board")?;
  Ok(FpgaTarget { device: device.into(), family, load: vec!["-b".into(), loader.into()], mhz })
 }
+/// The logic clock on Zynq: the board clock halved until it is at most 65 MHz (fpgaClockDiv in fpga.ts).
+fn zynq_logic_mhz(mhz: u32) -> f64 { let mut f = mhz as f64; while f > 65.0 { f /= 2.0; } f }
 /// The open Zynq flow inside the container (the same as openxc7Commands in fpga.ts).
 fn openxc7_script(part: &str, mhz: u32) -> String {
+ let mhz = zynq_logic_mhz(mhz);
  let db = "/nextpnr-xilinx/xilinx/external/prjxray-db/zynq7";
  [format!("mkdir -p chipdb"),
   format!("test -f chipdb/{p}.bin || (pypy3 /nextpnr-xilinx/xilinx/python/bbaexport.py --device {p} --bba chipdb/{p}.bba && bbasm -l chipdb/{p}.bba chipdb/{p}.bin && rm -f chipdb/{p}.bba)", p = part),
@@ -271,7 +274,8 @@ mod fpga_tools_tests {
   let sh = openxc7_script("xc7z020clg400-1", 125);
   assert!(sh.contains("bbaexport.py --device xc7z020clg400-1 --bba chipdb/xc7z020clg400-1.bba"));
   assert!(sh.contains("synth_xilinx -flatten -abc9 -arch xc7 -top payalnik_top"));
-  assert!(sh.contains("nextpnr-xilinx --chipdb chipdb/xc7z020clg400-1.bin --xdc payalnik.xdc --json payalnik.json --fasm payalnik.fasm --freq 125"));
+  assert!(sh.contains("nextpnr-xilinx --chipdb chipdb/xc7z020clg400-1.bin --xdc payalnik.xdc --json payalnik.json --fasm payalnik.fasm --freq 62.5 2>&1"));
+  assert_eq!(zynq_logic_mhz(50), 50.0); assert_eq!(zynq_logic_mhz(450), 56.25);
   assert!(sh.contains("xc7frames2bit --part_file /nextpnr-xilinx/xilinx/external/prjxray-db/zynq7/xc7z020clg400-1/part.yaml"));
   let a = docker_args("/tmp/x", "/t/db", "true");
   assert_eq!(a[..5], ["run", "--rm", "-v", "/tmp/x:/work", "-v"]);

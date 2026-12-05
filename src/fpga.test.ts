@@ -116,7 +116,12 @@ describe('FPGA on Xilinx Zynq-7010/7020',()=>{
   expect(x).toContain('set_property IOSTANDARD LVCMOS33 [get_ports pin_lamp]');
   expect(x).toContain('create_clock -name clk -period 8.000 [get_ports clk]');
   expect(fpgaXdc(ton,zcfg)).not.toContain('create_clock');
-  expect(verilogTop(ton,zcfg)).toContain('CLK_HZ(125000000)');
+  expect(x).toContain('create_generated_clock -name lclk -source [get_ports clk] -divide_by 2 [get_pins {cdiv_reg[0]/Q}]');
+  const top=verilogTop(ton,zcfg);
+  expect(top).toContain('CLK_HZ(62500000)');
+  expect(top).toContain('BUFG lclk_buf (.I(cdiv[0]), .O(lclk));');
+  expect(top).toContain('.clk(lclk)');
+  expect(verilogTop(ton,cfg)).not.toContain('BUFG');
   expect(verilogTop(ton,zcfg)).not.toContain('~pin_lamp');
   expect(fpgaBuildFiles(ton,zcfg).map(f=>f[0])).toEqual(['payalnik_logic.v','payalnik_top.v','payalnik.xdc']);
  });
@@ -124,6 +129,7 @@ describe('FPGA on Xilinx Zynq-7010/7020',()=>{
   const c=openxc7Commands('xc7z010clg400-1',125);
   expect(c.join('\n')).toContain('synth_xilinx -flatten -abc9 -arch xc7 -top payalnik_top');
   expect(c.join('\n')).toContain('nextpnr-xilinx --chipdb chipdb/xc7z010clg400-1.bin --xdc payalnik.xdc');
+  expect(fpgaBuildScript(zcfg)).toContain('--freq 62.5 ');
   expect(c.at(-1)).toContain('--output_file payalnik.bit');
   expect(loaderArgs(zcfg)).toEqual(['-b','pynq_z2']);
   const sh=fpgaBuildScript(zcfg);
@@ -140,6 +146,8 @@ describe('FPGA on Xilinx Zynq-7010/7020',()=>{
   expect(validateFpgaPins(ton,own)).toContain('FPGA pin typed by hand: check it on the board schematic: T11');
   expect(fpgaXdc(ton,own)).toContain('set_property PACKAGE_PIN U18 [get_ports clk]');
   expect(verilogTop(ton,own)).toContain('CLK_HZ(50000000)');
+  expect(verilogTop(ton,own)).not.toContain('BUFG');
+  expect(verilogTop(ton,{...own,custom:{...own.custom!,clockHz:200_000_000}})).toContain('reg [1:0] cdiv');
   expect(loaderArgs(own)).toEqual(['-c','digilent_hs2','--fpga-part','xc7z010clg400']);
   expect(()=>validateFpgaPins(ton,{...own,custom:{...own.custom!,clockPin:''}})).toThrow('FPGA clock pin not set');
   expect(validateFpgaConfig(own)).toEqual(own);

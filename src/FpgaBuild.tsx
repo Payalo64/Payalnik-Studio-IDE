@@ -57,7 +57,7 @@ export function FpgaBuild({project,cfg,ready}:{project:Project;cfg:FpgaConfig;re
   {status&&<p role="status">{status}</p>}
   {report&&<table className="fpga-report"><tbody>
    {report.utilization.map(u=><tr key={u.name}><td>{u.name}</td><td>{u.used} / {u.available}</td><td><span className="bar"><span style={{width:Math.min(100,100*u.used/u.available)+'%'}}/></span> {(100*u.used/u.available).toFixed(1)} %</td></tr>)}
-   {fmax&&<tr><td>{tr('Макс. частота')}</td><td>{fmax.achieved.toFixed(1)} {tr('МГц')}</td><td className={fmax.achieved>=fmax.constraint?'ok':'bad'}>{fmax.achieved>=fmax.constraint?tr('кварц {0} МГц — із запасом',Math.round(fmax.constraint)):tr('не встигає за кварцом {0} МГц',Math.round(fmax.constraint))}</td></tr>}
+   {fmax&&<tr><td>{tr('Макс. частота')}</td><td>{fmax.achieved.toFixed(1)} {tr('МГц')}</td><td className={fmax.achieved>=fmax.constraint?'ok':'bad'}>{fmax.achieved>=fmax.constraint?tr(zynq?'такт логіки {0} МГц — із запасом':'кварц {0} МГц — із запасом',+fmax.constraint.toFixed(1)):tr(zynq?'не встигає за тактом логіки {0} МГц':'не встигає за кварцом {0} МГц',+fmax.constraint.toFixed(1))}</td></tr>}
   </tbody></table>}
   {log&&<details><summary>{tr('Журнал збирання')}</summary><pre className="fpga-log">{log}</pre></details>}
  </div>;

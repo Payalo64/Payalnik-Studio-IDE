@@ -53,10 +53,10 @@ for(const e of examples){
   fs.copyFileSync(path.join(dir,'payalnik_logic.v'),path.join(bd,'payalnik_logic.v'));
   if(xilinx&&xcdb&&XC_BOARDS.has(board)&&XC_EXAMPLES.has(e.id)){
    const b=f.fpgaBoards[board];
-   const r=spawnSync('docker',['run','--rm','-v',bd+':/work','-v',xcdb+':/work/chipdb','-w','/work',f.OPENXC7_IMAGE,'sh','-c',f.openxc7Commands(b.device,b.clockHz/1e6).join(' && ')],{encoding:'utf8',maxBuffer:64<<20});
+   const r=spawnSync('docker',['run','--rm','-v',bd+':/work','-v',xcdb+':/work/chipdb','-w','/work',f.OPENXC7_IMAGE,'sh','-c',f.openxc7Commands(b.device,f.fpgaLogicHz(b)/1e6).join(' && ')],{encoding:'utf8',maxBuffer:64<<20});
    const bit=path.join(bd,'payalnik.bit'),size=fs.existsSync(bit)?fs.statSync(bit).size:0;
    const rep=fs.existsSync(path.join(bd,'nextpnr.log'))?f.parseNextpnrLog(fs.readFileSync(path.join(bd,'nextpnr.log'),'utf8')):null;
-   if(r.status!==0||!rep||!rep.utilization.length||!rep.fmax.length||size<100000){console.error('FAIL openxc7 '+e.id+' on '+board+'\n'+((r.stdout??'')+(r.stderr??'')).slice(-6000));failures++;continue;}
+   if(r.status!==0||!rep||!rep.utilization.length||!rep.fmax.length||rep.fmax.some(x=>x.achieved<x.constraint)||size<100000){console.error('FAIL openxc7 '+e.id+' on '+board+'\n'+((r.stdout??'')+(r.stderr??'')).slice(-6000));failures++;continue;}
    console.log('xc7  '+e.id+' on '+board+': '+rep.utilization.map(u=>u.name+' '+u.used+'/'+u.available).join(', ')+'; fmax '+rep.fmax.map(x=>x.achieved.toFixed(1)).join(', ')+' MHz; bitstream '+size+' B');
    continue;
   }
@@ -70,7 +70,7 @@ for(const e of examples){
    run('gowin_pack',['-d',family,'-o','payalnik.fs','payalnik_pnr.json']);
    const r=f.parseNextpnrReport(fs.readFileSync(path.join(bd,'report.json'),'utf8'));
    const size=fs.statSync(path.join(bd,'payalnik.fs')).size;
-   if(!r||!r.utilization.length||!r.fmax.length||size<1000){console.error('FAIL pnr '+e.id+' on '+board);failures++;continue;}
+   if(!r||!r.utilization.length||!r.fmax.length||r.fmax.some(x=>x.achieved<x.constraint)||size<1000){console.error('FAIL pnr '+e.id+' on '+board);failures++;continue;}
    console.log('pnr  '+e.id+' on '+board+': '+r.utilization.map(u=>u.name+' '+u.used+'/'+u.available).join(', ')+'; fmax '+r.fmax.map(x=>x.achieved.toFixed(1)).join(', ')+' MHz; bitstream '+size+' B');
    continue;
   }
