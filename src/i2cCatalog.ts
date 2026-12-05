@@ -20,7 +20,8 @@ export const i2cCatalog={
  LCD1602:{addresses:[0x20,0x21,0x22,0x23,0x24,0x25,0x26,0x27,0x38,0x39,0x3a,0x3b,0x3c,0x3d,0x3e,0x3f],header:null,measurements:{},display:{kind:'lcd',cols:16,rows:2}},
  LCD2004:{addresses:[0x20,0x21,0x22,0x23,0x24,0x25,0x26,0x27,0x38,0x39,0x3a,0x3b,0x3c,0x3d,0x3e,0x3f],header:null,measurements:{},display:{kind:'lcd',cols:20,rows:4}},
  SSD1306:{addresses:[0x3c,0x3d],header:null,measurements:{},display:{kind:'oled',cols:21,rows:8}},
- DS3231:{addresses:[0x68],header:'RTClib.h',measurements:{hour:m('Година','год',0,23,12,1),minute:m('Хвилина','хв',0,59,0,1),second:m('Секунда','с',0,59,0,1)}}
+ DS3231:{addresses:[0x68],header:'RTClib.h',measurements:{hour:m('Година','год',0,23,12,1),minute:m('Хвилина','хв',0,59,0,1),second:m('Секунда','с',0,59,0,1)}},
+ DS1307:{addresses:[0x68],header:'RTClib.h',measurements:{hour:m('Година','год',0,23,12,1),minute:m('Хвилина','хв',0,59,0,1),second:m('Секунда','с',0,59,0,1)}}
 } satisfies Record<string,{addresses:number[];header:string|null;measurements:Record<string,Measurement>;display?:DisplayGeometry}>;
 export type I2cModel=keyof typeof i2cCatalog;
 export function isI2cModel(model:unknown):model is I2cModel{return typeof model==='string'&&Object.hasOwn(i2cCatalog,model);}

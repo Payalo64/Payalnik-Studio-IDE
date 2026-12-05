@@ -36,7 +36,9 @@ describe('ATtiny85',()=>{
   expect(localize('This board supports only blocks without libraries: servo')).toContain('лише блоки без бібліотек');
  });
  it('accepts every library-free peripheral',()=>{
-  for(const kind of LIMITED_PERIPHERALS)expect(peripherals[kind as keyof typeof peripherals].roles.length,kind).toBeLessThanOrEqual(5);
+  // Every library-free peripheral except the 8-wire keypad fits the 5 GPIO of an ATtiny85.
+  for(const kind of LIMITED_PERIPHERALS.filter(k=>k!=='keypad'))expect(peripherals[kind as keyof typeof peripherals].roles.length,kind).toBeLessThanOrEqual(5);
+  expect(peripherals.keypad.roles).toHaveLength(8);
   expect(validateBoard(one(block('tm1637','tm',{pins:{clk:0,dio:1}})),'attiny85')).toEqual([]);
  });
  it('warns when a project is too big for 8 KB flash',()=>{

@@ -2,12 +2,13 @@
  * Peripheral blocks that drive modules through one or more named GPIO roles: buzzer (tone),
  * HC-SR04 ultrasonic ranger, KY-040 rotary encoder, STEP/DIR stepper driver (A4988, DRV8825,
  * TB6600), hobby servo, WS2812 strip, TM1637 4-digit and MAX7219 8-digit displays, PIR motion
- * sensor, HX711 load-cell amplifier, 28BYJ-48 through ULN2003 and a 74HC595 output register.
+ * sensor, HX711 load-cell amplifier, 28BYJ-48 through ULN2003, a 74HC595 output register, a 4×4
+ * membrane keypad and 74HC165 input registers.
  * Only WS2812 (Adafruit NeoPixel) and the AVR/ESP8266/RP2040 servo (Servo.h) use libraries; the
  * rest, including TM1637, MAX7219, HX711 and the ESP32 servo (LEDC), are driven directly.
  */
 export type PinMode='in'|'out';
-export type PeripheralKind='buzzer'|'hcsr04'|'encoder'|'stepper'|'servo'|'ws2812'|'tm1637'|'max7219'|'pir'|'hx711'|'uln2003'|'hc595'|'rfid'|'sdlog'|'dfplayer';
+export type PeripheralKind='buzzer'|'hcsr04'|'encoder'|'stepper'|'servo'|'ws2812'|'tm1637'|'max7219'|'pir'|'hx711'|'uln2003'|'hc595'|'rfid'|'sdlog'|'dfplayer'|'keypad'|'hc165';
 export type Role={role:string;label:string;mode:PinMode};
 type Param={field:'number'|'interval';label:string;min:number;max:number;default:number};
 type Def={label:string;roles:Role[];ports:string[];input:'bool'|'number';output:'bool'|'number'|null;spi?:boolean;param?:Param;note?:string;color?:boolean;limit?:number};
@@ -28,6 +29,8 @@ export const peripherals:Record<PeripheralKind,Def>={
  sdlog:{label:'SD ЖУРНАЛ CSV',roles:[{role:'cs',label:'CS',mode:'out'}],ports:['a','b','c','d'],input:'number',output:'bool',spi:true,limit:1,param:{field:'interval',label:'Період запису, мс',min:100,max:3600000,default:1000},note:'Дописує рядок «ms,a,b,c,d» у /LOG.CSV (FAT32) з указаним періодом; файл закривається після кожного запису. Вихід TRUE — картка працює. MOSI/MISO/SCK — апаратна шина SPI плати.'},
  dfplayer:{label:'MP3 DFPlayer',roles:[{role:'tx',label:'TX → RX',mode:'out'},{role:'busy',label:'BUSY',mode:'in'}],ports:['a'],input:'number',output:'bool',limit:1,param:{field:'number',label:'Гучність 0–30',min:0,max:30,default:20},note:'Вхід — номер треку: зміна на N>0 запускає N-й файл картки (порядок запису на FAT32), 0 — стоп. Вихід TRUE, поки плеєр грає (BUSY). TX плати → RX плеєра; для 5-вольтових плат — через резистор 1 кОм. Плеєру потрібно ~1,5 с після ввімкнення.'},
  hc595:{label:'74HC595 ×8',roles:[{role:'ds',label:'DS',mode:'out'},{role:'shcp',label:'SH_CP',mode:'out'},{role:'stcp',label:'ST_CP',mode:'out'}],ports:['d0','d1','d2','d3','d4','d5','d6','d7'],input:'bool',output:null,note:'Входи d0–d7 → виходи Q0–Q7; регістр оновлюється лише при зміні. Один регістр без каскаду; OE на GND, MR на VCC.'},
+ keypad:{label:'КЛАВІАТУРА 4×4',roles:[{role:'r1',label:'R1',mode:'out'},{role:'r2',label:'R2',mode:'out'},{role:'r3',label:'R3',mode:'out'},{role:'r4',label:'R4',mode:'out'},{role:'c1',label:'C1',mode:'in'},{role:'c2',label:'C2',mode:'in'},{role:'c3',label:'C3',mode:'in'},{role:'c4',label:'C4',mode:'in'}],ports:[],input:'bool',output:'number',note:'Вихід — код натиснутої клавіші: цифри 0–9, A–D = 10–13, * = 14, # = 15; −1 — нічого не натиснуто. Антидребезг 20 мс; при кількох клавішах — перша за рядками. Рядки R1–R4 і стовпці C1–C4 — як на шлейфі зліва направо.'},
+ hc165:{label:'74HC165 ВХОДИ',roles:[{role:'pl',label:'PL (SH/LD)',mode:'out'},{role:'cp',label:'CP (CLK)',mode:'out'},{role:'q7',label:'Q7',mode:'in'}],ports:[],input:'bool',output:'number',param:{field:'number',label:'Кількість регістрів у ланцюжку',min:1,max:3,default:1},note:'Вихід — число з усіх входів: біт 0 = вхід D0 (A) першого регістра (найближчого до плати), біт 8 = D0 другого. CE на GND, DS останнього регістра на GND. До трьох регістрів (24 входи): 32-бітне число на AVR втратило б точність.'},
 };
 export const isPeripheral=(k:string):k is PeripheralKind=>Object.hasOwn(peripherals,k);
 export const HCSR04_MIN_CM=2, HCSR04_MAX_CM=400;
@@ -55,6 +58,13 @@ export function autoPins(kind:PeripheralKind,board:{gpio:number[];inputOnly:numb
  }
  return out;
 }
+
+/** Keypad legends row by row and the code each key outputs (digits as themselves, A–D 10–13, * 14, # 15). */
+export const KEYPAD_KEYS=['1','2','3','A','4','5','6','B','7','8','9','C','*','0','#','D'];
+export const keypadCode=(key:string)=>/^[0-9]$/.test(key)?Number(key):({A:10,B:11,C:12,D:13,'*':14,'#':15} as Record<string,number>)[key]??-1;
+export const KEYPAD_DEBOUNCE_MS=20;
+/** Bit of the 74HC165 value for the i-th bit shifted out (chip by chip, H first). */
+export const hc165Bit=(i:number)=>(i&~7)+7-(i&7);
 
 /** Text a TM1637 shows for a value: integer, right-aligned in 4 positions, or dashes. */
 export function tm1637Text(v:number):string{
@@ -233,6 +243,11 @@ export function peripheralCpp(b:PinBlock,arg:(port:string)=>string,index=0,pwmPi
    body:'  if (sd_ok_'+id+' && (!sd_s_'+id+' || (uint32_t)(studio_now - sd_t_'+id+') >= '+b.interval+'UL)) { sd_s_'+id+' = true; sd_t_'+id+' = studio_now; File f = SD.open("/LOG.CSV", STUDIO_SD_APPEND); if (f) { f.print((unsigned long)studio_now);'+row+' f.println(); f.close(); } else sd_ok_'+id+' = false; }\n  bool v_'+id+' = sd_ok_'+id+';'};}
   case 'dfplayer':return {runtime:RT_DFPLAYER,globals:['static StudioDFPlayer df_'+id+';','static bool df_ready_'+id+' = false;','static int32_t df_sent_'+id+' = 0;'],setup:['  df_'+id+'.begin('+p.tx+');','  pinMode('+p.busy+', INPUT);'],
    body:'  { if (!df_ready_'+id+' && studio_now >= '+DF_READY_MS+'UL) { df_ready_'+id+' = true; df_'+id+'.cmd(0x06, '+b.number+'); }\n    int32_t want = studio_to_int('+arg('a')+'); if (want < 0) want = 0; if (want > 2999) want = 2999;\n    if (df_ready_'+id+' && want != df_sent_'+id+') { df_sent_'+id+' = want; if (want > 0) df_'+id+'.cmd(0x03, (uint16_t)want); else df_'+id+'.cmd(0x16, 0); } }\n  bool v_'+id+' = digitalRead('+p.busy+') == LOW;'};
+  case 'keypad':{const R=[p.r1,p.r2,p.r3,p.r4].join(', '),C=[p.c1,p.c2,p.c3,p.c4].join(', ');return {globals:['static int8_t kp_raw_'+id+' = -1;','static int8_t kp_key_'+id+' = -1;','static uint32_t kp_t_'+id+' = 0;'],
+   setup:[p.r1,p.r2,p.r3,p.r4].map(x=>'  pinMode('+x+', INPUT);').concat([p.c1,p.c2,p.c3,p.c4].map(x=>'  pinMode('+x+', INPUT_PULLUP);')),
+   body:'  { static const int8_t K[16] = {'+KEYPAD_KEYS.map(keypadCode).join(', ')+'}; static const uint8_t R[4] = {'+R+'}; static const uint8_t C[4] = {'+C+'}; int8_t k = -1;\n    for (uint8_t r = 0; r < 4 && k < 0; r++) { pinMode(R[r], OUTPUT); digitalWrite(R[r], LOW); delayMicroseconds(5); for (uint8_t c = 0; c < 4; c++) if (digitalRead(C[c]) == LOW) { k = K[r * 4 + c]; break; } pinMode(R[r], INPUT); }\n    if (k != kp_raw_'+id+') { kp_raw_'+id+' = k; kp_t_'+id+' = studio_now; } else if ((uint32_t)(studio_now - kp_t_'+id+') >= '+KEYPAD_DEBOUNCE_MS+'UL) kp_key_'+id+' = k; }\n  double v_'+id+' = kp_key_'+id+';'};}
+  case 'hc165':return {globals:['static uint32_t sr165_'+id+' = 0;'],setup:['  pinMode('+p.pl+', OUTPUT);','  digitalWrite('+p.pl+', HIGH);','  pinMode('+p.cp+', OUTPUT);','  digitalWrite('+p.cp+', LOW);','  pinMode('+p.q7+', INPUT);'],
+   body:'  { digitalWrite('+p.pl+', LOW); delayMicroseconds(5); digitalWrite('+p.pl+', HIGH); uint32_t v = 0; for (uint8_t i = 0; i < '+8*b.number!+'; i++) { if (digitalRead('+p.q7+')) v |= 1UL << ((i & ~7) + 7 - (i & 7)); digitalWrite('+p.cp+', HIGH); delayMicroseconds(1); digitalWrite('+p.cp+', LOW); } sr165_'+id+' = v; }\n  double v_'+id+' = (double)sr165_'+id+';'};
   case 'pir':return {globals:[],setup:['  pinMode('+p.out+', INPUT);'],body:'  bool v_'+id+' = digitalRead('+p.out+') == HIGH;'};
   case 'hx711':return {runtime:RT_HX711,globals:['static StudioHX711 hx_'+id+';','static int32_t hx_off_'+id+' = 0;'],setup:['  hx_'+id+'.begin('+p.dout+', '+p.sck+');'],
    body:'  hx_'+id+'.poll();\n  if ('+arg('tare')+' && hx_'+id+'.ok) hx_off_'+id+' = hx_'+id+'.raw;\n  double v_'+id+' = hx_'+id+'.ok ? (double)(hx_'+id+'.raw - hx_off_'+id+') / '+b.number+'.0 : 0.0;'};
@@ -262,6 +277,8 @@ export function simulatePeripheral(b:PinBlock,s:PeripheralState,input:(port:stri
   case 'tm1637':case 'max7219':return Number(input('a'));
   case 'buzzer':return Boolean(input('a'));
   case 'pir':return external===true;
+  case 'keypad':{const raw=typeof external==='number'&&Number.isInteger(external)&&external>=0&&external<=15?external:-1,cand=raw+1;if(cand!==s.base){s.base=cand;s.carry=0;}else{s.carry+=delta;if(s.carry>=KEYPAD_DEBOUNCE_MS)s.last=cand-1;}return s.last;}
+  case 'hc165':{const max=2**(8*b.number!)-1;return typeof external==='number'&&Number.isInteger(external)&&external>=0?external&max:0;}
   case 'dfplayer':{s.pos+=delta;const n=Number(input('a')),want=Number.isFinite(n)?Math.max(0,Math.min(2999,n<0?-Math.round(-n):Math.round(n))):0;if(s.pos>=DF_READY_MS)s.last=want;return s.pos>=DF_READY_MS&&s.last>0&&external!==false;}
   case 'rfid':{const uid=typeof external==='number'&&Number.isInteger(external)&&external>0&&external<=0xffffffff?external:0;if(uid){s.last=uid;s.base=0;}else if(s.last>0){s.base+=delta;if(s.base>=b.interval!)s.last=-1;}return Math.max(0,s.last);}
   case 'sdlog':return external!==false;

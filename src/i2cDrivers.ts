@@ -66,7 +66,7 @@ export function i2cDrivers(devices:I2cDevice[]){
  devices.forEach((d,i)=>{
   if(!d.model)return;
   const n='studio_i2c_'+i,a='0x'+d.address.toString(16);
-  let decl:string,begin:string;
+  let decl:string,begin:string;const after:string[]=[];
   switch(d.model){
    case 'BME280':decl='Adafruit_BME280 '+n;begin=n+'.begin('+a+', &Wire)';break;
    case 'BMP280':decl='Adafruit_BMP280 '+n+'(&Wire)';begin=n+'.begin('+a+')';break;
@@ -79,11 +79,13 @@ export function i2cDrivers(devices:I2cDevice[]){
    case 'LCD1602':case 'LCD2004':decl='StudioLCD '+n;begin=n+'.begin('+a+')';runtime.add(RT_LCD);break;
    case 'SSD1306':decl='StudioOLED '+n;begin=n+'.begin('+a+')';runtime.add(RT_OLED);break;
    case 'DS3231':decl='RTC_DS3231 '+n;begin=n+'.begin(&Wire)';break;
+   // A DS1307 stops its clock after a battery loss (CH bit); start it at the build time.
+   case 'DS1307':decl='RTC_DS1307 '+n;begin=n+'.begin(&Wire)';after.push('  if ('+n+'_ready && !'+n+'.isrunning()) '+n+'.adjust(DateTime(F(__DATE__), F(__TIME__)));');break;
    default:throw Error('Unsupported I2C model');
   }
   const header=i2cCatalog[d.model].header;
   if(header)includes.add('#include <'+header+'>');
-  globals.push('static '+decl+';','static bool '+n+'_ready = false;');setup.push('  '+n+'_ready = '+begin+';');
+  globals.push('static '+decl+';','static bool '+n+'_ready = false;');setup.push('  '+n+'_ready = '+begin+';',...after);
  });
  return {includes:[...includes],globals:[...runtime,...globals],setup};
 }

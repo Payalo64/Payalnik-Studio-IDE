@@ -57,6 +57,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Uno checks the «Експорт INO» file through the real .ino preprocessor.
+          - board: uno
+            core: arduino:avr@1.8.6
+            url: ''
           - board: attiny85
             core: ATTinyCore:avr@1.5.2
             url: http://drazzy.com/package_drazzy.com_index.json
@@ -72,13 +76,16 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm run test:core
       - uses: arduino/setup-arduino-cli@v2
-      - run: arduino-cli core update-index --additional-urls ${{ matrix.url }}
-      - run: arduino-cli core install ${{ matrix.core }} --additional-urls ${{ matrix.url }}
+      - run: arduino-cli core update-index ${{ matrix.url && format('--additional-urls {0}', matrix.url) || '' }}
+      - run: arduino-cli core install ${{ matrix.core }} ${{ matrix.url && format('--additional-urls {0}', matrix.url) || '' }}
       - run: node scripts/hardware-smoke.cjs ${{ matrix.board }}
       - run: |
           for d in build/hardware-smoke/${{ matrix.board }} build/hardware-smoke/${{ matrix.board }}-*; do
             [ -d "$d/sketch" ] || continue
+            # Arduino CLI builds no lib_deps: projects that need libraries are PlatformIO-only.
+            [ "$(cat "$d/libs.txt")" = "0" ] || { echo "skip $d (libraries)"; continue; }
             echo "::group::$d"
             arduino-cli compile --fqbn "$(cat "$d/fqbn.txt")" --warnings default "$d/sketch" || exit 1
+            arduino-cli compile --fqbn "$(cat "$d/fqbn.txt")" --warnings default "$d/ino" || exit 1
             echo "::endgroup::"
           done
