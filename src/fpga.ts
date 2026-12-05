@@ -5,7 +5,8 @@ import {fastVerilog,isFastKind,type FastKind} from './fastBlocks';
 
 /**
  * FPGA target (stage 7): the same FBD scheme as Verilog for a Gowin FPGA (Sipeed Tang Nano 9K and
- * 20K), built with the open toolchain Yosys → nextpnr-himbaechel → gowin_pack → openFPGALoader.
+ * 20K: Yosys → nextpnr-himbaechel → gowin_pack → openFPGALoader) or the programmable logic of a
+ * Xilinx Zynq-7010/7020 (openXC7: Yosys → nextpnr-xilinx → Project X-Ray, or AMD Vivado).
  *
  * Every block works in parallel. Signals: BOOL is one wire, NUM is a signed 32-bit integer (whole
  * numbers; fixed point comes later). Time runs on a millisecond counter from the board clock, and
@@ -16,25 +17,63 @@ import {fastVerilog,isFastKind,type FastKind} from './fastBlocks';
  * that adds the clock pin and the active-low LEDs and buttons; a .cst constraints file; build
  * scripts.
  */
-export type FpgaBoardId='tangnano9k'|'tangnano20k';
-export type FpgaPin={pin:number;name:string;kind:'led'|'button'|'io';activeLow:boolean;ioType:string};
-export type FpgaBoard={name:string;device:string;family:string;loader:string;clockPin:number;clockHz:number;clockIo:string;pins:FpgaPin[];luts:number;ffs:number};
+export type FpgaBoardId='tangnano9k'|'tangnano20k'|'arty_z7_10'|'arty_z7_20'|'pynq_z2'|'zybo_z7_10'|'zybo_z7_20'|'zynq_custom';
+/** A package pin: a number on Gowin QFN parts, a ball like "H16" on Xilinx BGA parts. */
+export type FpgaPinName=number|string;
+export type FpgaPin={pin:FpgaPinName;name:string;kind:'led'|'button'|'io';activeLow:boolean;ioType:string};
+export type FpgaBoard={name:string;vendor:'gowin'|'xilinx';device:string;family:string;loader:string;clockPin:FpgaPinName;clockHz:number;clockIo:string;pins:FpgaPin[];luts:number;ffs:number;
+ /** Xilinx boards accept any ball of the package typed by hand (Pmod and header pins). */ freePins?:boolean};
 const io=(pins:number[],ioType='LVCMOS33'):FpgaPin[]=>pins.map(pin=>({pin,name:'IO '+pin,kind:'io',activeLow:false,ioType}));
+const leds=(pins:string[]):FpgaPin[]=>pins.map((pin,i)=>({pin,name:'LED'+i+' · '+pin,kind:'led',activeLow:false,ioType:'LVCMOS33'}));
+const btns=(pins:string[],what='BTN'):FpgaPin[]=>pins.map((pin,i)=>({pin,name:what+i+' · '+pin,kind:'button',activeLow:false,ioType:'LVCMOS33'}));
+// Arty Z7 and PYNQ-Z2 share the basic I/O (125 MHz on H16); Zybo Z7 has its own (125 MHz on K17).
+const arty=(part:string,name:string,loader:string,luts:number,ffs:number):FpgaBoard=>({name,vendor:'xilinx',device:part,family:'zynq7',loader,clockPin:'H16',clockHz:125_000_000,clockIo:'LVCMOS33',luts,ffs,freePins:true,
+ pins:[...leds(['R14','P14','N16','M14']),...btns(['D19','D20','L20','L19']),...btns(['M20','M19'],'SW')]});
+const zybo=(part:string,name:string,loader:string,luts:number,ffs:number):FpgaBoard=>({name,vendor:'xilinx',device:part,family:'zynq7',loader,clockPin:'K17',clockHz:125_000_000,clockIo:'LVCMOS33',luts,ffs,freePins:true,
+ pins:[...leds(['M14','M15','G14','D18']),...btns(['K18','P16','K19','Y16']),...btns(['G15','P15','W13','T16'],'SW')]});
 export const fpgaBoards:Record<FpgaBoardId,FpgaBoard>={
- tangnano9k:{name:'Sipeed Tang Nano 9K',device:'GW1NR-LV9QN88PC6/I5',family:'GW1N-9C',loader:'tangnano9k',clockPin:52,clockHz:27_000_000,clockIo:'LVCMOS33',luts:8640,ffs:6480,pins:[
+ tangnano9k:{name:'Sipeed Tang Nano 9K',vendor:'gowin',device:'GW1NR-LV9QN88PC6/I5',family:'GW1N-9C',loader:'tangnano9k',clockPin:52,clockHz:27_000_000,clockIo:'LVCMOS33',luts:8640,ffs:6480,pins:[
   ...[10,11,13,14,15,16].map((pin,i)=>({pin,name:'LED'+i,kind:'led' as const,activeLow:true,ioType:'LVCMOS18'})),
   {pin:3,name:'Кнопка (пін 3)',kind:'button',activeLow:true,ioType:'LVCMOS18'},{pin:4,name:'Кнопка (пін 4)',kind:'button',activeLow:true,ioType:'LVCMOS18'},
   ...io([17,18,19,20,25,26,27,28,29,30])]},
- tangnano20k:{name:'Sipeed Tang Nano 20K',device:'GW2AR-LV18QN88C8/I7',family:'GW2A-18C',loader:'tangnano20k',clockPin:4,clockHz:27_000_000,clockIo:'LVCMOS33',luts:20736,ffs:15552,pins:[
+ tangnano20k:{name:'Sipeed Tang Nano 20K',vendor:'gowin',device:'GW2AR-LV18QN88C8/I7',family:'GW2A-18C',loader:'tangnano20k',clockPin:4,clockHz:27_000_000,clockIo:'LVCMOS33',luts:20736,ffs:15552,pins:[
   ...[15,16,17,18,19,20].map((pin,i)=>({pin,name:'LED'+i,kind:'led' as const,activeLow:true,ioType:'LVCMOS33'})),
   {pin:88,name:'Кнопка S1 (пін 88)',kind:'button',activeLow:false,ioType:'LVCMOS33'},{pin:87,name:'Кнопка S2 (пін 87)',kind:'button',activeLow:false,ioType:'LVCMOS33'},
   ...io([25,26,27,28,29,52,53,71,72])]},
+ arty_z7_10:arty('xc7z010clg400-1','Digilent Arty Z7-10 (Zynq-7010)','arty_z7_10',17600,35200),
+ arty_z7_20:arty('xc7z020clg400-1','Digilent Arty Z7-20 (Zynq-7020)','arty_z7_20',53200,106400),
+ pynq_z2:arty('xc7z020clg400-1','TUL PYNQ-Z2 (Zynq-7020)','pynq_z2',53200,106400),
+ zybo_z7_10:zybo('xc7z010clg400-1','Digilent Zybo Z7-10 (Zynq-7010)','zybo_z7_10',17600,35200),
+ zybo_z7_20:zybo('xc7z020clg400-1','Digilent Zybo Z7-20 (Zynq-7020)','zybo_z7_20',53200,106400),
+ zynq_custom:{name:'Інша плата Zynq-7010 / 7020',vendor:'xilinx',device:'xc7z020clg400-1',family:'zynq7',loader:'',clockPin:'',clockHz:50_000_000,clockIo:'LVCMOS33',luts:53200,ffs:106400,freePins:true,pins:[]},
 };
 export const isFpgaBoard=(v:unknown):v is FpgaBoardId=>typeof v==='string'&&Object.hasOwn(fpgaBoards,v);
-/** Project setting: the FPGA board and the FPGA pin of each input/output block (MCU pins stay as they are). */
-/** `fast`: inputs without the debounce (still synchronised), for frequency meters and encoders. */
-export type FpgaConfig={board:FpgaBoardId;pins:Record<string,number>;debounceMs?:number;fast?:string[]};
+/** Zynq parts the open flow (openXC7) and Vivado both build. */
+export const ZYNQ_PARTS={'xc7z010clg400-1':{luts:17600,ffs:35200},'xc7z020clg400-1':{luts:53200,ffs:106400},'xc7z020clg484-1':{luts:53200,ffs:106400}} as const;
+export type ZynqPart=keyof typeof ZYNQ_PARTS;
+/** A board of your own: part, PL clock pin and frequency, I/O standard, and the openFPGALoader cable. */
+export type FpgaCustom={part:ZynqPart;clockPin:string;clockHz:number;ioStandard:'LVCMOS33'|'LVCMOS25'|'LVCMOS18';cable:string};
+/**
+ * Project setting: the FPGA board and the FPGA pin of each input/output block (MCU pins stay as they
+ * are). `fast`: inputs without the debounce (still synchronised), for frequency meters and encoders.
+ */
+export type FpgaConfig={board:FpgaBoardId;pins:Record<string,FpgaPinName>;debounceMs?:number;fast?:string[];custom?:FpgaCustom};
 export const FPGA_DEBOUNCE_MS=10;
+export const XILINX_BALL=/^[A-Z]{1,2}[0-9]{1,2}$/;
+/** The board as configured: a custom Zynq board takes its part, clock and cable from the settings. */
+export function boardOf(cfg:FpgaConfig):FpgaBoard{
+ const b=fpgaBoards[cfg.board];
+ if(cfg.board!=='zynq_custom')return b;
+ const c=cfg.custom??{part:'xc7z020clg400-1',clockPin:'',clockHz:50_000_000,ioStandard:'LVCMOS33',cable:'digilent'};
+ return {...b,device:c.part,clockPin:c.clockPin,clockHz:c.clockHz,clockIo:c.ioStandard,luts:ZYNQ_PARTS[c.part].luts,ffs:ZYNQ_PARTS[c.part].ffs};
+}
+/** The resource a pin stands for on the board, or a free ball typed by hand on a Xilinx board. */
+function resolvePin(board:FpgaBoard,pin:FpgaPinName,io:string):FpgaPin|undefined{
+ const r=board.pins.find(x=>x.pin===pin);
+ if(r)return r;
+ if(board.freePins&&typeof pin==='string'&&XILINX_BALL.test(pin))return {pin,name:pin,kind:'io',activeLow:false,ioType:io};
+ return undefined;
+}
 
 const BOOL_LOGIC:Partial<Record<Kind,(a:string,b:string)=>string>>={not:a=>'!'+a,and:(a,b)=>a+' && '+b,or:(a,b)=>a+' || '+b,xor:(a,b)=>a+' ^ '+b,
  nand:(a,b)=>'!('+a+' && '+b+')',nor:(a,b)=>'!('+a+' || '+b+')',xnor:(a,b)=>'!('+a+' ^ '+b+')'};
@@ -182,24 +221,31 @@ export function verilogLogic(p:Project):string{
 
 /** Checks the FPGA pins of the project's inputs and outputs. */
 export function validateFpgaPins(p:Project,cfg:FpgaConfig):string[]{
- const board=fpgaBoards[cfg.board],q=fpgaProject(p),warnings:string[]=[];
- const used=new Map<number,string>();
+ const board=boardOf(cfg),q=fpgaProject(p),warnings:string[]=[];
+ if(cfg.board==='zynq_custom'){
+  const c=cfg.custom;
+  if(!c||!XILINX_BALL.test(c.clockPin))throw Error('FPGA clock pin not set');
+  if(!Number.isInteger(c.clockHz)||c.clockHz<1_000_000||c.clockHz>450_000_000)throw Error('Invalid FPGA settings');
+ }
+ const used=new Map<FpgaPinName,string>();
  for(const b of q.blocks.filter(x=>x.kind==='input'||x.kind==='output')){
   const pin=cfg.pins[b.id];
-  if(pin===undefined)throw Error('FPGA pin not set: '+b.id);
-  const r=board.pins.find(x=>x.pin===pin);
+  if(pin===undefined||pin==='')throw Error('FPGA pin not set: '+b.id);
+  const r=resolvePin(board,pin,board.clockIo);
   if(!r)throw Error('FPGA pin not on the board: '+b.id);
   if(b.kind==='input'&&r.kind==='led'||b.kind==='output'&&r.kind==='button')throw Error('FPGA pin does not fit the block: '+b.id);
-  if(used.has(pin))throw Error('FPGA pin used twice: '+pin);
+  if(used.has(pin)||pin===board.clockPin)throw Error('FPGA pin used twice: '+pin);
   used.set(pin,b.id);
+  if(board.vendor==='xilinx'&&!board.pins.some(x=>x.pin===pin))warnings.push('FPGA pin typed by hand: check it on the board schematic: '+pin);
  }
  if(!q.blocks.some(b=>b.kind==='output'))warnings.push('No outputs: synthesis removes all logic');
+ if(board.vendor==='xilinx')warnings.push('Zynq: the PL is loaded over JTAG; set the boot jumper to JTAG so the PS does not reload it');
  return warnings;
 }
 
 /** Free FPGA pins for inputs (buttons first) and outputs (LEDs first), for blocks without one. */
-export function fpgaAutoPins(p:Project,cfg:FpgaConfig):Record<string,number>{
- const board=fpgaBoards[cfg.board],q=expandMacros(p),pins={...cfg.pins};
+export function fpgaAutoPins(p:Project,cfg:FpgaConfig):Record<string,FpgaPinName>{
+ const board=boardOf(cfg),q=expandMacros(p),pins={...cfg.pins};
  for(const id of Object.keys(pins))if(!q.blocks.some(b=>b.id===id&&(b.kind==='input'||b.kind==='output')))delete pins[id];
  const taken=new Set(Object.values(pins));
  for(const b of q.blocks.filter(x=>x.kind==='input'||x.kind==='output')){
@@ -211,12 +257,12 @@ export function fpgaAutoPins(p:Project,cfg:FpgaConfig):Record<string,number>{
  return pins;
 }
 
-/** Board top: clock pin, active-low LEDs and buttons, and the logic module. */
+/** Board top: clock pin, active-low LEDs and buttons where the board has them, and the logic module. */
 export function verilogTop(p:Project,cfg:FpgaConfig):string{
  validateFpgaPins(p,cfg);
- const board=fpgaBoards[cfg.board],q=fpgaProject(p);
+ const board=boardOf(cfg),q=fpgaProject(p);
  const ins=q.blocks.filter(b=>b.kind==='input'),outs=q.blocks.filter(b=>b.kind==='output');
- const pinOf=(b:Block)=>board.pins.find(x=>x.pin===cfg.pins[b.id])!;
+ const pinOf=(b:Block)=>resolvePin(board,cfg.pins[b.id],board.clockIo)!;
  return [
   '// Board top for '+board.name+' ('+board.device+').',
   'module payalnik_top (',
@@ -234,16 +280,69 @@ export function verilogTop(p:Project,cfg:FpgaConfig):string{
 /** Gowin constraints (.cst) for the board top. */
 export function fpgaCst(p:Project,cfg:FpgaConfig):string{
  validateFpgaPins(p,cfg);
- const board=fpgaBoards[cfg.board],q=fpgaProject(p);
- const line=(name:string,pin:number,attrs:string)=>'IO_LOC "'+name+'" '+pin+';\nIO_PORT "'+name+'" '+attrs+';';
+ const board=boardOf(cfg),q=fpgaProject(p);
+ if(board.vendor!=='gowin')throw Error('Invalid FPGA settings');
+ const line=(name:string,pin:FpgaPinName,attrs:string)=>'IO_LOC "'+name+'" '+pin+';\nIO_PORT "'+name+'" '+attrs+';';
  return ['// '+board.name+': constraints generated by Payalnik Studio',line('clk',board.clockPin,'IO_TYPE='+board.clockIo+' PULL_MODE=UP'),
-  ...q.blocks.filter(b=>b.kind==='input'||b.kind==='output').map(b=>{const r=board.pins.find(x=>x.pin===cfg.pins[b.id])!;
+  ...q.blocks.filter(b=>b.kind==='input'||b.kind==='output').map(b=>{const r=resolvePin(board,cfg.pins[b.id],board.clockIo)!;
    return line('pin_'+ident(b.id),r.pin,'IO_TYPE='+r.ioType+(b.kind==='input'?(r.activeLow?' PULL_MODE=UP':' PULL_MODE=DOWN'):' PULL_MODE=UP DRIVE=8'));})].join('\n')+'\n';
 }
 
-/** Build script for the open toolchain (OSS CAD Suite). */
+/**
+ * Xilinx constraints (.xdc): pins and I/O standards. `timing` adds the clock for Vivado; the open
+ * flow (nextpnr-xilinx) reads only pins and takes the frequency from --freq.
+ */
+export function fpgaXdc(p:Project,cfg:FpgaConfig,timing=false):string{
+ validateFpgaPins(p,cfg);
+ const board=boardOf(cfg),q=fpgaProject(p);
+ if(board.vendor!=='xilinx')throw Error('Invalid FPGA settings');
+ const pin=(name:string,ball:FpgaPinName,io:string)=>'set_property PACKAGE_PIN '+ball+' [get_ports '+name+']\nset_property IOSTANDARD '+io+' [get_ports '+name+']';
+ return ['# '+board.name+' ('+board.device+'): constraints generated by Payalnik Studio',
+  pin('clk',board.clockPin,board.clockIo),
+  ...(timing?['create_clock -name clk -period '+(1e9/board.clockHz).toFixed(3)+' [get_ports clk]']:[]),
+  ...q.blocks.filter(b=>b.kind==='input'||b.kind==='output').map(b=>{const r=resolvePin(board,cfg.pins[b.id],board.clockIo)!;return pin('pin_'+ident(b.id),r.pin,r.ioType);})].join('\n')+'\n';
+}
+
+/** openXC7 container (yosys, nextpnr-xilinx, Project X-Ray), pinned by digest. */
+export const OPENXC7_IMAGE='regymm/openxc7@sha256:eced1cdd4727549f2d983328e0cf170fb6f6f67d87f19b2bf24365163368c70c';
+/** The open Zynq flow inside the openXC7 container: chip database (once per part), synthesis, place and route, bitstream. */
+export function openxc7Commands(part:string,mhz:number):string[]{
+ const db='/nextpnr-xilinx/xilinx/external/prjxray-db/zynq7';
+ return [
+  'mkdir -p chipdb',
+  'test -f chipdb/'+part+'.bin || (pypy3 /nextpnr-xilinx/xilinx/python/bbaexport.py --device '+part+' --bba chipdb/'+part+'.bba && bbasm -l chipdb/'+part+'.bba chipdb/'+part+'.bin && rm -f chipdb/'+part+'.bba)',
+  'yosys -q -l yosys.log -p "read_verilog payalnik_logic.v payalnik_top.v; synth_xilinx -flatten -abc9 -arch xc7 -top payalnik_top; write_json payalnik.json"',
+  'nextpnr-xilinx --chipdb chipdb/'+part+'.bin --xdc payalnik.xdc --json payalnik.json --fasm payalnik.fasm --freq '+mhz+' 2>&1 | tee nextpnr.log',
+  'fasm2frames --part '+part+' --db-root '+db+' payalnik.fasm > payalnik.frames',
+  'xc7frames2bit --part_file '+db+'/'+part+'/part.yaml --part_name '+part+' --frm_file payalnik.frames --output_file payalnik.bit',
+ ];
+}
+/** openFPGALoader for a board: by board name, or by cable and part on a board of your own. */
+export function loaderArgs(cfg:FpgaConfig):string[]{
+ const b=boardOf(cfg);
+ if(cfg.board==='zynq_custom')return ['-c',cfg.custom?.cable||'digilent','--fpga-part',b.device.replace(/-\d$/,'')];
+ return ['-b',b.loader];
+}
+/** Vivado batch script: the same design, for those who use AMD's (free WebPACK) tools. */
+export function vivadoTcl(cfg:FpgaConfig,load:boolean):string{
+ const b=boardOf(cfg);
+ return ['# Payalnik Studio: Vivado batch build for '+b.name+' — vivado -mode batch -source build_vivado.tcl',
+  'read_verilog payalnik_logic.v payalnik_top.v','read_xdc payalnik_vivado.xdc',
+  'synth_design -top payalnik_top -part '+b.device,'opt_design','place_design','route_design',
+  'report_utilization -file utilization.txt','report_timing_summary -file timing.txt','write_bitstream -force payalnik.bit',
+  ...(load?['open_hw_manager','connect_hw_server','open_hw_target','set dev [lindex [get_hw_devices xc7z*] 0]','current_hw_device $dev','set_property PROGRAM.FILE payalnik.bit $dev','program_hw_devices $dev','close_hw_manager']:[])].join('\n')+'\n';
+}
+
+/** Build script for the board's open toolchain. */
 export function fpgaBuildScript(cfg:FpgaConfig,windows=false):string{
- const b=fpgaBoards[cfg.board];
+ const b=boardOf(cfg);
+ if(b.vendor==='xilinx'){
+  const inner=openxc7Commands(b.device,Math.round(b.clockHz/1e6)).join(' && ');
+  const run='docker run --rm -v "'+(windows?'%cd%':'$PWD')+'":/work -w /work '+OPENXC7_IMAGE+' sh -c '+(windows?'"'+inner.replace(/"/g,'\\"')+'"':"'"+inner+"'");
+  const load='openFPGALoader '+loaderArgs(cfg).join(' ')+' payalnik.bit';
+  return windows?['@echo off','rem Payalnik Studio: open Zynq flow (openXC7 in Docker) for '+b.name,run+' || exit /b 1',load+' || exit /b 1'].join('\r\n')+'\r\n'
+   :['#!/bin/sh','# Payalnik Studio: open Zynq flow (openXC7 in Docker) for '+b.name,'set -e',run,load].join('\n')+'\n';
+ }
  const cmds=['yosys -q -p "read_verilog payalnik_logic.v payalnik_top.v; synth_gowin -top payalnik_top -json payalnik.json"',
   'nextpnr-himbaechel --json payalnik.json --write payalnik_pnr.json --device '+b.device+' --vopt family='+b.family+' --vopt cst=payalnik.cst',
   'gowin_pack -d '+b.family+' -o payalnik.fs payalnik_pnr.json',
@@ -301,23 +400,28 @@ export function verilogTestbench(p:Project,s:Scenario):string{
 
 /** Everything for the board in one archive: Verilog, constraints, build scripts and testbenches. */
 export function fpgaFiles(p:Project,cfg:FpgaConfig):{files:{name:string;data:string}[];warnings:string[]}{
- const warnings=validateFpgaPins(p,cfg),b=fpgaBoards[cfg.board];
+ const warnings=validateFpgaPins(p,cfg),b=boardOf(cfg),x=b.vendor==='xilinx';
  const tests=(p.scenarios??[]).flatMap((s,i)=>{try{return [{name:'test/tb_'+(i+1)+'.v',data:verilogTestbench(p,s)}];}catch{warnings.push('Scenario not checked on FPGA: '+s.name);return [];}});
  const run=tests.map(t=>'iverilog -g2012 -o '+t.name.replace(/\.v$/,'.vvp')+' '+t.name+' payalnik_logic.v && vvp -n '+t.name.replace(/\.v$/,'.vvp'));
  return {warnings,files:[
   {name:'payalnik_logic.v',data:verilogLogic(p)},
   {name:'payalnik_top.v',data:verilogTop(p,cfg)},
-  {name:'payalnik.cst',data:fpgaCst(p,cfg)},
+  ...(x?[{name:'payalnik.xdc',data:fpgaXdc(p,cfg)},{name:'payalnik_vivado.xdc',data:fpgaXdc(p,cfg,true)},{name:'build_vivado.tcl',data:vivadoTcl(cfg,true)}]:[{name:'payalnik.cst',data:fpgaCst(p,cfg)}]),
   {name:'build.sh',data:fpgaBuildScript(cfg)},
   {name:'build.bat',data:fpgaBuildScript(cfg,true)},
   ...tests,
   ...(tests.length?[{name:'test/run.sh',data:'#!/bin/sh\n# Scenario testbenches on Icarus Verilog (run from the archive folder)\nset -e\n'+run.join('\n')+'\n'}]:[]),
   {name:'README.txt',data:[
    'Payalnik Studio: FPGA project for '+b.name+' ('+b.device+')','',
-   'Build and load with the open toolchain (OSS CAD Suite: yosys, nextpnr-himbaechel, gowin_pack, openFPGALoader on PATH):',
-   '  Linux/macOS: sh build.sh        Windows: build.bat','',
+   ...(x?['Open flow (openXC7: yosys, nextpnr-xilinx, Project X-Ray) in Docker, then openFPGALoader:',
+     '  Linux/macOS: sh build.sh        Windows (Docker Desktop): build.bat',
+     'The first build makes the chip database for the part (several minutes), kept in chipdb/.','',
+     'Or AMD Vivado (free WebPACK covers the 7010 and 7020): vivado -mode batch -source build_vivado.tcl','',
+     'Zynq: the PL is loaded over JTAG; set the boot jumper to JTAG so the processor does not reload it.']
+    :['Build and load with the open toolchain (OSS CAD Suite: yosys, nextpnr-himbaechel, gowin_pack, openFPGALoader on PATH):',
+     '  Linux/macOS: sh build.sh        Windows: build.bat']),'',
    'Scenario tests (Icarus Verilog): sh test/run.sh — every line must print PASS.','',
-   'Files: payalnik_logic.v (the scheme), payalnik_top.v (board pins, active-low LEDs and buttons), payalnik.cst (pin constraints).',
+   'Files: payalnik_logic.v (the scheme), payalnik_top.v (board pins and clock), '+(x?'payalnik.xdc (pins), payalnik_vivado.xdc (pins and clock)':'payalnik.cst (pin constraints)')+'.',
   ].join('\n')+'\n'},
  ]};
 }
@@ -325,11 +429,15 @@ export function fpgaFiles(p:Project,cfg:FpgaConfig):{files:{name:string;data:str
 /** Shape check for project files. */
 export function validateFpgaConfig(v:unknown):FpgaConfig|undefined{
  if(v===undefined)return undefined;
- const o=v as Record<string,unknown>;
+ const o=v as Record<string,unknown>,c=o?.custom as Record<string,unknown>|undefined;
+ const pin=(x:unknown)=>Number.isInteger(x)&&(x as number)>=0&&(x as number)<=999||typeof x==='string'&&(x===''||XILINX_BALL.test(x));
  const ok=typeof v==='object'&&v!==null&&!Array.isArray(v)&&isFpgaBoard(o.board)&&typeof o.pins==='object'&&o.pins!==null&&!Array.isArray(o.pins)
-  &&Object.entries(o.pins as Record<string,unknown>).length<=256&&Object.entries(o.pins as Record<string,unknown>).every(([k,x])=>/^[A-Za-z][A-Za-z0-9_]*$/.test(k)&&Number.isInteger(x)&&(x as number)>=0&&(x as number)<=999)
+  &&Object.entries(o.pins as Record<string,unknown>).length<=256&&Object.entries(o.pins as Record<string,unknown>).every(([k,x])=>/^[A-Za-z][A-Za-z0-9_]*$/.test(k)&&pin(x))
   &&(o.debounceMs===undefined||Number.isInteger(o.debounceMs)&&(o.debounceMs as number)>=0&&(o.debounceMs as number)<=1000)
-  &&(o.fast===undefined||Array.isArray(o.fast)&&o.fast.length<=256&&o.fast.every(x=>typeof x==='string'&&/^[A-Za-z][A-Za-z0-9_]*$/.test(x)));
+  &&(o.fast===undefined||Array.isArray(o.fast)&&o.fast.length<=256&&o.fast.every(x=>typeof x==='string'&&/^[A-Za-z][A-Za-z0-9_]*$/.test(x)))
+  &&(c===undefined||typeof c==='object'&&c!==null&&Object.hasOwn(ZYNQ_PARTS,c.part as string)&&typeof c.clockPin==='string'&&(c.clockPin===''||XILINX_BALL.test(c.clockPin))
+   &&Number.isInteger(c.clockHz)&&(c.clockHz as number)>=1_000_000&&(c.clockHz as number)<=450_000_000&&['LVCMOS33','LVCMOS25','LVCMOS18'].includes(c.ioStandard as string)
+   &&typeof c.cable==='string'&&/^[a-z0-9_]{1,24}$/.test(c.cable))&&(o.board!=='zynq_custom'||c!==undefined);
  if(!ok)throw Error('Invalid FPGA settings');
  return v as FpgaConfig;
 }
@@ -348,4 +456,16 @@ export function parseNextpnrReport(text:string|null|undefined):FpgaReport|null{
  return {utilization,fmax};
 }
 /** Files the desktop build sends to the toolchain. */
-export const fpgaBuildFiles=(p:Project,cfg:FpgaConfig):[string,string][]=>[['payalnik_logic.v',verilogLogic(p)],['payalnik_top.v',verilogTop(p,cfg)],['payalnik.cst',fpgaCst(p,cfg)]];
+export const fpgaBuildFiles=(p:Project,cfg:FpgaConfig):[string,string][]=>[['payalnik_logic.v',verilogLogic(p)],['payalnik_top.v',verilogTop(p,cfg)],
+ boardOf(cfg).vendor==='xilinx'?['payalnik.xdc',fpgaXdc(p,cfg)]:['payalnik.cst',fpgaCst(p,cfg)]];
+/** nextpnr's text log (nextpnr-xilinx has no JSON report): device utilisation and the clock's maximum frequency. */
+export function parseNextpnrLog(text:string|null|undefined):FpgaReport|null{
+ if(!text)return null;
+ const utilization:FpgaReport['utilization']=[],fmax:FpgaReport['fmax']=[];
+ const util=text.slice(text.lastIndexOf('Device utilisation:'));
+ if(text.includes('Device utilisation:'))for(const m of util.matchAll(/^Info:\s+([A-Za-z0-9_]+):\s+(\d+)\s*\/\s*(\d+)/gm)){const used=Number(m[2]),available=Number(m[3]);if(used>0&&available>1&&!utilization.some(u=>u.name===m[1]))utilization.push({name:m[1],used,available});}
+ for(const m of text.matchAll(/Max frequency for clock '([^']+)':\s*([\d.]+) MHz \((PASS|FAIL) at ([\d.]+) MHz\)/g)){const i=fmax.findIndex(f=>f.clock===m[1]);const row={clock:m[1],achieved:Number(m[2]),constraint:Number(m[4])};if(i>=0)fmax[i]=row;else fmax.push(row);}
+ if(!utilization.length&&!fmax.length)return null;
+ utilization.sort((a,b)=>b.used/b.available-a.used/a.available);
+ return {utilization,fmax};
+}

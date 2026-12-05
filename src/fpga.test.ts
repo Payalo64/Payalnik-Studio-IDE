@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {fpgaBuildFiles,parseNextpnrReport,fpgaAutoPins,fpgaBoards,fpgaBuildScript,fpgaCst,fpgaFiles,fpgaSupported,fpgaUnsupported,validateFpgaConfig,validateFpgaPins,verilogLogic,verilogTestbench,verilogTop,type FpgaConfig} from './fpga';
+import {OPENXC7_IMAGE,fpgaXdc,loaderArgs,openxc7Commands,parseNextpnrLog,vivadoTcl,fpgaBuildFiles,parseNextpnrReport,fpgaAutoPins,fpgaBoards,fpgaBuildScript,fpgaCst,fpgaFiles,fpgaSupported,fpgaUnsupported,validateFpgaConfig,validateFpgaPins,verilogLogic,verilogTestbench,verilogTop,type FpgaConfig} from './fpga';
 import type {Block,Kind,Project} from './core';
 import {examples} from './examples';
 import {parseProject,serializeProject,emptyDoc} from './projectFile';
@@ -95,5 +95,63 @@ describe('FPGA build report',()=>{
  });
  it('sends exactly the three design files',()=>{
   expect(fpgaBuildFiles(ton,cfg).map(f=>f[0])).toEqual(['payalnik_logic.v','payalnik_top.v','payalnik.cst']);
+ });
+});
+
+describe('FPGA on Xilinx Zynq-7010/7020',()=>{
+ const zcfg:FpgaConfig={board:'pynq_z2',pins:{btn:'D19',lamp:'R14'}};
+ it('places the I/O on the PL balls of the board',()=>{
+  expect(fpgaAutoPins(ton,{board:'pynq_z2',pins:{}})).toEqual({btn:'D19',lamp:'R14'});
+  expect(fpgaAutoPins(ton,{board:'zybo_z7_10',pins:{}})).toEqual({btn:'K18',lamp:'M14'});
+  expect(validateFpgaPins(ton,zcfg)).toEqual(['Zynq: the PL is loaded over JTAG; set the boot jumper to JTAG so the PS does not reload it']);
+  expect(validateFpgaPins(ton,{...zcfg,pins:{btn:'D19',lamp:'Y18'}})).toContain('FPGA pin typed by hand: check it on the board schematic: Y18');
+  expect(()=>validateFpgaPins(ton,{...zcfg,pins:{btn:'D19',lamp:'H16'}})).toThrow();
+  expect(()=>validateFpgaPins(ton,{...zcfg,pins:{btn:'D19',lamp:'r14; x'}})).toThrow();
+  expect(localize('FPGA pin typed by hand: check it on the board schematic: Y18')).toContain('Y18');
+ });
+ it('writes .xdc constraints and an active-high top on a 125 MHz clock',()=>{
+  const x=fpgaXdc(ton,zcfg,true);
+  expect(x).toContain('set_property PACKAGE_PIN H16 [get_ports clk]');
+  expect(x).toContain('set_property PACKAGE_PIN R14 [get_ports pin_lamp]');
+  expect(x).toContain('set_property IOSTANDARD LVCMOS33 [get_ports pin_lamp]');
+  expect(x).toContain('create_clock -name clk -period 8.000 [get_ports clk]');
+  expect(fpgaXdc(ton,zcfg)).not.toContain('create_clock');
+  expect(verilogTop(ton,zcfg)).toContain('CLK_HZ(125000000)');
+  expect(verilogTop(ton,zcfg)).not.toContain('~pin_lamp');
+  expect(fpgaBuildFiles(ton,zcfg).map(f=>f[0])).toEqual(['payalnik_logic.v','payalnik_top.v','payalnik.xdc']);
+ });
+ it('builds with openXC7 in Docker or with Vivado',()=>{
+  const c=openxc7Commands('xc7z010clg400-1',125);
+  expect(c.join('\n')).toContain('synth_xilinx -flatten -abc9 -arch xc7 -top payalnik_top');
+  expect(c.join('\n')).toContain('nextpnr-xilinx --chipdb chipdb/xc7z010clg400-1.bin --xdc payalnik.xdc');
+  expect(c.at(-1)).toContain('--output_file payalnik.bit');
+  expect(loaderArgs(zcfg)).toEqual(['-b','pynq_z2']);
+  const sh=fpgaBuildScript(zcfg);
+  expect(sh).toContain('docker run --rm -v "$PWD":/work -w /work '+OPENXC7_IMAGE);
+  expect(sh).toContain('openFPGALoader -b pynq_z2 payalnik.bit');
+  expect(vivadoTcl(zcfg,true)).toContain('xc7z020clg400-1');
+  const {files,warnings}=fpgaFiles(ton,zcfg);
+  for(const n of ['payalnik.xdc','payalnik_vivado.xdc','build_vivado.tcl','build.sh'])expect(files.map(f=>f.name)).toContain(n);
+  expect(files.some(f=>f.name==='payalnik.cst')).toBe(false);
+  expect(warnings.length).toBe(1);
+ });
+ it('takes a Zynq board of your own',()=>{
+  const own:FpgaConfig={board:'zynq_custom',pins:{btn:'T11',lamp:'T10'},custom:{part:'xc7z010clg400-1',clockPin:'U18',clockHz:50_000_000,ioStandard:'LVCMOS33',cable:'digilent_hs2'}};
+  expect(validateFpgaPins(ton,own)).toContain('FPGA pin typed by hand: check it on the board schematic: T11');
+  expect(fpgaXdc(ton,own)).toContain('set_property PACKAGE_PIN U18 [get_ports clk]');
+  expect(verilogTop(ton,own)).toContain('CLK_HZ(50000000)');
+  expect(loaderArgs(own)).toEqual(['-c','digilent_hs2','--fpga-part','xc7z010clg400']);
+  expect(()=>validateFpgaPins(ton,{...own,custom:{...own.custom!,clockPin:''}})).toThrow('FPGA clock pin not set');
+  expect(validateFpgaConfig(own)).toEqual(own);
+  for(const custom of [undefined,{...own.custom!,part:'xc7z045'},{...own.custom!,cable:'a b'},{...own.custom!,clockHz:0},{...own.custom!,ioStandard:'HSTL'}])expect(()=>validateFpgaConfig({...own,custom})).toThrow('Invalid FPGA settings');
+  expect(()=>validateFpgaConfig({board:'pynq_z2',pins:{x:'../a'}})).toThrow('Invalid FPGA settings');
+ });
+ it('reads the nextpnr-xilinx log',()=>{
+  const log=['Info: Device utilisation:','Info: \t         SLICE_LUTX:    42/35200     0%','Info: \t           SLICE_FFX:    80/35200     0%','Info: \t              PAD:     3/  400     0%','Info: \t             BUFGCTRL:     1/   32     3%','Info: \t             GND:     1/    1   100%',
+   "Info: Max frequency for clock 'clk_IBUF_BUFG': 210.12 MHz (PASS at 125.00 MHz)"].join('\n');
+  const r=parseNextpnrLog(log)!;
+  expect(r.utilization.map(u=>u.name)).toEqual(['BUFGCTRL','PAD','SLICE_FFX','SLICE_LUTX']);
+  expect(r.fmax).toEqual([{clock:'clk_IBUF_BUFG',achieved:210.12,constraint:125}]);
+  expect(parseNextpnrLog('nothing')).toBeNull();
  });
 });

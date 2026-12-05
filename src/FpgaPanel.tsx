@@ -1,5 +1,5 @@
 import type {Project} from './core';
-import {FPGA_DEBOUNCE_MS,fpgaAutoPins,fpgaBoards,fpgaFiles,fpgaUnsupported,type FpgaBoardId,type FpgaConfig} from './fpga';
+import {FPGA_DEBOUNCE_MS,ZYNQ_PARTS,boardOf,fpgaAutoPins,fpgaBoards,fpgaFiles,fpgaUnsupported,type FpgaBoardId,type FpgaConfig,type FpgaCustom,type ZynqPart} from './fpga';
 import {expandMacros} from './macros';
 import {zipStore} from './zip';
 import {FpgaBuild} from './FpgaBuild';
@@ -16,7 +16,10 @@ export function FpgaPanel({project,fileName,label,onChange,onFocus}:{project:Pro
  try{io=expandMacros(project).blocks.filter(b=>b.kind==='input'||b.kind==='output').map(b=>({id:b.id,kind:b.kind}));}catch{io=[];}
  let problem='',warnings:string[]=[];
  if(cfg&&!unsupported.length){try{warnings=fpgaFiles(project,cfg).warnings;}catch(e){problem=errorMessage(e);}}
- const board=cfg?fpgaBoards[cfg.board]:undefined;
+ const board=cfg?boardOf(cfg):undefined;
+ const custom:FpgaCustom=cfg?.custom??{part:'xc7z020clg400-1',clockPin:'',clockHz:50_000_000,ioStandard:'LVCMOS33',cable:'digilent'};
+ const setCustom=(c:Partial<FpgaCustom>)=>cfg&&onChange({...cfg,custom:{...custom,...c}});
+ const ids=Object.keys(fpgaBoards) as FpgaBoardId[];
  function enable(on:boolean){if(!on){onChange(undefined);return;}const c:FpgaConfig={board:'tangnano9k',pins:{}};onChange({...c,pins:fpgaAutoPins(project,c)});}
  function download(){
   if(!cfg)return;
@@ -25,27 +28,36 @@ export function FpgaPanel({project,fileName,label,onChange,onFocus}:{project:Pro
  }
  return <div className="fpga-panel">
   <h2>{tr('FPGA (етап 7, попередня версія)')}</h2>
-  <p className="hint">{tr('Та сама схема як Verilog для ПЛІС Gowin: усі блоки працюють паралельно, BOOL — провід, NUM — ціле число зі знаком (32 біти), час — лічильник мілісекунд від кварцу. Входи проходять синхронізацію та антидребезк.')}</p>
+  <p className="hint">{tr('Та сама схема як Verilog для ПЛІС Gowin (Tang Nano) або програмованої логіки Xilinx Zynq-7010/7020: усі блоки працюють паралельно, BOOL — провід, NUM — ціле число зі знаком (32 біти), час — лічильник мілісекунд від кварцу. Входи проходять синхронізацію та антидребезк.')}</p>
   <label><input type="checkbox" checked={!!cfg} onChange={e=>enable(e.target.checked)}/> {tr('Збирати для FPGA')}</label>
   {unsupported.length>0&&<div className="hint bad"><p>{tr('Цих блоків на FPGA поки немає:')}</p><ul>{unsupported.map(b=><li key={b.id}><button className="link-button" onClick={()=>onFocus(b.id.split('_')[0])}>{label(b.id)}</button></li>)}</ul></div>}
   {cfg&&board&&<>
    <div className="fpga-row">
-    <label>{tr('Плата')} <select value={cfg.board} onChange={e=>{const c={...cfg,board:e.target.value as FpgaBoardId,pins:{}};onChange({...c,pins:fpgaAutoPins(project,c)});}}>{(Object.keys(fpgaBoards) as FpgaBoardId[]).map(id=><option key={id} value={id}>{fpgaBoards[id].name}</option>)}</select></label>
+    <label>{tr('Плата')} <select value={cfg.board} onChange={e=>{const id=e.target.value as FpgaBoardId,c:FpgaConfig={...cfg,board:id,pins:{},custom:id==='zynq_custom'?custom:undefined};onChange({...c,pins:fpgaAutoPins(project,c)});}}><optgroup label="Gowin">{ids.filter(id=>fpgaBoards[id].vendor==='gowin').map(id=><option key={id} value={id}>{fpgaBoards[id].name}</option>)}</optgroup><optgroup label="Xilinx Zynq-7000">{ids.filter(id=>fpgaBoards[id].vendor==='xilinx').map(id=><option key={id} value={id}>{tr(fpgaBoards[id].name)}</option>)}</optgroup></select></label>
     <label>{tr('Антидребезк, мс')} <input type="number" min={0} max={1000} value={cfg.debounceMs??FPGA_DEBOUNCE_MS} onChange={e=>onChange({...cfg,debounceMs:Math.max(0,Math.min(1000,Math.round(Number(e.target.value)||0)))})}/></label>
     <button onClick={()=>onChange({...cfg,pins:fpgaAutoPins(project,{...cfg,pins:{}})})}>{tr('Розставити піни автоматично')}</button>
    </div>
-   <p className="hint">{board.device} · {board.luts} LUT4 · {tr('кварц')} {board.clockHz/1e6} {tr('МГц, пін')} {board.clockPin}</p>
+   {cfg.board==='zynq_custom'&&<div className="fpga-row">
+    <label>{tr('Кристал')} <select value={custom.part} onChange={e=>setCustom({part:e.target.value as ZynqPart})}>{(Object.keys(ZYNQ_PARTS) as ZynqPart[]).map(x=><option key={x} value={x}>{x}</option>)}</select></label>
+    <label>{tr('Пін тактового сигналу PL')} <input value={custom.clockPin} placeholder="H16" maxLength={4} style={{width:60}} onChange={e=>setCustom({clockPin:e.target.value.toUpperCase().trim()})}/></label>
+    <label>{tr('Частота, МГц')} <input type="number" min={1} max={450} value={custom.clockHz/1e6} onChange={e=>setCustom({clockHz:Math.round(Number(e.target.value)*1e6)||1_000_000})}/></label>
+    <label>{tr('Стандарт входів/виходів')} <select value={custom.ioStandard} onChange={e=>setCustom({ioStandard:e.target.value as FpgaCustom['ioStandard']})}>{['LVCMOS33','LVCMOS25','LVCMOS18'].map(x=><option key={x}>{x}</option>)}</select></label>
+    <label>{tr('Кабель openFPGALoader')} <input value={custom.cable} maxLength={24} style={{width:110}} onChange={e=>setCustom({cable:e.target.value.toLowerCase().replace(/[^a-z0-9_]/g,'')})}/></label>
+   </div>}
+   <p className="hint">{board.device} · {board.luts} LUT{board.vendor==='xilinx'?'6':'4'} · {tr('кварц')} {board.clockHz/1e6} {tr('МГц, пін')} {board.clockPin||'—'}</p>
+   {board.vendor==='xilinx'&&<p className="hint">{tr('Zynq: схема займає лише програмовану логіку (PL), процесор не використовується. Завантаження через JTAG; перемичку режиму завантаження поставте на JTAG. Піни роз’ємів (Pmod тощо) можна вписати вручну — звірте їх зі схемою плати.')}</p>}
    <table className="fpga-pins"><thead><tr><th>{tr('Блок')}</th><th>{tr('Пін ПЛІС')}</th><th title={tr('Без антидребезку: для частотоміра, енкодера й інших швидких сигналів')}>{tr('Швидкий')}</th></tr></thead><tbody>
-    {io.map(b=><tr key={b.id}><td>{label(b.id)}</td><td><select value={cfg.pins[b.id]??''} onChange={e=>onChange({...cfg,pins:{...cfg.pins,[b.id]:Number(e.target.value)}})}>
+    {io.map(b=><tr key={b.id}><td>{label(b.id)}</td><td>{board.freePins?<><input list={'fpga-pins-'+b.kind} value={String(cfg.pins[b.id]??'')} placeholder="R14" maxLength={4} style={{width:70}} onChange={e=>onChange({...cfg,pins:{...cfg.pins,[b.id]:e.target.value.toUpperCase().trim()}})}/>{(()=>{const r=board.pins.find(x=>x.pin===cfg.pins[b.id]);return r?<small> {r.name}</small>:null;})()}</>:<select value={cfg.pins[b.id]??''} onChange={e=>onChange({...cfg,pins:{...cfg.pins,[b.id]:Number(e.target.value)}})}>
      <option value="">—</option>
      {board.pins.filter(x=>b.kind==='input'?x.kind!=='led':x.kind!=='button').map(x=><option key={x.pin} value={x.pin}>{tr(x.name)}{x.kind==='io'?'':' · '+x.pin}{x.activeLow?' · '+tr('активний 0'):''}</option>)}
-    </select></td><td>{b.kind==='input'&&<input type="checkbox" aria-label={tr('Швидкий')} checked={cfg.fast?.includes(b.id)??false} onChange={e=>{const rest=(cfg.fast??[]).filter(x=>x!==b.id);onChange({...cfg,fast:e.target.checked?[...rest,b.id]:rest.length?rest:undefined});}}/>}</td></tr>)}
+    </select>}</td><td>{b.kind==='input'&&<input type="checkbox" aria-label={tr('Швидкий')} checked={cfg.fast?.includes(b.id)??false} onChange={e=>{const rest=(cfg.fast??[]).filter(x=>x!==b.id);onChange({...cfg,fast:e.target.checked?[...rest,b.id]:rest.length?rest:undefined});}}/>}</td></tr>)}
    </tbody></table>
+   {board.freePins&&(['input','output'] as const).map(k=><datalist key={k} id={'fpga-pins-'+k}>{board.pins.filter(x=>k==='input'?x.kind!=='led':x.kind!=='button').map(x=><option key={String(x.pin)} value={String(x.pin)}>{x.name}</option>)}</datalist>)}
    {problem?<p role="alert" className="hint bad">{problem}</p>:<p className="hint">{tr('Готово до збирання.')}</p>}
    {warnings.map(w=><p key={w} className="hint">{errorMessage(w)}</p>)}
    <button disabled={!!problem||unsupported.length>0} onClick={download}>{tr('Завантажити проєкт FPGA (.zip)')}</button>
    <FpgaBuild project={project} cfg={cfg} ready={!problem&&unsupported.length===0}/>
-   <p className="hint">{tr('В архіві: Verilog, обмеження .cst, скрипти build.sh / build.bat для відкритого інструментарію (OSS CAD Suite: Yosys → nextpnr → gowin_pack → openFPGALoader) і тести сценаріїв для Icarus Verilog.')}</p>
+   <p className="hint">{board.vendor==='xilinx'?tr('В архіві: Verilog, обмеження .xdc, скрипти build.sh / build.bat для відкритого інструментарію openXC7 у Docker (Yosys → nextpnr-xilinx → Project X-Ray), скрипт build_vivado.tcl для AMD Vivado і тести сценаріїв для Icarus Verilog.'):tr('В архіві: Verilog, обмеження .cst, скрипти build.sh / build.bat для відкритого інструментарію (OSS CAD Suite: Yosys → nextpnr → gowin_pack → openFPGALoader) і тести сценаріїв для Icarus Verilog.')}</p>
   </>}
  </div>;
 }
