@@ -31,7 +31,7 @@ export const EN:Record<string,string>={
  "MODBUS Є":"MODBUS OK",
  "Master — опитує інші пристрої":"Master — polls other devices",
  "Master: читає holding/input/coil/discrete інших пристроїв і записує holding/coil, коли значення змінюється. Слова f32 — старше перше.":"Master: reads holding/input/coil/discrete of other devices and writes holding/coil when the value changes. f32 words: high first.",
- "Modbus TCP використовує Wi-Fi веб-панелі: увімкніть її на вкладці «Веб-панель». Пароля в Modbus немає — тримайте пристрій у довіреній мережі.":"Modbus TCP uses the web panel's Wi-Fi: turn it on in the «Веб-панель» tab. Modbus has no password — keep the device on a trusted network.",
+ "Modbus TCP використовує Wi-Fi веб-панелі: увімкніть її на вкладці «Веб-панель». Пароля в Modbus немає — тримайте пристрій у довіреній мережі.":"Modbus TCP uses the web panel's Wi-Fi: turn it on in the «Web panel» tab. Modbus has no password — keep the device on a trusted network.",
  "Modbus налаштовано":"Modbus is set up",
  "RS-485: модуль MAX485/MAX3485, DI ← TX, RO → RX, DE і RE разом на пін DE/RE; на кінцях лінії — 120 Ом.":"RS-485: a MAX485/MAX3485 module, DI ← TX, RO → RX, DE and RE together on the DE/RE pin; 120 Ω at both line ends.",
  "Slave":"Slave",
