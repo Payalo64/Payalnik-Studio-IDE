@@ -8,6 +8,7 @@ import {validateVariables} from './variables';
 import {validateScenarios} from './scenarios';
 import {validateWebPanel} from './webPanel';
 import {validateBlePanel} from './ble';
+import {validateMacros} from './macros';
 import {validateLinkConfig} from './link';
 import {validateModbusConfig} from './modbus';
 
@@ -32,10 +33,15 @@ export function serializeProject(doc:EditorDoc,board:BoardId,app:string,now=new 
 const isObj=(v:unknown):v is Record<string,unknown>=>typeof v==='object'&&v!==null&&!Array.isArray(v);
 const finite=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v);
 
+/** One block of a project file (the scheme or a macro). */
+const validBlock=(b:unknown):boolean=>isObj(b)&&!(!isKind(b.kind)||typeof b.id!=='string'||!finite(b.x)||!finite(b.y)||b.pins!==undefined&&!(isObj(b.pins)&&Object.values(b.pins).every(Number.isInteger))||b.color!==undefined&&typeof b.color!=='string'||b.device!==undefined&&typeof b.device!=='string'||b.measurement!==undefined&&typeof b.measurement!=='string'||b.screen!==undefined&&!(isObj(b.screen)&&typeof b.screen.text==='string'&&['row','col','width','decimals'].every(k=>Number.isInteger((b.screen as Record<string,unknown>)[k]))))
+ &&(b.macro===undefined||typeof b.macro==='string')&&(b.port===undefined||typeof b.port==='string');
+const validWire=(w:unknown):boolean=>isObj(w)&&typeof w.source==='string'&&typeof w.target==='string'&&typeof w.port==='string'&&(w.from===undefined||typeof w.from==='string');
+
 export function validateLogic(q:unknown):Project{
  if(!isObj(q)||q.version!==1||!Array.isArray(q.blocks)||!Array.isArray(q.wires))throw Error('Invalid project');
- for(const b of q.blocks)if(!isObj(b)||!isKind(b.kind)||typeof b.id!=='string'||!finite(b.x)||!finite(b.y)||b.pins!==undefined&&!(isObj(b.pins)&&Object.values(b.pins).every(Number.isInteger))||b.color!==undefined&&typeof b.color!=='string'||b.device!==undefined&&typeof b.device!=='string'||b.measurement!==undefined&&typeof b.measurement!=='string'||b.screen!==undefined&&!(isObj(b.screen)&&typeof b.screen.text==='string'&&['row','col','width','decimals'].every(k=>Number.isInteger((b.screen as Record<string,unknown>)[k]))))throw Error('Invalid project');
- for(const w of q.wires)if(!isObj(w)||typeof w.source!=='string'||typeof w.target!=='string'||typeof w.port!=='string')throw Error('Invalid project');
+ for(const b of q.blocks)if(!validBlock(b))throw Error('Invalid project');
+ for(const w of q.wires)if(!validWire(w))throw Error('Invalid project');
  validateVariables(q.variables);
  if(q.i2c!==undefined)validateI2cConfig(q.i2c);
  validateTftDisplays(q.displays);
@@ -44,6 +50,7 @@ export function validateLogic(q:unknown):Project{
  validateBlePanel(q.ble);
  validateLinkConfig(q.link);
  validateModbusConfig(q.modbus);
+ validateMacros(q.macros,validBlock,validWire);
  return q as unknown as Project;
 }
 

@@ -120,3 +120,13 @@ footer.collapsed{padding:4px 12px}footer.collapsed>:not(.footer-toggle):not([rol
 .ble-remote .ble-connect,.ble-remote .ble-hold{width:100%;padding:16px;font-size:1.1em}.ble-remote .ble-hold{touch-action:none;user-select:none}
 .ble-remote button[aria-pressed=true]{background:var(--accent);color:var(--bg)}
 .ble-offline{opacity:.5}.ble-spark{width:100%;height:80px}.ble-spark path{fill:none;stroke:var(--accent);stroke-width:2}.ble-spark path.sp{stroke:var(--warn);stroke-dasharray:4 3}
+.macro-tabs{display:flex;flex-wrap:wrap;gap:4px;padding:4px 8px 0;background:var(--panel2)}
+.macro-tabs button{padding:4px 10px;border-bottom-left-radius:0;border-bottom-right-radius:0}
+.macro-tabs button[aria-selected=true]{border-color:var(--accent);color:var(--accent2)}
+.macro-tab{display:inline-flex}.macro-tab button+button{padding:4px 6px}
+.macro-panel .macro-row{display:flex;gap:2px;align-items:center}.macro-panel .macro-row button{margin:2px 0}.macro-panel .macro-row button:first-child{flex:1;text-align:left}.macro-panel .macro-row button:not(:first-child){width:auto}
+.macro-panel .macro-row.current button:first-child{border-color:var(--accent)}
+.macro-panel .macro-port{display:flex;gap:2px;align-items:center}.macro-panel .macro-port input{width:70px}.macro-panel .macro-port button{width:auto;margin:2px 0}
+.macro-block{border-style:double;border-width:3px}
+.port-label{position:absolute;font-size:9px;white-space:nowrap;pointer-events:none;color:var(--muted);top:-5px}
+.port-label.in{left:9px}.port-label.out{right:9px}

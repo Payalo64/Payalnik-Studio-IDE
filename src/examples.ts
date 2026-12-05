@@ -3,6 +3,7 @@ import {ports} from './core';
 import type {BoardId} from './boards';
 import type {Scenario,ScenarioStep} from './scenarios';
 import type {Variable} from './variables';
+import type {MacroDef,MacroPort} from './macros';
 
 /**
  * Ready-made projects for the «Приклади» menu. Each one is a complete FBD scheme with its board
@@ -13,12 +14,13 @@ export type ExampleGroup='Основи'|'Таймери'|'Лічильники'|
 export type Example={id:string;group:ExampleGroup;title:string;en:string;about:string;board:BoardId;project:Project};
 
 type B=[id:string,kind:Kind,extra?:Partial<Block>];
-type Def={id:string;group:ExampleGroup;title:string;en:string;about:string;board?:BoardId;blocks:B[];wires:string[];variables?:Variable[];scenarios:Scenario[]};
+type MacroSpec={id:string;name:string;inputs:MacroPort[];outputs:MacroPort[];blocks:B[];wires:string[]};
+type Def={id:string;group:ExampleGroup;title:string;en:string;about:string;board?:BoardId;blocks:B[];wires:string[];variables?:Variable[];macros?:MacroSpec[];scenarios:Scenario[]};
 
-/** «src>dst» wires the first port of dst, «src>dst.port» a named one. */
+/** «src>dst» wires the first port of dst, «src>dst.port» a named one; «m:out>dst» a macro output. */
 function wire(s:string,kinds:Map<string,Kind>):Wire{
- const [source,to]=s.split('>'),[target,port]=to.split('.');
- return {source,target,port:port??ports(kinds.get(target)!)[0]};
+ const [src,to]=s.split('>'),[target,port]=to.split('.'),[source,from]=src.split(':');
+ return {source,target,port:port??ports(kinds.get(target)!)[0],...(from?{from}:{})};
 }
 /** Left-to-right layout: a column per depth from the sources, blocks stacked in wire order. */
 function layout(blocks:Block[],wires:Wire[]){
@@ -32,12 +34,17 @@ function layout(blocks:Block[],wires:Wire[]){
  const rows=new Map<number,number>();
  for(const b of blocks){const c=d(b.id),r=rows.get(c)??0;rows.set(c,r+1);b.x=40+240*c;b.y=40+120*r;}
 }
-function build(def:Def):Example{
- const blocks:Block[]=def.blocks.map(([id,kind,extra])=>({id,kind,pin:0,value:false,x:0,y:0,...extra}));
+function logic(bs:B[],ws:string[]){
+ const blocks:Block[]=bs.map(([id,kind,extra])=>({id,kind,pin:0,value:false,x:0,y:0,...extra}));
  const kinds=new Map(blocks.map(b=>[b.id,b.kind]));
- const wires=def.wires.map(w=>wire(w,kinds));
+ const wires=ws.map(w=>wire(w,kinds));
  layout(blocks,wires);
- const project:Project={version:1,blocks,wires,...(def.variables?{variables:def.variables}:{}),scenarios:def.scenarios};
+ return {blocks,wires};
+}
+function build(def:Def):Example{
+ const {blocks,wires}=logic(def.blocks,def.wires);
+ const macros:MacroDef[]|undefined=def.macros?.map(m=>({id:m.id,name:m.name,inputs:m.inputs,outputs:m.outputs,...logic(m.blocks,m.wires)}));
+ const project:Project={version:1,blocks,wires,...(def.variables?{variables:def.variables}:{}),...(macros?{macros}:{}),scenarios:def.scenarios};
  return {id:def.id,group:def.group,title:def.title,en:def.en,about:def.about,board:def.board??'uno',project};
 }
 
@@ -58,6 +65,14 @@ const defs:Def[]=[
   blocks:[['start','input',{pin:2}],['stop','input',{pin:3}],['latch','rs'],['motor','output',{pin:9}]],wires:['start>latch.a','stop>latch.b','latch>motor'],
   scenarios:[sc('Пуск тримається, стоп вимикає',set('start',true),wait(100),set('start',false),is('motor',true),set('stop',true),is('motor',false),set('stop',false),is('motor',false)),
    sc('Стоп має пріоритет',set('stop',true),set('start',true),is('motor',false))]},
+ {id:'two-motors',group:'Основи',title:'Два двигуни: макрос «Пуск / стоп»',en:'Two motors: a start/stop macro',
+  about:'Схема пуску із самоутриманням зібрана один раз — як макрос «Пуск / стоп» (розділ «Макроси» в палітрі) — і стоїть двічі: двигун 1 на D9 (пуск D2, стоп D3) і двигун 2 на D10 (пуск D4, стоп D5). Подвійний клік по блоку макросу відкриває його вміст у вкладці; зміна там діє на обидва двигуни, а таймери й тригери в кожного свої.',
+  macros:[{id:'startStop',name:'Пуск / стоп',inputs:[{name:'start',type:'bool'},{name:'stop',type:'bool'}],outputs:[{name:'run',type:'bool'}],
+   blocks:[['start','macroIn',{port:'start'}],['stop','macroIn',{port:'stop'}],['latch','rs'],['run','macroOut',{port:'run'}]],wires:['start>latch.a','stop>latch.b','latch>run']}],
+  blocks:[['start1','input',{pin:2}],['stop1','input',{pin:3}],['start2','input',{pin:4}],['stop2','input',{pin:5}],['m1','macro',{macro:'startStop'}],['m2','macro',{macro:'startStop'}],['motor1','output',{pin:9}],['motor2','output',{pin:10}]],
+  wires:['start1>m1.start','stop1>m1.stop','start2>m2.start','stop2>m2.stop','m1:run>motor1','m2:run>motor2'],
+  scenarios:[sc('Двигуни вмикаються й вимикаються незалежно',set('start1',true),wait(100),set('start1',false),is('motor1',true),is('motor2',false),
+   set('start2',true),wait(100),set('start2',false),is('motor2',true),set('stop1',true),wait(100),set('stop1',false),is('motor1',false),is('motor2',true))]},
  {id:'toggle',group:'Основи',title:'Одна кнопка вмикає й вимикає',en:'One button toggles',
   about:'Кожне натискання D2 перемикає світло на D9 (блок TOGGLE реагує на фронт). Для механічних кнопок додайте антидребезг: TON 30 мс між кнопкою й TOGGLE.',
   blocks:[['btn','input',{pin:2}],['debounce','timer',{interval:30}],['tg','toggle'],['lamp','output',{pin:9}]],wires:['btn>debounce','debounce>tg','tg>lamp'],

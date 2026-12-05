@@ -1,3 +1,4 @@
+import {expandMacros} from './macros';
 import {isSensor} from './sensors';
 import {usesPin,type Block,type Project} from './core';
 import {validateI2c} from './i2cBus';
@@ -61,7 +62,8 @@ export const boards:Record<BoardId,BoardProfile>={
 };
 /** Pins a digital block (input, output, PWM, sensor, peripheral role) may use. */
 export const digitalPins=(b:BoardProfile)=>b.gpio.filter(p=>!b.analogOnly.includes(p));
-export function validateBoard(p:Project,id:BoardId):string[]{
+export function validateBoard(project:Project,id:BoardId):string[]{
+ const p=expandMacros(project);
  const board=boards[id];if(!board)throw Error('Unknown board');
  const warnings:string[]=[];
  if(isLcdwiki(id))warnings.push('LCDWiki board: pins follow the lcdwiki.com tables and are not yet checked on hardware; display, touch, audio and battery pins are reserved.');

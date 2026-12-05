@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Macros: part of a scheme as one block.** Select blocks and press «Макрос з виділеного» (the «Макроси» section of the palette): they become one macro block, and the wires that crossed the selection become its named inputs and outputs. The project keeps a library of up to 32 macros. Any of them can be placed again, opened in its own tab over the canvas (double-click the block or ✎), renamed, given new inputs and outputs (BOOL or NUM), or deleted when unused.
+  - **Inside a macro:** «ВХІД МАКРОСУ» and «ВИХІД МАКРОСУ» blocks, logic blocks and other macros (up to 4 levels, never itself). Pins, modules, buses, links, UI inputs and variable writers stay outside, because two copies would clash.
+  - **How it builds:** the generator, simulator, scenarios and board checks see the macro blocks replaced by copies of their contents (`m1_latch`, `m2_latch`…), so every macro block has its own timers, triggers and counters. Renaming a port updates every wire that uses it.
+  - **Checks:** wrong port types, unconnected inputs, an output wired twice or not at all, and recursion are reported against the macro block.
+  - **Example «Два двигуни: макрос «Пуск / стоп»»:** one start/stop latch used twice. Its scenario runs in the simulator, and in CI on the compiled Uno firmware in the AVR emulator.
 - **BLE panel: control from a phone over Bluetooth.** The same widgets as the web panel (switch, button, slider, value, chart with a setpoint) bound to project variables, without Wi-Fi. Set up on the «Зв'язок» tab; up to 16 widgets, an optional «Лише перегляд».
   - **Security:** every characteristic needs an encrypted, MITM-authenticated link. The board pairs only with a static 6-digit passkey (no «Just Works»), and the phone remembers it after the first time. The passkey is a device secret like the Wi-Fi passwords: kept on this computer, compiled in at build time, never in the project file. Trivial codes (000000, 123456…) are refused.
   - **Phone page:** `…/Payalnik-Studio-IDE/?ble` on GitHub Pages, using Web Bluetooth (Chrome on Android or a computer, Bluefy on iPhone). It reads the panel description from the board, so one page works for any project.
