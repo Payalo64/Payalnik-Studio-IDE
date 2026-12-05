@@ -240,9 +240,20 @@ if(!restricted){
    blocks:[B('k','number',{number:12.5}),B('w','mbWrite',{device:'speed'}),B('wo','mbWrite',{device:'on'}),B('r','mbRead',{device:'kw'}),B('ri','mbRead',{device:'in'}),B('ok','mbOk',{device:'kw'})],
    wires:[{source:'k',target:'w',port:'a'},{source:'k',target:'wo',port:'a'}]},
  };
+ // Modbus TCP on ESP boards, over the web panel's Wi-Fi.
+ if(board.platform==='espressif32'||board.platform==='espressif8266'){
+  const web={title:'Smoke',hostname:'payalnik-mb',mode:'sta',apSsid:'Payalnik-Mb',widgets:[]};
+  for(const mode of ['slave','master']){
+   const m={...projects[mode].modbus,transport:'tcp',tcp:mode==='slave'?{port:502}:{port:502,host:'192.168.1.50'}};
+   delete m.uart;delete m.de;
+   if(mode==='slave')m.readOnly=true;
+   projects['tcp-'+mode]={...projects[mode],modbus:m,web};
+  }
+ }
+ const secrets={wifiSsid:'smoke-net',wifiPassword:'smoke-pass',apPassword:'ap-pass-123',viewPassword:'view-pass-1',controlPassword:'control-pass-2'};
  for(const [mode,proj] of Object.entries(projects)){
   validateBoard(proj,id);
-  write(id+'-modbus-'+mode,generate(proj,{globals:['static volatile double smoke_sink = 0;'],loop:['  smoke_sink = v_r + (v_ok ? 1.0 : 0.0);']}),proj.blocks.length);
+  write(id+'-modbus-'+mode,generate(proj,{globals:['static volatile double smoke_sink = 0;'],loop:['  smoke_sink = v_r + (v_ok ? 1.0 : 0.0);'],...(proj.web?{web:secrets}:{})}),proj.blocks.length);
  }
 }
 

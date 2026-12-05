@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {generate,type Block,type Project} from './core';
 import {validateBoard} from './boards';
-import {modbusCrc,modbusSilence,validateModbusConfig,validateModbusBlocks,type ModbusConfig} from './modbus';
+import {isIPv4,modbusCrc,modbusSilence,validateModbusConfig,validateModbusBlocks,type ModbusConfig} from './modbus';
 import {Simulator} from './simulator';
 import {standParts} from './stand';
 import {pinUses} from './pinMap';
@@ -42,7 +42,7 @@ describe('Modbus basics',()=>{
 describe('Modbus firmware',()=>{
  it('generates a slave with a register map and the RS-485 direction pin',()=>{
   const c=generate(slaveProject());
-  for(const s of ['#define STUDIO_MB_BEGIN() Serial1.begin(9600, SERIAL_8E1, 16, 17)','static uint16_t studio_mb_reg[3];','static uint8_t studio_mb_bit[1];','if (id != 3 && id != 0) return;','4011UL','digitalWrite(4, HIGH);','  pinMode(4, OUTPUT);',
+  for(const s of ['#define STUDIO_MB_BEGIN() Serial1.begin(9600, SERIAL_8E1, 16, 17)','static uint16_t studio_mb_reg[3];','static uint8_t studio_mb_bit[1];','if (ok && (studio_mb_buf[0] == 3 || studio_mb_buf[0] == 0)) {','4011UL','digitalWrite(4, HIGH);','  pinMode(4, OUTPUT);',
    'studio_mb_encode(1, 10.0, ','double v_r = studio_mb_decode(2, 1.0, studio_mb_reg[1], studio_mb_reg[2]);','double v_c = studio_mb_decode(3, 1.0, studio_mb_bit[0], 0);','bool v_ok = studio_mb_heard && (uint32_t)(studio_now - studio_mb_seen) < 5000UL;','studio_mb_poll(studio_now);'])expect(c,s).toContain(s);
   // Slots follow the point order: input 0 (temp) → 0, holding 1–2 (sp, f32) → 1–2.
   expect(c).toMatch(/case 0:\n {3}switch \(a\) \{\n {6}case 1: return 1;\n {6}case 2: return 2;/);
@@ -83,5 +83,39 @@ describe('Modbus on the bench and in files',()=>{
  it('saves the settings in the project file',()=>{
   const doc={...emptyDoc(),logic:masterProject()};
   expect(parseProject(serializeProject(doc,'esp32dev','test')).doc.logic.modbus).toEqual(master());
+ });
+});
+
+describe('Modbus TCP',()=>{
+ const web={title:'T',hostname:'t',mode:'sta' as const,apSsid:'T',widgets:[]};
+ const tcpSlave=(o:Partial<ModbusConfig>={}):ModbusConfig=>{const {uart:_u,de:_d,...rest}=slave();return {...rest,transport:'tcp',tcp:{port:502},...o};};
+ const tcpMaster=(o:Partial<ModbusConfig>={}):ModbusConfig=>{const {uart:_u,...rest}=master();return {...rest,transport:'tcp',tcp:{port:502,host:'192.168.1.20'},...o};};
+ it('validates the TCP settings',()=>{
+  expect([isIPv4('192.168.1.20'),isIPv4('10.0.0.256'),isIPv4('1.2.3'),isIPv4('01.2.3.4')]).toEqual([true,false,false,false]);
+  validateModbusConfig(tcpSlave({readOnly:true}));
+  validateModbusConfig(tcpMaster({points:[{id:'gw',table:'holding',address:0,slave:255,type:'u16',scale:1}]}));
+  for(const bad of [tcpSlave({tcp:{port:0}}),tcpSlave({tcp:{port:502,host:'1.2.3.4'}}),tcpMaster({tcp:{port:502}}),tcpMaster({tcp:{port:502,host:'pc.local'}}),{...tcpSlave(),uart:slave().uart},tcpMaster({readOnly:true}),{...slave(),transport:'udp'}])
+   expect(()=>validateModbusConfig(bad),JSON.stringify(bad)).toThrow('Invalid Modbus settings');
+ });
+ it('generates a server with MBAP framing and a read-only switch',()=>{
+  const c=generate(slaveProject(tcpSlave({readOnly:true})));
+  for(const s of ['#include <WiFi.h>','static WiFiServer studio_mbt_server(502, 2);','studio_mbt_server.begin();','studio_mbt_server.accept();','unit == 3 || unit == 0 || unit == 255','if (b[2] || b[3] || len < 2 || len > 254) { c.stop(); n = 0; continue; }','const bool writes = false;'])expect(c,s).toContain(s);
+  expect(c).not.toContain('studio_mb_crc');
+  expect(generate(slaveProject(tcpSlave())).includes('const bool writes = true;')).toBe(true);
+ });
+ it('generates a client that keeps one connection',()=>{
+  const c=generate(masterProject(tcpMaster()));
+  for(const s of ['const IPAddress host(192, 168, 1, 20);','studio_mbt.connect(host, 502, 200)','studio_mbt_tid++','== studio_mbt_tid','static const uint8_t studio_mb_at = 6;'])expect(c,s).toContain(s);
+ });
+ it('needs an ESP board and the web panel, and warns about writes',()=>{
+  const p={...slaveProject(tcpSlave()),web};
+  expect(validateBoard(p,'esp32dev').join('|')).toContain('anyone on the Wi-Fi network can write');
+  expect(validateBoard({...p,modbus:tcpSlave({readOnly:true})},'esp32dev').join('|')).toContain('keep the device on a trusted network');
+  validateBoard(p,'d1_mini');
+  expect(()=>validateBoard({...p,web:undefined},'esp32dev')).toThrow('needs the web panel');
+  expect(()=>validateBoard(p,'uno')).toThrow('ESP32 or ESP8266');
+  expect(pinUses(p,'esp32dev',k=>k).filter(u=>u.kind.startsWith('modbus.'))).toEqual([]);
+  const both={...p,link:{transport:'uart' as const,network:1,uart:{tx:25,rx:26,baud:9600 as const}},blocks:[...p.blocks,B('l','linkRecv',{number:1})]};
+  validateBoard(both,'esp32dev');
  });
 });

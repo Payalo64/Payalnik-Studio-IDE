@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Modbus TCP over Wi-Fi on ESP32 and ESP8266, next to RTU in the same «Modbus» section (choose «Підключення: TCP»). It uses the web panel's Wi-Fi connection, so Wi-Fi passwords still never enter the project file.
+  - **Slave (server):** port 502 by default, two clients, unit ids = the address, 0 and 255. Pipelined requests and requests split over packets are handled; a bad MBAP header closes the connection.
+  - **Master (client):** polls one IP — a device or an RTU gateway — with any unit ids. It keeps one connection and reconnects at most once a second.
+  - **Read-only:** a new option for every slave (RTU or TCP) refuses all writes with exception 01. Modbus has no authentication, so a TCP slave with writes allowed shows a warning.
+  - **Host check:** runs the TCP master, slave and a read-only slave over a fake Wi-Fi stack and sends raw MBAP requests. The hardware smoke builds a TCP slave and master on every ESP board.
 - Modbus RTU over UART or RS-485, implemented in the generated code with no library. Configured in the «Modbus RTU» sidebar section: role, address, TX/RX, an optional DE/RE pin for an RS-485 module, baud rate 1200–115200, 8N1/8E1/8O1/8N2, and a map of up to 32 points. Point types: u16/s16 with a ×1–×1000 scale, f32 in two registers (high word first), or bits for coils and discrete inputs. Blocks «MODBUS ▸ NUM», «MODBUS ◂ NUM» and «MODBUS Є».
   - **Slave** (the board is a device for SCADA, an HMI or a PLC): functions 01–06, 15 and 16, exceptions 01/02/03, broadcast writes. A frame ends after 3.5 characters of silence.
   - **Master** (it polls meters, drives and I/O modules): one request at a time, with a poll cycle and a response timeout. Writes go out on change or after a failed write. A point is OK while it has fewer than three errors in a row.
