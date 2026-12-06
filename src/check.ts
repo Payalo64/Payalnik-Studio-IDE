@@ -1,6 +1,7 @@
 import {generate,type Kind,type Project} from './core';
 import {blockInType,blockOutType,blockPorts,checkMacro} from './macros';
 import {validateBoard,type BoardId} from './boards';
+import {electricalIssues} from './electrical';
 import {localize} from './messages';
 import {tr} from './i18n';
 
@@ -31,6 +32,9 @@ export function checkProject(p:Project,board:BoardId,label:(k:Kind)=>string=k=>k
  for(const m of p.macros??[])for(const message of checkMacro(m,p.macros??[]))issues.push({level:p.blocks.some(b=>b.kind==='macro'&&b.macro===m.id)?'error':'warning',message:tr('Макрос «{0}»: {1}',m.name,localize(message)),blockId:p.blocks.find(b=>b.kind==='macro'&&b.macro===m.id)?.id});
  try{for(const message of validateBoard(p,board))issues.push({level:'warning',message:localize(message)});}
  catch(e){issues.push({level:'error',message:localize(errorText(e)),blockId:blameBlock(p,e)});}
+ // Electrical: what the wiring implies (ADC2 with Wi-Fi, 5 V levels, supply current). The HC-SR04 echo
+ // divider is already among the board warnings above.
+ try{for(const e of electricalIssues(p,board))if(e.code!=='echo5v')issues.push({level:e.level,message:e.message,blockId:e.blockId});}catch{/* the board errors above already explain a broken project */}
  if(!issues.some(i=>i.level==='error')){
   try{generate(p);}catch(e){issues.push({level:'error',message:localize(errorText(e)),blockId:blameBlock(p,e)});}
  }
