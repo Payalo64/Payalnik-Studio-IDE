@@ -3,7 +3,7 @@ import {tr} from './i18n';
 import type {Kind,Project} from './core';
 import type {BoardId} from './boards';
 import {wiringModel,wiringSvg,jpegPdf} from './wiring';
-import {boardViewModel,boardViewSvg} from './boardView';
+import {boardViewModel,boardViewSvg,connectionsCsv,kicadNetlist} from './boardView';
 import {errorMessage,localize} from './messages';
 import {generate} from './core';
 import {inoSketch} from './inoExport';
@@ -79,7 +79,11 @@ export function WiringPanel({project,board,label,fileName}:{project:Project;boar
    <p className="bv-info" role="status">{wire>=0&&bv.wires[wire]?bv.wires[wire].info:tr('Клацніть дріт, щоб побачити, звідки й куди він іде; «!» — що варто перевірити (наведіть курсор).')}</p>
    {bv.notes.map((n,i)=><p key={i} className="bv-note">⚠ {n}</p>)}
    <div className="wiring-view board-view" onClick={pick} dangerouslySetInnerHTML={{__html:bvSvg}}/>
-   <button onClick={()=>saveBlob(new Blob([bvSvg],{type:'image/svg+xml;charset=utf-8'}),base+'-board.svg')}>{tr('Вид плати SVG')}</button>
+   <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:8}}>
+    <button onClick={()=>saveBlob(new Blob([bvSvg],{type:'image/svg+xml;charset=utf-8'}),base+'-board.svg')}>{tr('Вид плати SVG')}</button>
+    <button title={tr('Netlist для KiCad: «Імпорт netlist» у редакторі плати або як довідник з\'єднань')} onClick={()=>saveBlob(new Blob([kicadNetlist(bv,fileName||'project')],{type:'text/plain;charset=utf-8'}),(fileName||'project')+'.net')}>KiCad (.net)</button>
+    <button title={tr('Таблиця з\'єднань: мережа, пін плати, модуль, пін модуля')} onClick={()=>saveBlob(new Blob(['\ufeff'+connectionsCsv(bv)],{type:'text/csv;charset=utf-8'}),(fileName||'project')+'-connections.csv')}>{tr('З\'єднання CSV')}</button>
+   </div>
   </>}
   {view==='scheme'&&<div className="wiring-view" dangerouslySetInnerHTML={{__html:svg}}/>}
  </section>;

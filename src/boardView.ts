@@ -194,3 +194,42 @@ export function boardViewSvg(vm:BoardViewModel,selected=-1):string{
 function badge(x:number,y:number,message:string,level:'error'|'warning'){
  return '<g class="bv-badge"><title>'+esc(message)+'</title><circle cx="'+x+'" cy="'+y+'" r="9" fill="'+(level==='error'?'#fa5252':'#fcc419')+'" stroke="#12171e" stroke-width="2"/><text x="'+x+'" y="'+(y+4)+'" text-anchor="middle" font-size="12" font-weight="900" fill="#12171e">!</text></g>';
 }
+
+/** A net: a board pin or supply and every module pin on it. */
+export type Net={name:string;nodes:{ref:string;pin:string;name:string}[]};
+/**
+ * Nets of the board view for PCB tools: the board is U1 (pins L1… / R1… by header position, named
+ * as printed), modules are M1…; one net per signal pin, plus one per supply pin and GND.
+ */
+export function boardNets(vm:BoardViewModel):Net[]{
+ const nets=new Map<string,Net>();
+ const header=(side:'left'|'right',row:number)=>(side==='left'?vm.layout.left:vm.layout.right)[row];
+ for(const w of vm.wires){
+  const h=header(w.from.side,w.from.row),m=vm.modules[w.module],line=m.lines[w.line];
+  const name=w.kind==='ground'?'GND':w.kind==='power'?(h.power==='3V3'?'+3V3':'+5V'):h.gpio!==undefined?'GPIO'+h.gpio:h.label;
+  const net=nets.get(name)??{name,nodes:[]};
+  const boardNode={ref:'U1',pin:(w.from.side==='left'?'L':'R')+(w.from.row+1),name:h.label};
+  if(!net.nodes.some(n=>n.ref==='U1'&&(w.kind==='ground'||w.kind==='power'?true:n.pin===boardNode.pin)))net.nodes.push(boardNode);
+  net.nodes.push({ref:'M'+(w.module+1),pin:String(w.line+1),name:line.label});
+  nets.set(name,net);
+ }
+ return [...nets.values()];
+}
+const q=(s:string)=>'"'+s.replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"';
+/** KiCad netlist (s-expression, version E) — for «Import Netlist» in the PCB editor or as a reference. */
+export function kicadNetlist(vm:BoardViewModel,source='payalnik'):string{
+ const comps=['    (comp (ref "U1") (value '+q(vm.layout.title)+') (libsource (lib "payalnik") (part "board") (description '+q(vm.layout.chip)+')))',
+  ...vm.modules.map((m,i)=>'    (comp (ref "M'+(i+1)+'") (value '+q(m.title)+') (libsource (lib "payalnik") (part "module") (description '+q(m.power)+')))')];
+ const nets=boardNets(vm).map((n,i)=>'    (net (code "'+(i+1)+'") (name '+q('/'+n.name)+')\n'+n.nodes.map(x=>'      (node (ref '+q(x.ref)+') (pin '+q(x.pin)+') (pinfunction '+q(x.name)+'))').join('\n')+')');
+ return '(export (version "E")\n  (design (source '+q(source)+') (tool "Payalnik Studio IDE"))\n  (components\n'+comps.join('\n')+')\n  (nets\n'+nets.join('\n')+'))\n';
+}
+/** The same connections as a table (CSV, «;» separated so Excel in Ukrainian opens it as columns). */
+export function connectionsCsv(vm:BoardViewModel):string{
+ const cell=(s:string)=>/[;"\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
+ const rows=[['Net','Board pin','Module','Module pin'].join(';')];
+ for(const n of boardNets(vm)){
+  const boardPins=n.nodes.filter(x=>x.ref==='U1').map(x=>x.name).join(' / ');
+  for(const x of n.nodes.filter(x=>x.ref!=='U1'))rows.push([n.name,boardPins,vm.modules[Number(x.ref.slice(1))-1].title,x.name].map(cell).join(';'));
+ }
+ return rows.join('\r\n')+'\r\n';
+}

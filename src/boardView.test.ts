@@ -1,7 +1,7 @@
 import {describe,expect,it} from 'vitest';
 import {type Block,type Project} from './core';
 import {boards,type BoardId} from './boards';
-import {boardLayout,boardViewModel,boardViewSvg} from './boardView';
+import {boardLayout,boardNets,boardViewModel,boardViewSvg,connectionsCsv,kicadNetlist} from './boardView';
 import {examples} from './examples';
 
 const block=(kind:Block['kind'],id:string,extra:Partial<Block>={}):Block=>({kind,id,pin:0,value:false,x:0,y:0,...extra});
@@ -38,6 +38,24 @@ describe('board view',()=>{
   expect(svg.startsWith('<svg')).toBe(true);
   expect((svg.match(/data-wire="/g)??[]).length).toBe(vm.wires.length);
   expect(svg).toContain('ESP-WROOM-32');expect(svg).not.toContain('undefined');expect(svg).not.toContain('NaN');
+ });
+ it('exports the connections as nets, a KiCad netlist and a table',()=>{
+  const p:Project={version:1,wires:[],blocks:[block('input','btn',{pin:4}),block('output','led',{pin:2}),block('hcsr04','us',{pins:{trig:18,echo:19},interval:100})]};
+  const vm=boardViewModel(p,'esp32dev',k=>k);
+  const nets=boardNets(vm),byName=Object.fromEntries(nets.map(n=>[n.name,n]));
+  expect(Object.keys(byName).sort()).toEqual(['+3V3','+5V','GND','GPIO18','GPIO19','GPIO2','GPIO4']);
+  // One board GND node for all modules; each module's ground pin on it.
+  expect(byName.GND.nodes.filter(n=>n.ref==='U1')).toHaveLength(1);
+  expect(byName.GND.nodes.filter(n=>n.ref!=='U1')).toHaveLength(3);
+  expect(byName['+5V'].nodes[0]).toEqual({ref:'U1',pin:'L15',name:'VIN'});
+  expect(byName.GPIO19.nodes.map(n=>n.name)).toEqual(['D19','ECHO']);
+  const net=kicadNetlist(vm,'demo');
+  expect(net.startsWith('(export (version "E")')).toBe(true);
+  expect(net).toContain('(net (code "1")');expect(net).toContain('(node (ref "U1") (pin "R6") (pinfunction "D19"))');
+  expect(net.split('(').length).toBe(net.split(')').length);
+  const csv=connectionsCsv(vm).split('\r\n');
+  expect(csv[0]).toBe('Net;Board pin;Module;Module pin');
+  expect(csv).toContain('GPIO19;D19;HC-SR04 см;ECHO');
  });
  it('builds a view for every example',()=>{
   for(const e of examples){
