@@ -7,6 +7,7 @@ const fs=require('fs'),path=require('path'),{execFileSync,spawnSync}=require('ch
 const {examples}=require('../build/core-check/examples');
 const f=require('../build/core-check/fpga');
 const {runScenario}=require('../build/core-check/scenarios');
+const {fpgaEstimate}=require('../build/core-check/fpgaCost');
 const require_tools=process.argv.includes('--require-tools');
 // --pnr <OSS CAD Suite folder>: place, route and pack like the desktop build (fpga_tools.rs).
 const pnrAt=process.argv.indexOf('--pnr'),suite=pnrAt>0?process.argv[pnrAt+1]:null;
@@ -57,7 +58,8 @@ for(const e of examples){
    const bit=path.join(bd,'payalnik.bit'),size=fs.existsSync(bit)?fs.statSync(bit).size:0;
    const rep=fs.existsSync(path.join(bd,'nextpnr.log'))?f.parseNextpnrLog(fs.readFileSync(path.join(bd,'nextpnr.log'),'utf8')):null;
    if(r.status!==0||!rep||!rep.utilization.length||!rep.fmax.length||!rep.fmax.some(x=>x.clock==='lclk')||rep.fmax.some(x=>x.achieved<x.constraint)||size<100000){console.error('FAIL openxc7 '+e.id+' on '+board+'\n'+((r.stdout??'')+(r.stderr??'')).slice(-6000));failures++;continue;}
-   console.log('xc7  '+e.id+' on '+board+': '+rep.utilization.map(u=>u.name+' '+u.used+'/'+u.available).join(', ')+'; fmax '+rep.fmax.map(x=>x.achieved.toFixed(1)).join(', ')+' MHz; bitstream '+size+' B');
+   const est=fpgaEstimate(e.project,b).total;
+   console.log('xc7  '+e.id+' on '+board+': '+rep.utilization.map(u=>u.name+' '+u.used+'/'+u.available).join(', ')+'; fmax '+rep.fmax.map(x=>x.achieved.toFixed(1)).join(', ')+' MHz; bitstream '+size+' B; estimate '+est.lut+' LUT, '+est.ff+' FF');
    continue;
   }
   if(!xilinx&&suite&&PNR_EXAMPLES.has(e.id)){
@@ -71,7 +73,11 @@ for(const e of examples){
    const r=f.parseNextpnrReport(fs.readFileSync(path.join(bd,'report.json'),'utf8'));
    const size=fs.statSync(path.join(bd,'payalnik.fs')).size;
    if(!r||!r.utilization.length||!r.fmax.length||r.fmax.some(x=>x.achieved<x.constraint)||size<1000){console.error('FAIL pnr '+e.id+' on '+board);failures++;continue;}
-   console.log('pnr  '+e.id+' on '+board+': '+r.utilization.map(u=>u.name+' '+u.used+'/'+u.available).join(', ')+'; fmax '+r.fmax.map(x=>x.achieved.toFixed(1)).join(', ')+' MHz; bitstream '+size+' B');
+   // The resource estimate (fpgaCost.ts) against place and route: LUT4 + ALU and flip-flops within 50 %.
+   const est=fpgaEstimate(e.project,f.fpgaBoards[board]).total,used=n=>r.utilization.filter(u=>n.includes(u.name)).reduce((s,u)=>s+u.used,0);
+   const lut=used(['LUT4','ALU']),ff=used(['DFF']),far=(a,b)=>Math.abs(a-b)>0.5*b;
+   console.log('pnr  '+e.id+' on '+board+': '+r.utilization.map(u=>u.name+' '+u.used+'/'+u.available).join(', ')+'; fmax '+r.fmax.map(x=>x.achieved.toFixed(1)).join(', ')+' MHz; bitstream '+size+' B; estimate '+est.lut+'/'+lut+' LUT, '+est.ff+'/'+ff+' FF');
+   if(far(est.lut,lut)||far(est.ff,ff)){console.error('FAIL estimate '+e.id+' on '+board);failures++;}
    continue;
   }
   if(!yosys||xcdb||suite)continue;

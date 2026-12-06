@@ -1,7 +1,7 @@
 import {inputType,outputType,ports,type Block,type Kind,type Project} from './core';
 import {expandMacros} from './macros';
 import type {Scenario} from './scenarios';
-import {fastVerilog,isFastKind,type FastKind} from './fastBlocks';
+import {FAST_KINDS,fastVerilog,isFastKind,type FastKind} from './fastBlocks';
 
 /**
  * FPGA target (stage 7): the same FBD scheme as Verilog for a Gowin FPGA (Sipeed Tang Nano 9K and
@@ -22,21 +22,23 @@ export type FpgaBoardId='tangnano9k'|'tangnano20k'|'arty_z7_10'|'arty_z7_20'|'py
 export type FpgaPinName=number|string;
 export type FpgaPin={pin:FpgaPinName;name:string;kind:'led'|'button'|'io';activeLow:boolean;ioType:string};
 export type FpgaBoard={name:string;vendor:'gowin'|'xilinx';device:string;family:string;loader:string;clockPin:FpgaPinName;clockHz:number;clockIo:string;pins:FpgaPin[];luts:number;ffs:number;
+ /** Multipliers for a 32×32 product: MULT36X36 on Gowin, DSP48E1 on Xilinx (three per product). */
+ dsps:number;
  /** Xilinx boards accept any ball of the package typed by hand (Pmod and header pins). */ freePins?:boolean};
 const io=(pins:number[],ioType='LVCMOS33'):FpgaPin[]=>pins.map(pin=>({pin,name:'IO '+pin,kind:'io',activeLow:false,ioType}));
 const leds=(pins:string[]):FpgaPin[]=>pins.map((pin,i)=>({pin,name:'LED'+i+' · '+pin,kind:'led',activeLow:false,ioType:'LVCMOS33'}));
 const btns=(pins:string[],what='BTN'):FpgaPin[]=>pins.map((pin,i)=>({pin,name:what+i+' · '+pin,kind:'button',activeLow:false,ioType:'LVCMOS33'}));
 // Arty Z7 and PYNQ-Z2 share the basic I/O (125 MHz on H16); Zybo Z7 has its own (125 MHz on K17).
-const arty=(part:string,name:string,loader:string,luts:number,ffs:number):FpgaBoard=>({name,vendor:'xilinx',device:part,family:'zynq7',loader,clockPin:'H16',clockHz:125_000_000,clockIo:'LVCMOS33',luts,ffs,freePins:true,
+const arty=(part:string,name:string,loader:string,luts:number,ffs:number):FpgaBoard=>({name,vendor:'xilinx',device:part,family:'zynq7',loader,clockPin:'H16',clockHz:125_000_000,clockIo:'LVCMOS33',luts,ffs,dsps:luts>20000?220:80,freePins:true,
  pins:[...leds(['R14','P14','N16','M14']),...btns(['D19','D20','L20','L19']),...btns(['M20','M19'],'SW')]});
-const zybo=(part:string,name:string,loader:string,luts:number,ffs:number):FpgaBoard=>({name,vendor:'xilinx',device:part,family:'zynq7',loader,clockPin:'K17',clockHz:125_000_000,clockIo:'LVCMOS33',luts,ffs,freePins:true,
+const zybo=(part:string,name:string,loader:string,luts:number,ffs:number):FpgaBoard=>({name,vendor:'xilinx',device:part,family:'zynq7',loader,clockPin:'K17',clockHz:125_000_000,clockIo:'LVCMOS33',luts,ffs,dsps:luts>20000?220:80,freePins:true,
  pins:[...leds(['M14','M15','G14','D18']),...btns(['K18','P16','K19','Y16']),...btns(['G15','P15','W13','T16'],'SW')]});
 export const fpgaBoards:Record<FpgaBoardId,FpgaBoard>={
- tangnano9k:{name:'Sipeed Tang Nano 9K',vendor:'gowin',device:'GW1NR-LV9QN88PC6/I5',family:'GW1N-9C',loader:'tangnano9k',clockPin:52,clockHz:27_000_000,clockIo:'LVCMOS33',luts:8640,ffs:6480,pins:[
+ tangnano9k:{name:'Sipeed Tang Nano 9K',vendor:'gowin',device:'GW1NR-LV9QN88PC6/I5',family:'GW1N-9C',loader:'tangnano9k',clockPin:52,clockHz:27_000_000,clockIo:'LVCMOS33',luts:8640,ffs:6480,dsps:5,pins:[
   ...[10,11,13,14,15,16].map((pin,i)=>({pin,name:'LED'+i,kind:'led' as const,activeLow:true,ioType:'LVCMOS18'})),
   {pin:3,name:'Кнопка (пін 3)',kind:'button',activeLow:true,ioType:'LVCMOS18'},{pin:4,name:'Кнопка (пін 4)',kind:'button',activeLow:true,ioType:'LVCMOS18'},
   ...io([17,18,19,20,25,26,27,28,29,30])]},
- tangnano20k:{name:'Sipeed Tang Nano 20K',vendor:'gowin',device:'GW2AR-LV18QN88C8/I7',family:'GW2A-18C',loader:'tangnano20k',clockPin:4,clockHz:27_000_000,clockIo:'LVCMOS33',luts:20736,ffs:15552,pins:[
+ tangnano20k:{name:'Sipeed Tang Nano 20K',vendor:'gowin',device:'GW2AR-LV18QN88C8/I7',family:'GW2A-18C',loader:'tangnano20k',clockPin:4,clockHz:27_000_000,clockIo:'LVCMOS33',luts:20736,ffs:15552,dsps:12,pins:[
   ...[15,16,17,18,19,20].map((pin,i)=>({pin,name:'LED'+i,kind:'led' as const,activeLow:true,ioType:'LVCMOS33'})),
   {pin:88,name:'Кнопка S1 (пін 88)',kind:'button',activeLow:false,ioType:'LVCMOS33'},{pin:87,name:'Кнопка S2 (пін 87)',kind:'button',activeLow:false,ioType:'LVCMOS33'},
   ...io([25,26,27,28,29,52,53,71,72])]},
@@ -45,11 +47,11 @@ export const fpgaBoards:Record<FpgaBoardId,FpgaBoard>={
  pynq_z2:arty('xc7z020clg400-1','TUL PYNQ-Z2 (Zynq-7020)','pynq_z2',53200,106400),
  zybo_z7_10:zybo('xc7z010clg400-1','Digilent Zybo Z7-10 (Zynq-7010)','zybo_z7_10',17600,35200),
  zybo_z7_20:zybo('xc7z020clg400-1','Digilent Zybo Z7-20 (Zynq-7020)','zybo_z7_20',53200,106400),
- zynq_custom:{name:'Інша плата Zynq-7010 / 7020',vendor:'xilinx',device:'xc7z020clg400-1',family:'zynq7',loader:'',clockPin:'',clockHz:50_000_000,clockIo:'LVCMOS33',luts:53200,ffs:106400,freePins:true,pins:[]},
+ zynq_custom:{name:'Інша плата Zynq-7010 / 7020',vendor:'xilinx',device:'xc7z020clg400-1',family:'zynq7',loader:'',clockPin:'',clockHz:50_000_000,clockIo:'LVCMOS33',luts:53200,ffs:106400,dsps:220,freePins:true,pins:[]},
 };
 export const isFpgaBoard=(v:unknown):v is FpgaBoardId=>typeof v==='string'&&Object.hasOwn(fpgaBoards,v);
 /** Zynq parts the open flow (openXC7) and Vivado both build. */
-export const ZYNQ_PARTS={'xc7z010clg400-1':{luts:17600,ffs:35200},'xc7z020clg400-1':{luts:53200,ffs:106400},'xc7z020clg484-1':{luts:53200,ffs:106400}} as const;
+export const ZYNQ_PARTS={'xc7z010clg400-1':{luts:17600,ffs:35200,dsps:80},'xc7z020clg400-1':{luts:53200,ffs:106400,dsps:220},'xc7z020clg484-1':{luts:53200,ffs:106400,dsps:220}} as const;
 export type ZynqPart=keyof typeof ZYNQ_PARTS;
 /** A board of your own: part, PL clock pin and frequency, I/O standard, and the openFPGALoader cable. */
 export type FpgaCustom={part:ZynqPart;clockPin:string;clockHz:number;ioStandard:'LVCMOS33'|'LVCMOS25'|'LVCMOS18';cable:string};
@@ -73,7 +75,7 @@ export function boardOf(cfg:FpgaConfig):FpgaBoard{
  const b=fpgaBoards[cfg.board];
  if(cfg.board!=='zynq_custom')return b;
  const c=cfg.custom??{part:'xc7z020clg400-1',clockPin:'',clockHz:50_000_000,ioStandard:'LVCMOS33',cable:'digilent'};
- return {...b,device:c.part,clockPin:c.clockPin,clockHz:c.clockHz,clockIo:c.ioStandard,luts:ZYNQ_PARTS[c.part].luts,ffs:ZYNQ_PARTS[c.part].ffs};
+ return {...b,device:c.part,clockPin:c.clockPin,clockHz:c.clockHz,clockIo:c.ioStandard,luts:ZYNQ_PARTS[c.part].luts,ffs:ZYNQ_PARTS[c.part].ffs,dsps:ZYNQ_PARTS[c.part].dsps};
 }
 /** The resource a pin stands for on the board, or a free ball typed by hand on a Xilinx board. */
 function resolvePin(board:FpgaBoard,pin:FpgaPinName,io:string):FpgaPin|undefined{
@@ -94,6 +96,8 @@ const STATE=new Set<Kind>(['rising','falling','sr','rs','memory','toggle','count
 /** Blocks with a hardware implementation. */
 export const fpgaSupported=(k:Kind)=>isFastKind(k)||k==='input'||k==='output'||k==='constant'||k==='number'||k==='numberToBool'||k in BOOL_LOGIC||k in NUM_MATH||k in NUM_COMPARE||STATE.has(k);
 
+/** Every block kind with a hardware implementation (for the resource table and its check). */
+export const fpgaKinds=():Kind[]=>[...FAST_KINDS,'input','output','constant','number','numberToBool',...Object.keys(BOOL_LOGIC) as Kind[],...Object.keys(NUM_MATH) as Kind[],...Object.keys(NUM_COMPARE) as Kind[],...STATE];
 /** Blocks that keep a project off the FPGA, for the editor to mark. */
 export function fpgaUnsupported(p:Project):Block[]{
  let q:Project;try{q=expandMacros(p);}catch{q=p;}

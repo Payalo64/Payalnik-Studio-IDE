@@ -1,4 +1,5 @@
 import type {Project} from './core';
+import {fpgaEstimate,type FpgaEstimate} from './fpgaCost';
 import {FPGA_DEBOUNCE_MS,ZYNQ_PARTS,boardOf,fpgaClockDiv,fpgaLogicHz,fpgaAutoPins,fpgaBoards,fpgaFiles,fpgaUnsupported,type FpgaBoardId,type FpgaConfig,type FpgaCustom,type ZynqPart} from './fpga';
 import {expandMacros} from './macros';
 import {zipStore} from './zip';
@@ -20,6 +21,9 @@ export function FpgaPanel({project,fileName,label,onChange,onFocus}:{project:Pro
  const custom:FpgaCustom=cfg?.custom??{part:'xc7z020clg400-1',clockPin:'',clockHz:50_000_000,ioStandard:'LVCMOS33',cable:'digilent'};
  const setCustom=(c:Partial<FpgaCustom>)=>cfg&&onChange({...cfg,custom:{...custom,...c}});
  const ids=Object.keys(fpgaBoards) as FpgaBoardId[];
+ let est:FpgaEstimate|undefined;
+ if(board&&!unsupported.length){try{est=fpgaEstimate(project,board);}catch{est=undefined;}}
+ const pct=(x:number)=>Math.round(x*100)+' %';
  function enable(on:boolean){if(!on){onChange(undefined);return;}const c:FpgaConfig={board:'tangnano9k',pins:{}};onChange({...c,pins:fpgaAutoPins(project,c)});}
  function download(){
   if(!cfg)return;
@@ -53,6 +57,15 @@ export function FpgaPanel({project,fileName,label,onChange,onFocus}:{project:Pro
     </select>}</td><td>{b.kind==='input'&&<input type="checkbox" aria-label={tr('Швидкий')} checked={cfg.fast?.includes(b.id)??false} onChange={e=>{const rest=(cfg.fast??[]).filter(x=>x!==b.id);onChange({...cfg,fast:e.target.checked?[...rest,b.id]:rest.length?rest:undefined});}}/>}</td></tr>)}
    </tbody></table>
    {board.freePins&&(['input','output'] as const).map(k=><datalist key={k} id={'fpga-pins-'+k}>{board.pins.filter(x=>k==='input'?x.kind!=='led':x.kind!=='button').map(x=><option key={String(x.pin)} value={String(x.pin)}>{x.name}</option>)}</datalist>)}
+   {est&&<details className="fpga-usage" open={!est.fits||est.use.lut>0.7}>
+    <summary>{tr('Оцінка ресурсів')}: {est.total.lut} LUT · {est.total.ff} {tr('регістрів')}{est.total.dsp?' · '+est.total.dsp+' DSP':''} — <span className={est.fits?(est.use.lut>0.85?'warn':'ok'):'bad'}>{pct(Math.max(est.use.lut,est.use.ff))} {tr('плати')}</span></summary>
+    {!est.fits&&<p role="alert" className="hint bad">{tr('Схема, ймовірно, не вміститься в {0}: найбільше займають блоки нижче. Спростіть їх або виберіть більшу ПЛІС.',board.name)}</p>}
+    <p className="hint">{tr('Оцінка до синтезу за таблицею, яку CI звіряє з Yosys; точні числа — у звіті після збирання.')}</p>
+    <table className="fpga-pins"><thead><tr><th>{tr('Блок')}</th><th>LUT</th><th>{tr('Регістри')}</th><th>{tr('Частка LUT')}</th></tr></thead><tbody>
+     {est.blocks.slice(0,10).map(r=><tr key={r.id}><td><button className="link-button" onClick={()=>onFocus(r.id)}>{label(r.id)}</button></td><td>{r.cost.lut}</td><td>{r.cost.ff}</td><td><span className="fpga-bar" style={{width:Math.max(2,Math.round(60*r.cost.lut/Math.max(1,est!.total.lut)))}}/> {pct(r.cost.lut/Math.max(1,est!.total.lut))}</td></tr>)}
+    </tbody></table>
+    {est.blocks.length>10&&<p className="hint">{tr('Ще блоків: {0}',est.blocks.length-10)}</p>}
+   </details>}
    {problem?<p role="alert" className="hint bad">{problem}</p>:<p className="hint">{tr('Готово до збирання.')}</p>}
    {warnings.map(w=><p key={w} className="hint">{errorMessage(w)}</p>)}
    <button disabled={!!problem||unsupported.length>0} onClick={download}>{tr('Завантажити проєкт FPGA (.zip)')}</button>
