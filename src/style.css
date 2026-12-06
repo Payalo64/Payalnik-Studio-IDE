@@ -138,3 +138,10 @@ footer.collapsed{padding:4px 12px}footer.collapsed>:not(.footer-toggle):not([rol
 .fpga-log{max-height:320px;overflow:auto;font-size:11px;white-space:pre-wrap}
 .fpga-usage{margin:8px 0}.fpga-usage summary{cursor:pointer}.fpga-usage .ok{color:var(--ok)}.fpga-usage .warn{color:#c08a1e}.fpga-usage .bad{color:var(--bad)}.fpga-bar{display:inline-block;height:8px;background:var(--accent);border-radius:4px;vertical-align:middle}
 .link-button{background:none;border:none;padding:0;color:var(--accent);text-decoration:underline;cursor:pointer;font:inherit}.pin-shared td{background:rgba(255,180,0,.12)}
+/* Wire colour = signal type (BOOL / NUM), also in the legend above the canvas. */
+:root{--wire-bool:#3fb950;--wire-number:#4c8dff}
+.react-flow__edge.wire-bool .react-flow__edge-path{stroke:var(--wire-bool)}
+.react-flow__edge.wire-number .react-flow__edge-path{stroke:var(--wire-number);stroke-dasharray:6 3}
+.wire-legend{display:inline-flex;align-items:center;gap:4px;font-size:12px;opacity:.85;margin:0 6px}
+.wire-legend i{display:inline-block;width:16px;height:3px;border-radius:2px}
+.wire-legend i.wire-bool{background:var(--wire-bool)}.wire-legend i.wire-number{background:repeating-linear-gradient(90deg,var(--wire-number) 0 6px,transparent 6px 9px)}

@@ -72,6 +72,7 @@ export class Simulator {
     case 'adc':v=analog(4095);break;
     case 'i2cText':v=Number(arg('a'));break;
     case 'i2cPort':v=[0,1,2,3,4,5,6,7].reduce((n,i)=>arg('d'+i)?n|1<<i:n,0);break;
+    case 'sensorOk':{const s=this.order.find(x=>x.id===b.device),x=b.device!==undefined&&Object.hasOwn(inputs,b.device)?inputs[b.device]:undefined;v=!!s&&isSensor(s.kind)&&typeof x==='number'&&Number.isFinite(x)&&x>=sensors[s.kind].min&&x<=sensors[s.kind].max;break;}
     case 'i2cRead':{
      // Sampled every interval like the firmware; the stand supplies the reading.
      const r=this.i2cRange.get(b.id)!,h=this.i2cHold.get(b.id);

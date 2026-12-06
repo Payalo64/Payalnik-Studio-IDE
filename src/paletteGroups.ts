@@ -19,7 +19,7 @@ export function paletteGroup(k:Kind):PaletteGroup{
  if(['timer','counter','counterUD','pid'].includes(k))return 'Таймери й регулятори';
  if(['uiBool','uiNumber'].includes(k))return 'Екран';
  if(isLinkKind(k)||isModbusKind(k))return 'Зв\'язок';
- if(isSensor(k))return 'Датчики';
+ if(isSensor(k)||k==='sensorOk')return 'Датчики';
  if(isPeripheral(k))return 'Модулі';
  if(isSignal(k))return 'Обробка сигналів';
  if(isStateful(k))return 'Пам\'ять і стан';

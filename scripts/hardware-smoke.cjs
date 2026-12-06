@@ -83,6 +83,8 @@ const dht22=sensorPin(),ds18b20=sensorPin(),dht11=sensorPin();
 const sensorBlocks=[];
 const addSensor=(bid,kind,pin)=>sensorBlocks.push({id:bid,kind,pin,value:false,interval:sensors[kind].minInterval,x:0,y:0});
 addSensor('t22','dht22Temp',dht22);addSensor('h22','dht22Humidity',dht22);addSensor('ds','ds18b20Temp',ds18b20);addSensor('t11','dht11Temp',dht11);addSensor('h11','dht11Humidity',dht11);
+// «ДАТЧИК OK» reads the validity flags of the DHT and DS18B20 blocks.
+sensorBlocks.push({id:'ok22',kind:'sensorOk',device:'t22',pin:0,value:false,x:0,y:0},{id:'okds',kind:'sensorOk',device:'ds',pin:0,value:false,x:0,y:0});
 const sensorProject={version:1,blocks:sensorBlocks,wires:[]};validateBoard(sensorProject,id);
 const sensorCode=generate(sensorProject,{globals:['static volatile double smoke_sink = 0;'],loop:['  smoke_sink = '+sink(sensorBlocks)+';']});
 if(sensorDependencies(sensorCode,[board.platform,board.target]).length!==4)throw Error('Sensor smoke project must resolve DHT and DallasTemperature libraries');

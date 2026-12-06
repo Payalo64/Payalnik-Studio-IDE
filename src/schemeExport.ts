@@ -1,3 +1,4 @@
+import {jpegPdf} from './wiring';
 import {outputType,ports,usesPin,type Kind,type Project} from './core';
 import type {Note} from './projectFile';
 import {BLOCK_W,blockHeight} from './arrange';
@@ -55,6 +56,20 @@ export function schemeToSvg(p:Project,notes:Note[],label:(k:Kind)=>string=k=>k,t
  return out.join('\n');
 }
 
+/** The scheme as a one-page PDF: landscape A4 when it is wider than tall, on white (JPEG has no transparency). */
+export async function svgToPdf(svg:string):Promise<Blob>{
+ const url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
+ try{
+  const img=new Image();
+  await new Promise<void>((ok,fail)=>{img.onload=()=>ok();img.onerror=()=>fail(Error('SVG render failed'));img.src=url;});
+  const scale=2,canvas=document.createElement('canvas');
+  canvas.width=Math.ceil(img.width*scale);canvas.height=Math.ceil(img.height*scale);
+  const ctx=canvas.getContext('2d');if(!ctx)throw Error('Canvas unavailable');
+  ctx.fillStyle='#ffffff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.scale(scale,scale);ctx.drawImage(img,0,0);
+  const jpeg=Uint8Array.from(atob(canvas.toDataURL('image/jpeg',0.92).split(',')[1]),c=>c.charCodeAt(0));
+  return new Blob([jpegPdf(jpeg,canvas.width,canvas.height,img.width,img.height,img.width>img.height).buffer as ArrayBuffer],{type:'application/pdf'});
+ }finally{URL.revokeObjectURL(url);}
+}
 /** Rasterises an SVG string in the browser (no extra dependencies). */
 export async function svgToPng(svg:string,scale=2):Promise<Blob>{
  const url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));

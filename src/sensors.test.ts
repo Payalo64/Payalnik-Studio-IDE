@@ -3,6 +3,7 @@ import {sensors,isSensor,sensorCpp,type SensorKind} from './sensors';
 import {generate,type Block,type Project} from './core';
 import {Simulator} from './simulator';
 import {validateBoard} from './boards';
+import {localize} from './messages';
 
 const block=(kind:SensorKind,id='sensorA',pin=4):Block=>({kind,id,pin,value:false,interval:sensors[kind].minInterval,x:0,y:0});
 const project=(...blocks:Block[]):Project=>({version:1,blocks,wires:[]});
@@ -37,5 +38,21 @@ describe('sensor regression',()=>{
   expect(code.setup.join(' ')).toContain('setWaitForConversion(false)');
   expect(code.body).toContain('DEVICE_DISCONNECTED_C');
   expect(code.body).toContain('requestTemperatures()');
+ });
+});
+
+describe('SENSOR OK: the validity of a DHT / DS18B20 reading',()=>{
+ const blk=(id:string,kind:string,extra={})=>({id,kind,pin:4,value:false,interval:2000,x:0,y:0,...extra}) as Project['blocks'][number];
+ const p:Project={version:1,blocks:[blk('temp','dht22Temp'),blk('ok','sensorOk',{device:'temp',pin:0}),blk('o','output',{pin:5})],wires:[{source:'ok',target:'o',port:'a'}]};
+ it('reads valid_<sensor> in firmware',()=>{
+  expect(generate(p)).toContain('bool v_ok = valid_temp;');
+  expect(()=>generate({...p,blocks:[blk('ok','sensorOk',{device:'nope',pin:0})],wires:[]})).toThrow('Sensor not found: ok');
+  expect(localize('Sensor not found: ok')).toContain('ДАТЧИК OK');
+ });
+ it('is TRUE in the simulator only for an in-range reading',()=>{
+  const sim=new Simulator(p);
+  expect(sim.step({}).values.ok).toBe(false);
+  expect(sim.step({temp:21.5}).values.ok).toBe(true);
+  expect(sim.step({temp:200}).values.ok).toBe(false);
  });
 });

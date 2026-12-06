@@ -23,7 +23,7 @@ export const I2C_PORT_BITS=['d0','d1','d2','d3','d4','d5','d6','d7'];
 import {isLinkKind,linkFirmware,validateLinkBlocks,type LinkConfig,type LinkKind} from './link';
 import {isModbusKind,modbusFirmware,validateModbusBlocks,type ModbusConfig,type ModbusKind} from './modbus';
 import {isVarKind,varKinds,fits,validateVariables,varHelpers,varGlobals,varSnapshots,varBlockCpp,type VarKind,type Variable} from './variables';
-export type Kind = FastKind|MacroKind|ModuleKind|SensorKind|VarKind|PeripheralKind|LinkKind|ModbusKind|'pid'|'counterUD'|SignalKind|StatefulKind|ExtraKind| 'input'|'output'|'constant'|'not'|'and'|'or'|'xor'|'adc'|'number'|'add'|'subtract'|'multiply'|'greater'|'pwm'|'timer'|'counter'|'uiBool'|'uiNumber'|'i2cRead'|'i2cPort'|'i2cText';
+export type Kind = FastKind|MacroKind|ModuleKind|SensorKind|VarKind|PeripheralKind|LinkKind|ModbusKind|'pid'|'counterUD'|SignalKind|StatefulKind|ExtraKind| 'input'|'output'|'constant'|'not'|'and'|'or'|'xor'|'adc'|'number'|'add'|'subtract'|'multiply'|'greater'|'pwm'|'timer'|'counter'|'sensorOk'|'uiBool'|'uiNumber'|'i2cRead'|'i2cPort'|'i2cText';
 export type Block = {id:string; kind:Kind; pin:number; value:boolean; number?:number; interval?:number; widget?:string; pid?:PIDConfig; calibration?:AnalogCalibration; variable?:string; pins?:Record<string,number>; color?:string; device?:string; measurement?:string; screen?:ScreenText; macro?:string; port?:string; x:number; y:number};
 /** `from` names the output of a macro block (other blocks have one output). */
 export type Wire = {source:string; target:string; port:string; from?:string};
@@ -43,11 +43,13 @@ export function generate(project:Project,hooks:GenerateHooks={}):string {
  const map=new Map<string,Block>(), pins=new Map<number,Block[]>();
  for(const b of p.blocks){
   // Generated C++ names are <prefix>_<id>: a sensor or PID block with id "t" would declare time_t, sensor_t or pid_t.
-  if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(b.id)||(b.id==='t'&&(isSensor(b.kind)||b.kind==='pid'))||map.has(b.id)||(!isSensor(b.kind)&&b.kind!=='pid'&&b.kind!=='counterUD'&&!isSignal(b.kind)&&!isStateful(b.kind)&&!isExtra(b.kind)&&!isVarKind(b.kind)&&!isLinkKind(b.kind)&&!isModbusKind(b.kind)&&!isModuleKind(b.kind)&&!isFastKind(b.kind)&&!isPeripheral(b.kind)&&!['input','output','constant','not','and','or','xor','adc','number','add','subtract','multiply','greater','pwm','timer','counter','uiBool','uiNumber','i2cRead','i2cPort','i2cText'].includes(b.kind))||typeof b.value!=='boolean'||!Number.isFinite(b.x)||!Number.isFinite(b.y)) throw Error('Invalid block');
+  if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(b.id)||(b.id==='t'&&(isSensor(b.kind)||b.kind==='pid'))||map.has(b.id)||(!isSensor(b.kind)&&b.kind!=='pid'&&b.kind!=='counterUD'&&!isSignal(b.kind)&&!isStateful(b.kind)&&!isExtra(b.kind)&&!isVarKind(b.kind)&&!isLinkKind(b.kind)&&!isModbusKind(b.kind)&&!isModuleKind(b.kind)&&!isFastKind(b.kind)&&!isPeripheral(b.kind)&&!['input','output','constant','not','and','or','xor','adc','number','add','subtract','multiply','greater','pwm','timer','counter','uiBool','uiNumber','i2cRead','i2cPort','i2cText','sensorOk'].includes(b.kind))||typeof b.value!=='boolean'||!Number.isFinite(b.x)||!Number.isFinite(b.y)) throw Error('Invalid block');
   map.set(b.id,b);
   if((b.kind==='uiBool'||b.kind==='uiNumber')&&!Object.hasOwn(hooks.uiInputs??{},b.id))throw Error('UI input requires combined firmware: '+b.id);
   if(b.kind==='pid')pidConfig(b.pid);
   if(b.kind==='analogCalibrated')validateCalibration(b.calibration??analogPresets.percent);
+  // «ДАТЧИК OK» reads the validity flag of a DHT / DS18B20 block (valid_<id>, set when a reading is in range).
+  if(b.kind==='sensorOk'&&!p.blocks.some(s=>s.id===b.device&&isSensor(s.kind)))throw Error('Sensor not found: '+b.id);
   if(isFastKind(b.kind))validateFast(b as Block&{kind:FastKind});
   if(isSensor(b.kind)&&(!Number.isInteger(b.interval)||b.interval!<sensors[b.kind].minInterval||b.interval!>2147483647))throw Error('Invalid sensor interval');
   if(b.kind==='number'&&!Number.isFinite(b.number)) throw Error('Invalid number');
@@ -156,6 +158,7 @@ export function generate(project:Project,hooks:GenerateHooks={}):string {
  case 'output':return '  digitalWrite('+b.pin+', '+arg(b,'a')+' ? HIGH : LOW);';
  case 'i2cText':{const t=b.screen!,ti=tfts.findIndex(d=>d.id===b.device);if(ti>=0)return '  if (!txt_s_'+b.id+' || (uint32_t)(studio_now - txt_t_'+b.id+') >= '+b.interval+'UL) {\n'+displayTextCpp(t,arg(b,'a'))+'\n    txt_s_'+b.id+' = true; txt_t_'+b.id+' = studio_now;\n    if (strcmp(line, txt_last_'+b.id+') != 0) { strcpy(txt_last_'+b.id+', line); '+tftPrint(ti,t)+' }\n  }';const n='studio_i2c_'+i2cCfg!.devices.findIndex(d=>d.id===b.device);return '  if ('+n+'_ready && (!txt_s_'+b.id+' || (uint32_t)(studio_now - txt_t_'+b.id+') >= '+b.interval+'UL)) {\n'+displayTextCpp(t,arg(b,'a'))+'\n    txt_s_'+b.id+' = true; txt_t_'+b.id+' = studio_now;\n    if (strcmp(line, txt_last_'+b.id+') != 0) { strcpy(txt_last_'+b.id+', line); '+n+'.print('+t.col+', '+t.row+', line); }\n  }';}
  case 'i2cPort':{const n='studio_i2c_'+i2cCfg!.devices.findIndex(d=>d.id===b.device);return '  { const uint8_t v = (uint8_t)('+I2C_PORT_BITS.map((k,i)=>'('+arg(b,k)+' ? '+(1<<i)+' : 0)').join(' | ')+'); if ('+n+'_ready && v != i2c_w_'+b.id+') { i2c_w_'+b.id+' = v; if (!'+n+'.write(v)) i2c_w_'+b.id+' = -1; } }';}
+ case 'sensorOk':return v+'valid_'+b.device+';';
  case 'i2cRead':return '  if (!i2c_s_'+b.id+' || (uint32_t)(studio_now - i2c_t_'+b.id+') >= '+b.interval+'UL) { i2c_s_'+b.id+' = true; i2c_t_'+b.id+' = studio_now; const double r = '+i2cReadName(i2cCfg!,b.device!,b.measurement!)+'(); if (isfinite(r)) i2c_v_'+b.id+' = r; }\n  double v_'+b.id+' = i2c_v_'+b.id+';';
  }});
  // Live debugging: watched blocks get an index; their value can be forced right after it is
