@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Editor:** wires coloured by signal type (BOOL solid green, NUM dashed blue) with a legend; **recent projects** in the desktop app (the 8 newest, kept by the app; the page can open only a path from that list); the scheme exports to **PDF** as well as PNG and SVG (landscape A4 for a wide scheme).
+- **UI Designer on variables:** a label, bar, arc or chart can show a project variable, and a switch or slider can write one (then it is the variable's only writer; checked when generating).
+- **«ДАТЧИК OK»:** TRUE when the last DHT11/DHT22/DS18B20 reading succeeded and is in range — to switch heating or watering off when a sensor stops answering.
+- **«ДЖОЙСТИК ВІСЬ»** (KY-023, PS2): an ADC axis as −100…100 with a dead zone; one block per axis; works on the stand as a potentiometer.
+- **OTA rollback on ESP32:** after a Wi-Fi update the new firmware is accepted only after 20 s on the network; if it cannot reach the network within 2 minutes, or crashes, the board returns to the previous firmware.
+- **Working without internet:** install every core and library in one go, export the toolchains (Arduino CLI with cores, libraries, studio tools, PlatformIO packages) as a package folder and import it on a computer of the same system.
+- **Lockfiles:** `package-lock.json` and `Cargo.lock` are committed; the Lockfiles workflow refreshes them on the branch `lockfiles-update`.
 - **Calibrated ADC (from PR #15).** New blocks «ADC → %», «ADC → % INV» and «ADC CALIBRATED» (two-point calibration raw from–to → value from–to, clamped at the ends, with 0–100 % and 100–0 % presets in the properties). Generator, simulator and help; the IDE's ADC scale is 0–4095 on every board.
 - **Hardware tab: GPIO filter and jump to block (from PR #15).** Show all / free / used / ADC / PWM pins; a pin's use links to its block on the scheme, and pins shared by several uses are highlighted.
 - **FPGA: Lattice iCE40 and ECP5.** New boards on the FPGA tab, built with the same OSS CAD Suite as the Tang Nano:

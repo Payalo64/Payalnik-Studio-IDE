@@ -46,11 +46,58 @@ fn read_project_file(path: &std::path::Path) -> Result<String, String> {
 #[cfg_attr(not(standalone), derive(serde::Serialize))]
 struct OpenedProject { path: String, contents: String }
 
+// Recent projects: kept by the app (recent-projects.txt in its config folder), one path per line,
+// newest first. The page can only ask to open a path from this list, never an arbitrary one.
+const RECENT_MAX: usize = 8;
+fn recent_add(list: &str, path: &std::path::Path) -> String {
+ let p = path.display().to_string();
+ let mut out = vec![p.clone()];
+ out.extend(list.lines().filter(|l| !l.is_empty() && *l != p).take(RECENT_MAX - 1).map(String::from));
+ out.join("\n")
+}
+fn recent_paths(list: &str) -> Vec<std::path::PathBuf> { list.lines().filter(|l| !l.is_empty()).take(RECENT_MAX).map(std::path::PathBuf::from).collect() }
+#[cfg_attr(not(standalone), derive(serde::Serialize))]
+struct RecentProject { path: String, name: String, exists: bool }
+fn recent_entries(list: &str) -> Vec<RecentProject> {
+ recent_paths(list).into_iter().map(|p| RecentProject {
+  name: p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(), exists: p.is_file(), path: p.display().to_string() }).collect()
+}
+#[cfg(not(standalone))]
+fn recent_file(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
+ use tauri::Manager;
+ app.path().app_config_dir().ok().map(|d| d.join("recent-projects.txt"))
+}
+#[cfg(not(standalone))]
+fn recent_remember(app: &tauri::AppHandle, path: &std::path::Path) {
+ let Some(f) = recent_file(app) else { return };
+ let old = std::fs::read_to_string(&f).unwrap_or_default();
+ if let Some(dir) = f.parent() { let _ = std::fs::create_dir_all(dir); }
+ let _ = std::fs::write(&f, recent_add(&old, path));
+}
+/// The recent projects, newest first (a moved or deleted file is listed as missing).
+#[cfg(not(standalone))]
+#[tauri::command]
+fn project_recent(app: tauri::AppHandle) -> Vec<RecentProject> {
+ recent_file(&app).and_then(|f| std::fs::read_to_string(f).ok()).map(|l| recent_entries(&l)).unwrap_or_default()
+}
+/// Opens a project from the recent list; any other path is refused.
+#[cfg(not(standalone))]
+#[tauri::command]
+async fn project_open_recent(app: tauri::AppHandle, path: String) -> Result<OpenedProject, String> {
+ let list = recent_file(&app).and_then(|f| std::fs::read_to_string(f).ok()).unwrap_or_default();
+ let path = recent_paths(&list).into_iter().find(|p| p.display().to_string() == path).ok_or("Not a recent project")?;
+ let p = path.clone();
+ let contents = tauri::async_runtime::spawn_blocking(move || read_project_file(&p)).await.map_err(|e| e.to_string())??;
+ remember_project_path(&path);
+ recent_remember(&app, &path);
+ Ok(OpenedProject { path: path.display().to_string(), contents })
+}
+
 /// Saves to `path` when it was picked earlier in a file window; otherwise (or for «Зберегти як»)
 /// asks where. Returns the path, or nothing when the person closed the window.
 #[cfg(not(standalone))]
 #[tauri::command]
-async fn project_save(window: tauri::Window, contents: String, name: String, path: Option<String>) -> Result<Option<String>, String> {
+async fn project_save(app: tauri::AppHandle, window: tauri::Window, contents: String, name: String, path: Option<String>) -> Result<Option<String>, String> {
  if contents.len() as u64 > PROJECT_MAX_BYTES { return Err("Project file too large".into()); }
  let known = path.map(std::path::PathBuf::from).filter(|p| project_path_known(p));
  let target = match known {
@@ -63,18 +110,20 @@ async fn project_save(window: tauri::Window, contents: String, name: String, pat
  let out = target.clone();
  tauri::async_runtime::spawn_blocking(move || write_project_file(&out, &contents)).await.map_err(|e| e.to_string())??;
  remember_project_path(&target);
+ recent_remember(&app, &target);
  Ok(Some(target.display().to_string()))
 }
 
 #[cfg(not(standalone))]
 #[tauri::command]
-async fn project_open(window: tauri::Window) -> Result<Option<OpenedProject>, String> {
+async fn project_open(app: tauri::AppHandle, window: tauri::Window) -> Result<Option<OpenedProject>, String> {
  let picked = rfd::AsyncFileDialog::new().set_parent(&window).add_filter("Payalnik", &[PROJECT_EXT, "json"]).pick_file().await;
  let Some(h) = picked else { return Ok(None) };
  let path = h.path().to_path_buf();
  let p = path.clone();
  let contents = tauri::async_runtime::spawn_blocking(move || read_project_file(&p)).await.map_err(|e| e.to_string())??;
  remember_project_path(&path);
+ recent_remember(&app, &path);
  Ok(Some(OpenedProject { path: path.display().to_string(), contents }))
 }
 
@@ -82,6 +131,20 @@ async fn project_open(window: tauri::Window) -> Result<Option<OpenedProject>, St
 mod project_files_tests {
  use super::*;
  use std::path::PathBuf;
+ #[test]
+ fn keeps_eight_recent_projects_newest_first() {
+  let mut l = String::new();
+  for i in 0..10 { l = recent_add(&l, &PathBuf::from(format!("/p/{}.payalnik", i))); }
+  let r = recent_paths(&l);
+  assert_eq!(r.len(), 8);
+  assert_eq!(r[0], PathBuf::from("/p/9.payalnik"));
+  l = recent_add(&l, &PathBuf::from("/p/5.payalnik"));
+  let r = recent_paths(&l);
+  assert_eq!((r.len(), r[0].clone(), r[1].clone()), (8, PathBuf::from("/p/5.payalnik"), PathBuf::from("/p/9.payalnik")));
+  assert_eq!(r.iter().filter(|p| **p == PathBuf::from("/p/5.payalnik")).count(), 1);
+  let e = recent_entries(&l);
+  assert_eq!((e[0].name.as_str(), e[0].exists), ("5", false));
+ }
  #[test]
  fn adds_the_project_extension_once() {
   assert_eq!(with_project_ext(PathBuf::from("a/b")), PathBuf::from("a/b.payalnik"));

@@ -15,7 +15,7 @@ import {MODULE_KINDS} from './customModules';
 import {FAST_KINDS} from './fastBlocks';
 import type {Kind} from './core';
 
-const base=['input','output','constant','not','and','or','xor','adc','number','add','subtract','multiply','greater','pwm','timer','counter','uiBool','uiNumber','pid','counterUD','i2cRead','i2cPort','i2cText'];
+const base=['input','output','constant','not','and','or','xor','adc','number','add','subtract','multiply','greater','pwm','timer','counter','uiBool','uiNumber','pid','counterUD','i2cRead','i2cPort','i2cText','sensorOk'];
 const all=[...base,...Object.keys(sensors),...Object.keys(signalBlocks),...Object.keys(statefulBlocks),...Object.keys(extraBlocks),...Object.keys(varKinds),...Object.keys(peripherals),...LINK_KINDS,...MODBUS_KINDS,...MACRO_KINDS,...MODULE_KINDS,...FAST_KINDS] as Kind[];
 
 describe('block help',()=>{

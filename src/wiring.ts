@@ -47,7 +47,7 @@ function powerOf(kind:string,board:number):string{
   default:return supply(board)+', GND';
  }
 }
-const roleKind=(mode:'in'|'out'):WireKind=>mode==='in'?'in':'out';
+const roleKind=(mode:'in'|'out'|'adc'):WireKind=>mode==='adc'?'analog':mode==='in'?'in':'out';
 
 export function wiringModel(p:Project,board:BoardId,label:(k:Kind)=>string):WiringModel{
  const b=boards[board],cards:Card[]=[];
@@ -119,11 +119,12 @@ export function wiringSvg(m:WiringModel,board:BoardId,title=''):string{
 function wrap(text:string,n:number){const out:string[]=[];let line='';for(const w of text.split(' ')){if((line+' '+w).trim().length>n&&line){out.push(line);line=w;}else line=(line+' '+w).trim();}if(line)out.push(line);return out;}
 
 /**
- * Single-page PDF (A4 width, portrait, taller if needed) holding one JPEG image — no PDF library.
- * px*: the JPEG's pixel size; size*: the drawing size in points before fitting the page width.
+ * Single-page PDF (A4 width, portrait, taller if needed; A4 landscape for a wide drawing) holding
+ * one JPEG image — no PDF library. px*: the JPEG's pixel size; size*: the drawing size in points
+ * before fitting the page width.
  */
-export function jpegPdf(jpeg:Uint8Array,pxW:number,pxH:number,sizeW=pxW,sizeH=pxH):Uint8Array{
- const pageW=595.28,scale=Math.min(1,(pageW-40)/sizeW),w=sizeW*scale,h=sizeH*scale,pageH=Math.max(841.89,h+40);
+export function jpegPdf(jpeg:Uint8Array,pxW:number,pxH:number,sizeW=pxW,sizeH=pxH,landscape=false):Uint8Array{
+ const pageW=landscape?841.89:595.28,scale=Math.min(1,(pageW-40)/sizeW),w=sizeW*scale,h=sizeH*scale,pageH=Math.max(landscape?595.28:841.89,h+40);
  const enc=new TextEncoder(),chunks:Uint8Array[]=[],offsets:number[]=[];let length=0;
  const push=(b:Uint8Array|string)=>{const u=typeof b==='string'?enc.encode(b):b;chunks.push(u);length+=u.length;};
  const obj=(n:number,body:string,stream?:Uint8Array)=>{offsets[n]=length;push(n+' 0 obj\n'+body);if(stream){push('\nstream\n');push(stream);push('\nendstream');}push('\nendobj\n');};

@@ -7,8 +7,9 @@
  * Only WS2812 (Adafruit NeoPixel) and the AVR/ESP8266/RP2040 servo (Servo.h) use libraries; the
  * rest, including TM1637, MAX7219, HX711 and the ESP32 servo (LEDC), are driven directly.
  */
-export type PinMode='in'|'out';
-export type PeripheralKind='buzzer'|'hcsr04'|'encoder'|'stepper'|'servo'|'ws2812'|'tm1637'|'max7219'|'pir'|'hx711'|'uln2003'|'hc595'|'rfid'|'sdlog'|'dfplayer'|'keypad'|'hc165';
+/** in / out: digital; adc: an analog input (a pin with an ADC). */
+export type PinMode='in'|'out'|'adc';
+export type PeripheralKind='buzzer'|'hcsr04'|'encoder'|'stepper'|'servo'|'ws2812'|'tm1637'|'max7219'|'pir'|'hx711'|'uln2003'|'hc595'|'rfid'|'sdlog'|'dfplayer'|'keypad'|'hc165'|'joystick';
 export type Role={role:string;label:string;mode:PinMode};
 type Param={field:'number'|'interval';label:string;min:number;max:number;default:number};
 type Def={label:string;roles:Role[];ports:string[];input:'bool'|'number';output:'bool'|'number'|null;spi?:boolean;param?:Param;note?:string;color?:boolean;limit?:number};
@@ -22,6 +23,7 @@ export const peripherals:Record<PeripheralKind,Def>={
  ws2812:{label:'WS2812 %',roles:[{role:'din',label:'DIN',mode:'out'}],ports:['a'],input:'number',output:null,color:true,limit:4,param:{field:'number',label:'Кількість світлодіодів',min:1,max:300,default:8},note:'Вхід 0–100 % засвічує відповідну частину стрічки. Кожен світлодіод до 60 мА при 5 В.'},
  tm1637:{label:'TM1637 4 цифри',roles:[{role:'clk',label:'CLK',mode:'out'},{role:'dio',label:'DIO',mode:'out'}],ports:['a'],input:'number',output:null,param:{field:'number',label:'Яскравість 0–7',min:0,max:7,default:4},note:'Показує ціле від −999 до 9999, інакше «----».'},
  max7219:{label:'MAX7219 8 цифр',roles:[{role:'din',label:'DIN',mode:'out'},{role:'clk',label:'CLK',mode:'out'},{role:'cs',label:'CS',mode:'out'}],ports:['a'],input:'number',output:null,param:{field:'interval',label:'Знаків після коми',min:0,max:3,default:1},note:'Модуль 7-сегментного індикатора на 8 цифр. Число, що не вміщається, показується як «--------».'},
+ joystick:{label:'ДЖОЙСТИК ВІСЬ',roles:[{role:'axis',label:'VRx / VRy',mode:'adc'}],ports:[],input:'bool',output:'number',param:{field:'number',label:'Мертва зона, %',min:0,max:50,default:8},note:'Один блок на вісь: X і Y — два блоки на два аналогові піни. Кнопку SW читайте блоком ВХІД (на землю, з підтяжкою). На платах 3,3 В живіть модуль від 3,3 В.'},
  pir:{label:'PIR РУХ',roles:[{role:'out',label:'OUT',mode:'in'}],ports:[],input:'bool',output:'bool',note:'HC-SR501/AM312: після ввімкнення модулю потрібно до хвилини на калібрування; тривалість сигналу задається на самому модулі.'},
  hx711:{label:'ВАГИ HX711',roles:[{role:'dout',label:'DOUT',mode:'in'},{role:'sck',label:'SCK',mode:'out'}],ports:['tare'],input:'bool',output:'number',param:{field:'number',label:'Відліків АЦП на одиницю ваги',min:-10000000,max:10000000,default:1000},note:'Канал A, підсилення 128, до 80 вимірювань/с. Поки вхід tare = TRUE, поточна вага стає нулем. Множник визначте еталонним вантажем: (показ без калібрування) ÷ (маса вантажу).'},
  uln2003:{label:'28BYJ-48 ULN2003',roles:[{role:'in1',label:'IN1',mode:'out'},{role:'in2',label:'IN2',mode:'out'},{role:'in3',label:'IN3',mode:'out'},{role:'in4',label:'IN4',mode:'out'}],ports:['a'],input:'number',output:'number',param:{field:'number',label:'Швидкість, напівкроків/с',min:1,max:1000,default:500},note:'Напівкроковий режим: 4096 напівкроків на оберт вала. Котушки знеструмлюються, коли ціль досягнута. Живлення двигуна 5 В окремо від плати.'},
@@ -49,10 +51,10 @@ export function validatePeripheral(b:PinBlock){
  if(b.kind==='hx711'&&b.number===0)throw Error('Invalid parameter: '+b.id);
 }
 /** Default pins for a new block: the lowest free GPIOs of the board that suit each role. */
-export function autoPins(kind:PeripheralKind,board:{gpio:number[];inputOnly:number[];caution:number[]},used:Set<number>):Record<string,number>{
+export function autoPins(kind:PeripheralKind,board:{gpio:number[];inputOnly:number[];caution:number[];adc?:number[]},used:Set<number>):Record<string,number>{
  const out:Record<string,number>={},taken=new Set(used);
  for(const role of peripherals[kind].roles){
-  const ok=board.gpio.filter(p=>!taken.has(p)&&(role.mode==='in'||!board.inputOnly.includes(p)));
+  const ok=role.mode==='adc'?(board.adc??[]).filter(p=>!taken.has(p)):board.gpio.filter(p=>!taken.has(p)&&(role.mode==='in'||!board.inputOnly.includes(p)));
   const pin=ok.find(p=>!board.caution.includes(p))??ok[0];
   if(pin!==undefined){out[role.role]=pin;taken.add(pin);}
  }
@@ -248,6 +250,8 @@ export function peripheralCpp(b:PinBlock,arg:(port:string)=>string,index=0,pwmPi
    body:'  { static const int8_t K[16] = {'+KEYPAD_KEYS.map(keypadCode).join(', ')+'}; static const uint8_t R[4] = {'+R+'}; static const uint8_t C[4] = {'+C+'}; int8_t k = -1;\n    for (uint8_t r = 0; r < 4 && k < 0; r++) { pinMode(R[r], OUTPUT); digitalWrite(R[r], LOW); delayMicroseconds(5); for (uint8_t c = 0; c < 4; c++) if (digitalRead(C[c]) == LOW) { k = K[r * 4 + c]; break; } pinMode(R[r], INPUT); }\n    if (k != kp_raw_'+id+') { kp_raw_'+id+' = k; kp_t_'+id+' = studio_now; } else if ((uint32_t)(studio_now - kp_t_'+id+') >= '+KEYPAD_DEBOUNCE_MS+'UL) kp_key_'+id+' = k; }\n  double v_'+id+' = kp_key_'+id+';'};}
   case 'hc165':return {globals:['static uint32_t sr165_'+id+' = 0;'],setup:['  pinMode('+p.pl+', OUTPUT);','  digitalWrite('+p.pl+', HIGH);','  pinMode('+p.cp+', OUTPUT);','  digitalWrite('+p.cp+', LOW);','  pinMode('+p.q7+', INPUT);'],
    body:'  { digitalWrite('+p.pl+', LOW); delayMicroseconds(5); digitalWrite('+p.pl+', HIGH); uint32_t v = 0; for (uint8_t i = 0; i < '+8*b.number!+'; i++) { if (digitalRead('+p.q7+')) v |= 1UL << ((i & ~7) + 7 - (i & 7)); digitalWrite('+p.cp+', HIGH); delayMicroseconds(1); digitalWrite('+p.cp+', LOW); } sr165_'+id+' = v; }\n  double v_'+id+' = (double)sr165_'+id+';'};
+  // Centre 2047.5 of the 0–4095 scale → 0; the dead zone around it is 0, the rest is stretched to ±100.
+  case 'joystick':{const dz=b.number!;return {globals:[],setup:[],body:'  double v_'+id+'; { const double c = (studio_adc('+p.axis+') - 2047.5) / 20.475, m = fabs(c); v_'+id+' = m <= '+dz+'.0 ? 0.0 : copysign(fmin(100.0, (m - '+dz+'.0) * 100.0 / (100.0 - '+dz+'.0)), c); }'};}
   case 'pir':return {globals:[],setup:['  pinMode('+p.out+', INPUT);'],body:'  bool v_'+id+' = digitalRead('+p.out+') == HIGH;'};
   case 'hx711':return {runtime:RT_HX711,globals:['static StudioHX711 hx_'+id+';','static int32_t hx_off_'+id+' = 0;'],setup:['  hx_'+id+'.begin('+p.dout+', '+p.sck+');'],
    body:'  hx_'+id+'.poll();\n  if ('+arg('tare')+' && hx_'+id+'.ok) hx_off_'+id+' = hx_'+id+'.raw;\n  double v_'+id+' = hx_'+id+'.ok ? (double)(hx_'+id+'.raw - hx_off_'+id+') / '+b.number+'.0 : 0.0;'};
@@ -270,6 +274,11 @@ export function peripheralCpp(b:PinBlock,arg:(port:string)=>string,index=0,pwmPi
 /** Simulator state and step for peripherals; external inputs come from the virtual stand. */
 export type PeripheralState={pos:number;base:number;carry:number;last:number};
 export const freshPeripheral=():PeripheralState=>({pos:0,base:0,carry:0,last:-1});
+/** A joystick axis from the 0–4095 ADC reading: −100…100, 0 inside the dead zone (in %). */
+export function joystickAxis(raw:number,deadZone:number):number{
+ const c=(Math.max(0,Math.min(4095,raw))-2047.5)/20.475,m=Math.abs(c);
+ return m<=deadZone?0:Math.sign(c)*Math.min(100,(m-deadZone)*100/(100-deadZone));
+}
 export function simulatePeripheral(b:PinBlock,s:PeripheralState,input:(port:string)=>boolean|number,external:boolean|number|undefined,delta:number):boolean|number{
  switch(b.kind){
   case 'servo':{const a=Math.max(0,Math.min(180,Number(input('a'))));if(Math.abs(a-s.last)>=0.5)s.last=a;return Math.max(0,s.last);}
@@ -277,6 +286,7 @@ export function simulatePeripheral(b:PinBlock,s:PeripheralState,input:(port:stri
   case 'tm1637':case 'max7219':return Number(input('a'));
   case 'buzzer':return Boolean(input('a'));
   case 'pir':return external===true;
+  case 'joystick':return joystickAxis(typeof external==='number'&&Number.isFinite(external)?external:2047.5,b.number!);
   case 'keypad':{const raw=typeof external==='number'&&Number.isInteger(external)&&external>=0&&external<=15?external:-1,cand=raw+1;if(cand!==s.base){s.base=cand;s.carry=0;}else{s.carry+=delta;if(s.carry>=KEYPAD_DEBOUNCE_MS)s.last=cand-1;}return s.last;}
   case 'hc165':{const max=2**(8*b.number!)-1;return typeof external==='number'&&Number.isInteger(external)&&external>=0?external&max:0;}
   case 'dfplayer':{s.pos+=delta;const n=Number(input('a')),want=Number.isFinite(n)?Math.max(0,Math.min(2999,n<0?-Math.round(-n):Math.round(n))):0;if(s.pos>=DF_READY_MS)s.last=want;return s.pos>=DF_READY_MS&&s.last>0&&external!==false;}

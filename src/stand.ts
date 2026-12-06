@@ -61,6 +61,8 @@ export function standParts(p:Project):{inputs:StandPart[];outputs:StandPart[]}{
    case 'dfplayer':outputs.push({kind:'player',id:b.id,pin:pinOf(b),blockId:b.id,volume:b.number??20,trackFrom:p.wires.find(w=>w.target===b.id&&w.port==='a')?.source??null});break;
    case 'rfid':inputs.push({kind:'rfid',id:b.id,pin:pinOf(b),blockId:b.id});break;
    case 'sdlog':inputs.push({kind:'sd',id:b.id,pin:pinOf(b),blockId:b.id});break;
+   // A joystick axis is a potentiometer on the stand (centre 2048 = 0).
+   case 'joystick':inputs.push({kind:'pot',id:b.id,pin:pinOf(b),blockId:b.id,max:4095});break;
    case 'pir':inputs.push({kind:'motion',id:b.id,pin:pinOf(b),blockId:b.id});break;
    case 'keypad':inputs.push({kind:'keypad',id:b.id,pin:pinOf(b),blockId:b.id});break;
    case 'hc165':inputs.push({kind:'switches',id:b.id,pin:pinOf(b),blockId:b.id,count:8*(b.number??1)});break;

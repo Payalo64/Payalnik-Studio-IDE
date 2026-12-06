@@ -53,4 +53,9 @@ describe('wiring diagram',()=>{
   expect(offsets).toHaveLength(5);
   offsets.forEach((o,i)=>expect(text.slice(o,o+7)).toBe((i+1)+' 0 obj'));
  });
+ it('lays a wide scheme on landscape A4',()=>{
+  const jpeg=new Uint8Array([0xff,0xd8,0xff,0xd9]),dec=(u:Uint8Array)=>new TextDecoder('latin1').decode(u);
+  expect(dec(jpegPdf(jpeg,2000,600,1000,300,true))).toContain('/MediaBox [0 0 841.89 595.28]');
+  expect(dec(jpegPdf(jpeg,600,800,300,400))).toContain('/MediaBox [0 0 595.28 841.89]');
+ });
 });

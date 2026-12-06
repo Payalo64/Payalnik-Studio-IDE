@@ -1,6 +1,7 @@
 export const widgetKinds=['label','button','switch','slider','bar','arc','chart'] as const;
 export type WidgetKind=typeof widgetKinds[number];
-export type Widget={id:string;kind:WidgetKind;x:number;y:number;w:number;h:number;text:string;value:number;color:string; signal?:string; navigateTo?:string};
+export type Widget={id:string;kind:WidgetKind;x:number;y:number;w:number;h:number;text:string;value:number;color:string; signal?:string; navigateTo?:string;
+ /** A project variable: shown by a label / bar / arc / chart, written by a switch / slider (combined.ts). */ variable?:string};
 export type Screen={id:string;name:string;widgets:Widget[]};
 /** Panel colour options for the board: invert unset keeps the driver default; bgr swaps red and blue. */
 export type PanelOptions={invert?:boolean;bgr?:boolean};
@@ -18,6 +19,7 @@ export function validateUI(p: UIProject){
  for(const s of p.screens){
   id(s.id);if(typeof s.name!=='string'||!Array.isArray(s.widgets)||s.widgets.length>256)throw Error('Invalid screen');
   for(const w of s.widgets){
+   if(w.variable!==undefined&&(typeof w.variable!=='string'||!/^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(w.variable)||w.signal!==undefined))throw Error('Invalid widget variable: '+w.id);
    id(w.id);if(!widgetKinds.includes(w.kind)||typeof w.text!=='string'||w.text.length>1024||!/^#[0-9a-fA-F]{6}$/.test(w.color)||!Number.isInteger(w.value)||w.value<0||w.value>100||![w.x,w.y,w.w,w.h].every(Number.isInteger)||w.x<0||w.y<0||w.w<8||w.h<8||w.x+w.w>p.width||w.y+w.h>p.height)throw Error('Invalid widget: '+w.id);
   }
  }

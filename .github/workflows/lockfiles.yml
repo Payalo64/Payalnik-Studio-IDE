@@ -1,12 +1,13 @@
 name: Lockfiles
 # Resolves package-lock.json and Cargo.lock on a runner with registry access, so they can be
-# reviewed and committed. Runs when this file changes or on demand; it never commits by itself.
+# reviewed and committed. Runs when this file changes or on demand. It never touches main: the
+# result goes to the branch lockfiles-update (and an artifact), to be merged through a normal PR.
 on:
   push:
     paths: ['.github/workflows/lockfiles.yml']
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   resolve:
     runs-on: ubuntu-latest
@@ -26,3 +27,12 @@ jobs:
             package-lock.json
             src-tauri/Cargo.lock
           if-no-files-found: error
+      - name: Push the lockfiles to lockfiles-update
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B lockfiles-update
+          git add -f package-lock.json src-tauri/Cargo.lock
+          git commit -m "Lockfiles: package-lock.json and Cargo.lock resolved by the Lockfiles workflow"
+          git push --force origin lockfiles-update

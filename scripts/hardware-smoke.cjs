@@ -83,6 +83,8 @@ const dht22=sensorPin(),ds18b20=sensorPin(),dht11=sensorPin();
 const sensorBlocks=[];
 const addSensor=(bid,kind,pin)=>sensorBlocks.push({id:bid,kind,pin,value:false,interval:sensors[kind].minInterval,x:0,y:0});
 addSensor('t22','dht22Temp',dht22);addSensor('h22','dht22Humidity',dht22);addSensor('ds','ds18b20Temp',ds18b20);addSensor('t11','dht11Temp',dht11);addSensor('h11','dht11Humidity',dht11);
+// «ДАТЧИК OK» reads the validity flags of the DHT and DS18B20 blocks.
+sensorBlocks.push({id:'ok22',kind:'sensorOk',device:'t22',pin:0,value:false,x:0,y:0},{id:'okds',kind:'sensorOk',device:'ds',pin:0,value:false,x:0,y:0});
 const sensorProject={version:1,blocks:sensorBlocks,wires:[]};validateBoard(sensorProject,id);
 const sensorCode=generate(sensorProject,{globals:['static volatile double smoke_sink = 0;'],loop:['  smoke_sink = '+sink(sensorBlocks)+';']});
 if(sensorDependencies(sensorCode,[board.platform,board.target]).length!==4)throw Error('Sensor smoke project must resolve DHT and DallasTemperature libraries');
@@ -91,13 +93,13 @@ write(id+'-sensors',sensorCode,sensorBlocks.length);
 // Peripherals (buzzer, HC-SR04, KY-040, STEP/DIR, PIR, HX711, ULN2003, 74HC595, DFPlayer) with fresh pins. What
 // does not fit goes into further projects (-peripherals2, -peripherals3, …) so every kind is compiled
 // on every board that can host it at all; kinds that need more pins than the board has are reported.
-let pending=['buzzer','hcsr04','encoder','stepper','pir','hx711','uln2003','hc595','dfplayer','keypad','hc165'];
+let pending=['buzzer','hcsr04','encoder','stepper','pir','hx711','uln2003','hc595','dfplayer','keypad','hc165','joystick'];
 const tooBig=[];
 for(let round=1;pending.length;round++){
  const periphBlocks=[],periphWires=[],periphUsed=new Set(),skipped=[];
  periphBlocks.push({id:'go',kind:'constant',pin:0,value:true,x:0,y:0},{id:'target',kind:'number',pin:0,value:false,number:200,x:0,y:0});
  for(const kind of pending){
-  const pins=autoPins(kind,{gpio:digitalPins(board),inputOnly:board.inputOnly,caution:board.caution},periphUsed);
+  const pins=autoPins(kind,{gpio:digitalPins(board),inputOnly:board.inputOnly,caution:board.caution,adc:board.adc},periphUsed);
   if(Object.keys(pins).length!==peripherals[kind].roles.length){skipped.push(kind);continue;}
   Object.values(pins).forEach(p=>periphUsed.add(p));
   const prm=peripherals[kind].param;

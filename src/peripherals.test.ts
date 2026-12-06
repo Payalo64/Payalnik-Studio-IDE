@@ -2,7 +2,7 @@ import {describe,it,expect} from 'vitest';
 import {generate,ports,inputType,outputType,type Block,type Project} from './core';
 import {validateBoard,boards} from './boards';
 import {Simulator} from './simulator';
-import {autoPins,peripherals} from './peripherals';
+import {autoPins,joystickAxis,peripherals} from './peripherals';
 import {standParts} from './stand';
 
 const block=(kind:Block['kind'],id:string,extra:Partial<Block>={}):Block=>({kind,id,pin:0,value:false,x:0,y:0,...extra});
@@ -79,5 +79,25 @@ describe('peripheral simulation',()=>{
  it('appear on the virtual stand',()=>{
   const {inputs,outputs}=standParts(project([buzzer(),sonar(),encoder(),stepper()]));
   expect(inputs.map(i=>i.kind)).toEqual(['distance','encoder']);expect(outputs.map(o=>o.kind)).toEqual(['stepper','buzzer']);
+ });
+});
+
+describe('JOYSTICK AXIS',()=>{
+ const j=(pin:number,dz=8)=>({id:'jx',kind:'joystick',pin:0,value:false,number:dz,pins:{axis:pin},x:0,y:0}) as Project['blocks'][number];
+ it('maps the ADC to −100…100 with a dead zone, the same in firmware and simulator',()=>{
+  expect(joystickAxis(2047.5,8)).toBe(0);
+  expect(joystickAxis(2100,8)).toBe(0);
+  expect(joystickAxis(4095,8)).toBe(100);
+  expect(joystickAxis(0,8)).toBe(-100);
+  expect(joystickAxis(3071.25,0)).toBeCloseTo(50,6);
+  const code=generate({version:1,blocks:[j(34)],wires:[]});
+  expect(code).toContain('const double c = (studio_adc(34) - 2047.5) / 20.475, m = fabs(c); v_jx = m <= 8.0 ? 0.0 : copysign(fmin(100.0, (m - 8.0) * 100.0 / (100.0 - 8.0)), c);');
+  const sim=new Simulator({version:1,blocks:[j(34)],wires:[]});
+  expect(sim.step({}).values.jx).toBe(0);
+  expect(sim.step({jx:4095}).values.jx).toBe(100);
+ });
+ it('needs an ADC pin and picks one',()=>{
+  expect(()=>validateBoard({version:1,blocks:[j(5)],wires:[]},'esp32dev')).toThrow('GPIO 5 has no ADC');
+  expect(boards.esp32dev.adc).toContain(autoPins('joystick',boards.esp32dev,new Set()).axis);
  });
 });

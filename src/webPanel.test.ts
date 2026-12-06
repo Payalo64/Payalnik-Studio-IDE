@@ -60,6 +60,11 @@ describe('web panel',()=>{
   expect(c).toContain('ArduinoOTA.setPassword("ota-pass-77");');
   expect(c).toContain('ArduinoOTA.onStart([]() { digitalWrite(23, LOW); studio_pwm(25, 0); });');
   expect(c).toContain('if (studio_ota) ArduinoOTA.handle();');
+  // ESP32 rollback: accepted after 20 s on the network, rejected (back to the old firmware) after 2 min without it.
+  expect(c).toContain('extern "C" bool verifyRollbackLater() { return true; }');
+  expect(c).toContain('else if (studio_ota && millis() >= 20000UL) { esp_ota_mark_app_valid_cancel_rollback(); studio_ota_checked = true; }');
+  expect(c).toContain('else if (!studio_ota && millis() >= 120000UL) esp_ota_mark_app_invalid_rollback_and_reboot();');
+  expect(c.indexOf('#if defined(ESP32) && defined(CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE)')).toBeGreaterThan(-1);
   expect(c).not.toContain('studio_mdns = MDNS.begin');
   expect(generate(project,{web:secrets})).not.toContain('ArduinoOTA');
   expect([otaPasswordOk('ota-pass-77'),otaPasswordOk('short'),otaPasswordOk('with space 1'),otaPasswordOk('quote"inside')]).toEqual([true,false,false,false]);

@@ -34,7 +34,7 @@ const lcdwikiLarge=(name:string):BoardProfile=>({name,gpio:[5,16,17,18,19,21,22,
 const lcdwikiSmall=(name:string):BoardProfile=>({name,gpio:[5,16,17,18,19,22,23,27,35],adc:[27,35],inputOnly:[35],analogOnly:[],caution:[5,16,17,18,19,22,23,27],pwm:[5,16,17,18,19,22,23,27],adcBits:12,platform:'espressif32',target:'esp32dev',voltage:3.3});
 export const isLcdwiki=(id:string)=>id.startsWith('lcdwiki-');
 /** Peripheral kinds a limited board (ATtiny85: 8 KB flash, 512 B RAM) can host: no libraries. */
-export const LIMITED_PERIPHERALS=['buzzer','hcsr04','encoder','stepper','pir','hx711','uln2003','hc595','tm1637','max7219','dfplayer','keypad','hc165'];
+export const LIMITED_PERIPHERALS=['buzzer','hcsr04','encoder','stepper','pir','hx711','uln2003','hc595','tm1637','max7219','dfplayer','keypad','hc165','joystick'];
 export const LIMITED_BLOCKS=24;
 export const boards:Record<BoardId,BoardProfile>={
  attiny85:{name:'ATtiny85 8 МГц (ISP-програматор, базові блоки)',gpio:[0,1,2,3,4],adc:[2,3,4],inputOnly:[],analogOnly:[],caution:[],pwm:[0,1,4],adcBits:10,platform:'atmelavr',target:'attiny85',voltage:5,limited:true},
@@ -97,7 +97,8 @@ export function validateBoard(project:Project,id:BoardId):string[]{
   for(const {role,pin} of peripheralPins(pb)){
    if(!board.gpio.includes(pin))throw Error('GPIO '+pin+' unavailable on selected profile');
    if(role.mode==='out'&&board.inputOnly.includes(pin))throw Error('GPIO '+pin+' is input-only');
-   if(board.analogOnly.includes(pin))throw Error('GPIO '+pin+' is analog-only');
+   if(role.mode==='adc'&&!board.adc.includes(pin))throw Error('GPIO '+pin+' has no ADC on selected profile');
+   if(role.mode!=='adc'&&board.analogOnly.includes(pin))throw Error('GPIO '+pin+' is analog-only');
    if(board.caution.includes(pin))warnings.push('GPIO '+pin+': boot, USB, serial or onboard peripheral conflict possible');
   }
   if(pb.kind==='hcsr04'&&board.platform==='espressif32'||pb.kind==='hcsr04'&&board.platform==='espressif8266')warnings.push(peripherals.hcsr04.note!);
