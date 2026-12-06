@@ -9,6 +9,7 @@ const f=require('../build/core-check/fpga');
 const {FPGA_COST}=require('../build/core-check/fpgaCost');
 const {ports,inputType,outputType}=require('../build/core-check/core');
 const {fastBlocks,isFastKind}=require('../build/core-check/fastBlocks');
+const {isLinkKind}=require('../build/core-check/link');
 const dir=path.join(__dirname,'..','build','fpga-cost');
 fs.rmSync(dir,{recursive:true,force:true});fs.mkdirSync(dir,{recursive:true});
 const blk=(id,kind,extra={})=>({id,kind,pin:0,value:false,interval:1000,x:0,y:0,...extra});
@@ -27,7 +28,7 @@ let n=0;
 /** Yosys cell counts of a logic module with extra probe ports (so nothing is optimised away). */
 function synth(project,probe,numbers){
  let v=f.verilogLogic(project);
- const extra=['  output wire [31:0] probe_ms',...numbers.map(id=>'  input wire signed [31:0] p_in_'+id),...(probe?['  output wire [31:0] probe']:[])];
+ const extra=['  output wire [31:0] probe_ms',...numbers.map(id=>'  input wire signed [31:0] p_in_'+id),...(probe?['  output wire [63:0] probe']:[])];
  for(const id of numbers)v=v.replace(new RegExp('wire signed \\[31:0\\] v_'+id+' = [^;]+;'),'wire signed [31:0] v_'+id+' = p_in_'+id+';');
  v=v.replace('  input wire clk','  input wire clk,\n'+extra.join(',\n')).replace('  always @(posedge clk) begin','  assign probe_ms = ms;\n'+(probe?'  assign probe = '+probe+';\n':'')+'  always @(posedge clk) begin');
  const name='d'+(n++)+'.v';
@@ -40,7 +41,18 @@ function synth(project,probe,numbers){
  return c;
 }
 /** One block of a kind with its sources: BOOL inputs from input blocks, NUM inputs from module ports. */
+// The link engine (UART, frames, conversions) is shared: a link block is measured on top of a design
+// that already has one receiver and one sender, and the engine is what that design adds.
+const LINK={transport:'uart',network:1,uart:{tx:1,rx:3,baud:115200}};
+const ENGINE=[blk('r0','linkRecv',{number:7}),blk('n9','number',{number:9}),blk('s0','linkSend',{number:8,interval:1000})];
+const ENGINE_WIRES=[{source:'n9',target:'s0',port:'a'}];
 function design(kind){
+ if(isLinkKind(kind)){
+  const extra=kind==='linkSend'?[blk('n0','number',{number:5}),blk('x',kind,{number:3,interval:1000})]:[blk('x',kind,{number:3,interval:1000})];
+  const wires=kind==='linkSend'?[{source:'n0',target:'x',port:'a'}]:[];
+  return {with:{version:1,link:LINK,blocks:[...ENGINE,...extra],wires:[...ENGINE_WIRES,...wires]},without:{version:1,link:LINK,blocks:ENGINE,wires:ENGINE_WIRES},
+   numbers:kind==='linkSend'?['n9','n0']:['n9'],numbersBase:['n9'],probe:kind==='linkSend'?'v_r0':'{v_r0, v_x}',probeBase:'v_r0'};
+ }
  const extra={};
  if(isFastKind(kind))for(const prm of fastBlocks[kind].params)extra[prm.field]=prm.default;
  if(kind==='input')return {with:{version:1,blocks:[blk('x','input')],wires:[]},without:{version:1,blocks:[],wires:[]},numbers:[],probe:'v_x',probeBase:null};
@@ -60,16 +72,19 @@ let failures=0;
  for(const kind of f.fpgaKinds()){
   if(['output','constant','number'].includes(kind)){measured[vendor].kinds[kind]={lut:0,ff:0,dsp:0};continue;}
   const d=design(kind);
-  const a=synth(d.with,d.probe,d.numbers),b=synth(d.without,d.probeBase,d.numbers);
+  const a=synth(d.with,d.probe,d.numbers),b=synth(d.without,d.probeBase,d.numbersBase??d.numbers);
   measured[vendor].kinds[kind]={lut:Math.max(0,a.lut-b.lut),ff:Math.max(0,a.ff-b.ff),dsp:Math.max(0,a.dsp-b.dsp)};
  }
+ const e=synth({version:1,link:LINK,blocks:ENGINE,wires:ENGINE_WIRES},'v_r0',['n9']),k=measured[vendor].kinds;
+ measured[vendor].link={lut:Math.max(0,e.lut-base.lut-k.linkRecv.lut-k.linkSend.lut),ff:Math.max(0,e.ff-base.ff-k.linkRecv.ff-k.linkSend.ff),dsp:Math.max(0,e.dsp-base.dsp)};
  const table=FPGA_COST[vendor];
  const off=(x,y)=>Math.abs(x-y)>Math.max(4,0.2*Math.max(x,y));
  const check=(name,want,got)=>{if(!want||off(want.lut,got.lut)||off(want.ff,got.ff)||want.dsp!==got.dsp){console.error('FAIL '+vendor+' '+name+': table '+JSON.stringify(want)+', Yosys '+JSON.stringify(got));failures++;}};
  check('base',table.base,base);
+ check('link',table.link,measured[vendor].link);
  for(const [k,c] of Object.entries(measured[vendor].kinds))check(k,table.kinds[k],c);
 }
 const lit=c=>'{lut:'+c.lut+',ff:'+c.ff+',dsp:'+c.dsp+'}';
-console.log('Measured FPGA_COST:\n'+Object.entries(measured).map(([v,t])=>' '+v+':{base:'+lit(t.base)+',kinds:{'+Object.entries(t.kinds).map(([k,c])=>k+':'+lit(c)).join(',')+'}},').join('\n'));
+console.log('Measured FPGA_COST:\n'+Object.entries(measured).map(([v,t])=>' '+v+':{base:'+lit(t.base)+',link:'+lit(t.link)+',kinds:{'+Object.entries(t.kinds).map(([k,c])=>k+':'+lit(c)).join(',')+'}},').join('\n'));
 console.log(failures+' entries off');
 process.exit(failures?1:0);
