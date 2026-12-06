@@ -34,6 +34,7 @@ describe('board detection',()=>{
   expect(portLabel('COM13',{name:'COM13',vid:'303A',pid:'1001',product:null,guess:null},s3)).toBe('COM13 · ESP32-S3');
   expect(portLabel('COM7',{name:'COM7',vid:'1234',pid:'0001',product:'  My adapter ',guess:null})).toBe('COM7 · My adapter');
   expect(portLabel('COM22',{name:'COM22',vid:'1A86',pid:'7523',product:'USB-SERIAL CH340 (COM22)',guess:null})).toBe('COM22 · USB-SERIAL CH340');
+  expect(portLabel('COM13',{name:'COM13',vid:'303A',pid:'1001',product:'USB Serial Device',guess:null})).toBe('COM13 · ESP32 USB');
   expect(portLabel('COM3',{name:'COM3',vid:null,pid:null,product:null,guess:null})).toBe('COM3');
   expect(portLabel('OTA')).toBe('OTA');
  });

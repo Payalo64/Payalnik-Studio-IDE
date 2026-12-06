@@ -11,7 +11,7 @@ import {errorMessage} from './messages';
 import {useConfirm} from './ConfirmDialog';
 import {loadWebSecrets} from './webSecrets';
 import type {ToolsStatus} from './DependencyPanel';
-import {PORT_CHOSEN} from './boardDetect';
+import {PORT_CHOSEN,identified,mismatchWarning,portLabel,type PortInfo} from './boardDetect';
 import {withLiveLog} from './buildLog';
 
 /** Live values from the board, by block id, for the badges on the FBD canvas. */
@@ -28,7 +28,7 @@ const PERIODS=[20,50,100,250,500];
  * reflashing. Values show on the FBD blocks and in the oscilloscope.
  */
 export function DebugPanel({project,board,label,onLive}:{project:Project;board:BoardId;label:(b:Block)=>string;onLive:(v:LiveValues|null)=>void}){
- const [ports,setPorts]=useState<string[]>([]),[port,setPort]=useState('');
+ const [ports,setPorts]=useState<string[]>([]),[port,setPort]=useState(''),[portInfo,setPortInfo]=useState<Record<string,PortInfo>>({});
  const [status,setStatus]=useState<Status>('idle'),[message,setMessage]=useState('');
  const [period,setPeriod]=useState(50);
  const [values,setValues]=useState<number[]|null>(null);
@@ -44,7 +44,7 @@ export function DebugPanel({project,board,label,onLive}:{project:Project;board:B
  const limited=boards[board].limited===true;
  const current=debugLayout(project);
 
- async function refresh(){try{const list=await invoke<string[]>('list_ports');setPorts(list);if(!list.includes(port))setPort(list[0]??'');}catch(e){setMessage(errorMessage(e));}}
+ async function refresh(){try{const info=await invoke<PortInfo[]>('port_details'),list=info.map(x=>x.name);setPorts(list);setPortInfo(Object.fromEntries(info.map(x=>[x.name,x])));if(!list.includes(port))setPort(list[0]??'');}catch(e){setMessage(errorMessage(e));}}
  useEffect(()=>{if(isTauri())void refresh();return ()=>{void stop();};},[]);
  // Follow the port chosen in the build bar while no debug session is open.
  useEffect(()=>{const follow=(e:Event)=>{const p=(e as CustomEvent<string>).detail;if(p&&!session.current){setPort(p);setPorts(l=>l.includes(p)?l:[...l,p]);}};window.addEventListener(PORT_CHOSEN,follow);return ()=>window.removeEventListener(PORT_CHOSEN,follow);},[]);
@@ -104,6 +104,9 @@ export function DebugPanel({project,board,label,onLive}:{project:Project;board:B
  async function force(i:number,v:number){try{await send(forceFrame(i,v));setForced(f=>({...f,[i]:v}));}catch(e){setMessage(errorMessage(e));}}
  async function release(i:number|'all'){try{await send(releaseFrame(i));if(i==='all')setForced({});else setForced(f=>{const n={...f};delete n[i];return n;});}catch(e){setMessage(errorMessage(e));}}
  async function flash(){
+  // The chip found on this port («Визначити плату» or USB ids) must fit the project's board.
+  const mismatch=port?mismatchWarning(port,identified.get(port)??portInfo[port]?.guess,board):null;
+  if(mismatch&&!await ask(mismatch+tr('\n\nПрошити все одно?'),tr('Прошити')))return;
   if(!port||!await ask(tr('Записати прошивку з відладкою на {0}? Поточну програму на платі буде замінено.',port),tr('Записати')))return;
   setBusy(true);await stop();setMessage(tr('Збирання та запис…'));
   try{
@@ -123,7 +126,7 @@ export function DebugPanel({project,board,label,onLive}:{project:Project;board:B
   <p>{tr('Плата надсилає значення всіх блоків через USB; їх видно на схемі й в осцилографі. Форсування змінює значення в платі без перепрошивки й скидається кнопкою «Відпустити» або перезапуском.')}</p>
   {limited&&<p className="hint">{tr('ATtiny85 не має апаратного UART для відладки.')}</p>}
   <div className="debug-bar">
-   <select aria-label={tr('Порт')} value={port} onChange={e=>setPort(e.target.value)} disabled={status==='live'||busy}>{ports.map(p=><option key={p}>{p}</option>)}</select>
+   <select aria-label={tr('Порт')} value={port} onChange={e=>setPort(e.target.value)} disabled={status==='live'||busy}>{ports.map(p=><option key={p} value={p}>{portLabel(p,portInfo[p],identified.get(p))}</option>)}</select>
    <button onClick={()=>void refresh()} disabled={status==='live'||busy}>{tr('Оновити COM')}</button>
    <button onClick={()=>void flash()} disabled={!port||busy||limited}>{tr('Прошити з відладкою')}</button>
    {status==='live'?<button onClick={()=>void stop()}>{tr('Зупинити')}</button>:<button onClick={()=>void connect()} disabled={!port||busy||limited||status==='connecting'}>{tr('Підключитися')}</button>}
@@ -140,6 +143,6 @@ export function DebugPanel({project,board,label,onLive}:{project:Project;board:B
      :<><input type="number" step="any" style={{width:90}} aria-label={tr('Значення')} value={edit[i]??''} placeholder={String(Math.round(Number(v)*100)/100)} onChange={x=>setEdit(o=>({...o,[i]:x.target.value}))}/><button disabled={!Number.isFinite(Number(edit[i]))||edit[i]===undefined||edit[i]===''} onClick={()=>void force(i,Number(edit[i]))}>{tr('Задати')}</button></>}
      {isForced&&<button onClick={()=>void release(i)}>{tr('Відпустити')}</button>}</td></tr>;})}
   </tbody></table>}
-  {history.length>0&&<TracePanel history={history} project={project} label={label}/>}
+  {history.length>0&&<TracePanel history={history} project={project} label={label} live/>}
  </div>;
 }

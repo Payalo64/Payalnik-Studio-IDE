@@ -147,3 +147,5 @@ footer.collapsed{padding:4px 12px}footer.collapsed>:not(.footer-toggle):not([rol
 .wire-legend i{display:inline-block;width:16px;height:3px;border-radius:2px}
 .wire-legend i.wire-bool{background:var(--wire-bool)}.wire-legend i.wire-number{background:repeating-linear-gradient(90deg,var(--wire-number) 0 6px,transparent 6px 9px)}
 .dep-status{position:sticky;top:-16px;z-index:2;margin:0 -16px 8px;padding:6px 16px;background:var(--panel);border-bottom:1px solid var(--border2);font-weight:600}
+.recent-select{max-width:150px}
+.dep-ok{color:var(--ok);font-size:.9em}

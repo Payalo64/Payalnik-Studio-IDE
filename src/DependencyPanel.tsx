@@ -4,11 +4,10 @@ import {invoke,isTauri} from '@tauri-apps/api/core';
 import {libraryCatalog} from './libraryCatalog';
 import {errorMessage} from './messages';
 import {useConfirm} from './ConfirmDialog';
+import {installedCores,shortVersion} from './toolVersions';
 type ToolInfo={name:string;path:string|null;version:string|null};
 export type ToolsStatus={arduino_cli:ToolInfo;pio:ToolInfo;tools_dir:string|null;can_install_cli:boolean};
-const cores=[{id:'avr',label:'Arduino AVR 1.8.6'},{id:'esp32',label:'Espressif ESP32 3.2.1'},{id:'esp8266',label:'ESP8266 3.1.2'},{id:'rp2040',label:'Raspberry Pi Pico (arduino-pico) 6.4.0'},{id:'attiny',label:'ATtiny85 (ATTinyCore) 1.5.2'},{id:'lgt8fx',label:'LGT8F328P (lgt8fx) 2.0.7'}];
-/** «arduino-cli Version: 1.5.1 Commit: … Date: …» → «1.5.1»; other tools keep their text. */
-export const shortVersion=(v:string)=>/\bv?(\d+\.\d+(?:\.\d+)?)\b/.exec(v)?.[1]??v;
+const cores=[{id:'avr',pkg:'arduino:avr',label:'Arduino AVR 1.8.6'},{id:'esp32',pkg:'esp32:esp32',label:'Espressif ESP32 3.2.1'},{id:'esp8266',pkg:'esp8266:esp8266',label:'ESP8266 3.1.2'},{id:'rp2040',pkg:'rp2040:rp2040',label:'Raspberry Pi Pico (arduino-pico) 6.4.0'},{id:'attiny',pkg:'ATTinyCore:avr',label:'ATtiny85 (ATTinyCore) 1.5.2'},{id:'lgt8fx',pkg:'lgt8fx:avr',label:'LGT8F328P (lgt8fx) 2.0.7'}];
 /** «2 хв 05 с» for a running step. */
 export const elapsed=(ms:number)=>{const s=Math.floor(ms/1000),m=Math.floor(s/60);return m?tr('{0} хв {1} с',m,String(s%60).padStart(2,'0')):tr('{0} с',s);};
 /** Fired after the tools list may have changed, so the build bar can switch compilers. */
@@ -22,7 +21,10 @@ export function DependencyPanel(){
  const [since,setSince]=useState(0),[now,setNow]=useState(0);
  useEffect(()=>{if(!busy)return;const t0=Date.now();setSince(t0);setNow(t0);const t=window.setInterval(()=>setNow(Date.now()),1000);return ()=>window.clearInterval(t);},[busy]);
  const [tools,setTools]=useState<ToolsStatus|null>(null);
- async function refresh(){if(!desktop)return;try{setTools(await invoke<ToolsStatus>('tools_status'));window.dispatchEvent(new Event(TOOLS_CHANGED));}catch(e){setStatus(errorMessage(e));}}
+ const [installed,setInstalled]=useState<Record<string,string>>({});
+ async function refresh(){if(!desktop)return;try{const t=await invoke<ToolsStatus>('tools_status');setTools(t);window.dispatchEvent(new Event(TOOLS_CHANGED));if(t.arduino_cli.version)void listCores();}catch(e){setStatus(errorMessage(e));}}
+ /** Which cores are installed, shown next to each one (quietly: a busy device lock just skips it). */
+ async function listCores(){try{const r=await invoke<{success:boolean;log:string}>('dependency_action',{action:'core_list',id:null});if(r.success)setInstalled(installedCores(r.log));}catch{/* shown on the next refresh */}}
  useEffect(()=>{void refresh();},[]);
  async function installCli(){
   if(!desktop||busy||!await ask(tr('Завантажити Arduino CLI 1.5.1 з GitHub у папку інструментів студії? Права адміністратора не потрібні.'),tr('Завантажити')))return;
@@ -55,9 +57,9 @@ export function DependencyPanel(){
   if(!desktop||busy)return;
   if(op.endsWith('_install')&&!await ask(tr('Встановити ')+label+tr(' у локальне середовище Arduino CLI? Можливе оновлення залежностей.'),tr('Встановити')))return;
   setBusy(true);setStatus(tr('Виконується: ')+(label??op));setLog('');
-  try{const r=await invoke<{success:boolean;log:string}>('dependency_action',{action:op,id:id??null});setLog(r.log);setStatus(r.success?tr('Успішно'):tr('Помилка виконання'));}
+  try{const r=await invoke<{success:boolean;log:string}>('dependency_action',{action:op,id:id??null});setLog(r.log);setStatus(r.success?tr('Успішно'):tr('Помилка виконання'));if(op==='core_list'&&r.success)setInstalled(installedCores(r.log));}
   catch(e){setStatus(tr('Помилка'));setLog(errorMessage(e));}
-  finally{setBusy(false);}
+  finally{setBusy(false);if(op==='core_install')void listCores();}
  }
  /** Arduino CLI is missing: its buttons wait for it instead of failing at the first step. */
  const noCli=desktop&&!!tools&&!tools.arduino_cli.version,noPio=desktop&&!!tools&&!tools.pio.version;
@@ -74,7 +76,7 @@ export function DependencyPanel(){
  {status&&<p className="dep-status" role="status">{busy?'⏳ ':''}{status}{busy&&now-since>=5000?' · '+elapsed(now-since):''}</p>}
  <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
  {([['arduino_version','Arduino CLI'],['pio_version','PlatformIO'],['core_list',tr('Встановлені ядра')],['library_list',tr('Встановлені бібліотеки')],['core_index',tr('Оновити індекс ядер')],['library_index',tr('Оновити індекс бібліотек')]] as const).map(([op,label])=><button key={op} disabled={!desktop||busy||needs(op)} onClick={()=>action(op,undefined,label)}>{label}</button>)}
- </div><h3>Arduino Core</h3>{cores.map(c=><div key={c.id} style={{display:'flex',gap:12,alignItems:'center',marginBottom:8}}><span>{c.label}</span><button disabled={!desktop||busy||noCli} onClick={()=>action('core_install',c.id,c.label)}>{tr('Встановити')}</button></div>)}
+ </div><h3>Arduino Core</h3>{cores.map(c=><div key={c.id} style={{display:'flex',gap:12,alignItems:'center',marginBottom:8}}><span>{c.label}</span>{installed[c.pkg]&&<span className="dep-ok" title={c.pkg}>✓ {tr('встановлено')} {installed[c.pkg]}</span>}<button disabled={!desktop||busy||noCli} onClick={()=>action('core_install',c.id,c.label)}>{installed[c.pkg]?tr('Перевстановити'):tr('Встановити')}</button></div>)}
  <h3>{tr('Каталог бібліотек')}</h3><table><thead><tr><th>{tr('Назва')}</th><th>{tr('Версія')}</th><th>{tr('Категорія')}</th><th>{tr('Дія')}</th></tr></thead><tbody>{libraryCatalog.map(l=><tr key={l.id}><td>{l.name}</td><td>{l.referenceVersion}</td><td>{l.category}</td><td><button disabled={!desktop||busy||noCli||!enabled.has(l.id)} onClick={()=>action('library_install',l.id,l.name+' '+l.referenceVersion)}>{enabled.has(l.id)?tr('Встановити'):tr('Перевірка сумісності')}</button></td></tr>)}</tbody></table>
  {desktop&&<><h3>{tr('Робота без інтернету')}</h3>
   <p className="hint">{tr('Підготуйте інструменти на комп\'ютері з інтернетом і перенесіть їх пакетом: Arduino CLI з ядрами, бібліотеки, папку інструментів студії (OSS CAD Suite для ПЛІС) і пакети PlatformIO. Пакет працює лише на такій самій системі (Windows x64 → Windows x64).')}</p>
