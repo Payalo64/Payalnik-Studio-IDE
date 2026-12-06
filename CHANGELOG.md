@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.15.5 — 2026-12-06
+
+Second test on the same two boards with 0.15.4: debugging over USB works on the ESP32 (CH340) at 20 snapshots per second, with live values on the scheme and forcing of BOOL and NUM blocks; a repeat build took about 20 s instead of 60 s.
+
+- **ESP32-C3/C6/S3 through their own USB:** firmware flashed through the chip's USB (Espressif VID 0x303A) is built with «USB CDC On Boot», so Serial and the debug link use that USB. Before, the debug firmware talked to UART0 and connecting failed with «semaphore timeout» (os error 121); that error now has a Ukrainian explanation.
+- **Live build log:** Arduino CLI runs with --verbose and the window shows each file as it is built (cached files marked «=»); the stored log leaves out the long compiler commands.
+- **Debug tab:** ports named like in the build bar; warns before flashing a board that does not match the chip found by «Визначити плату»; the measurements are titled as coming from the board, not virtual.
+- **Libraries tab:** installed cores are marked with their version («✓ встановлено 3.2.1», button «Перевстановити»).
+- **Build bar:** results of the last build are cleared when the board changes; a port that Windows calls «USB Serial Device» is named by its vendor («ESP32 USB»); the recent projects list no longer widens the header.
+
 ## 0.15.4 — 2026-12-06
 
 Fixes from a test on Windows with two boards (ESP32-C6 and an LCDWiki ESP32-32E): Arduino CLI and the ESP32 core installed from the Libraries tab, both boards built and flashed from the studio, the ESP-NOW link between them checked with its link-alive output.

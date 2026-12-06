@@ -12,7 +12,7 @@ import {errorMessage} from './messages';
 import type {ToolsStatus} from './DependencyPanel';
 import {TOOLS_CHANGED} from './DependencyPanel';
 import {withLiveLog} from './buildLog';
-import {describeGuess,fitsBoard,guessedBoards,mismatchWarning,newPorts,portLabel,PORT_CHOSEN,type BoardGuess,type PortInfo} from './boardDetect';
+import {describeGuess,fitsBoard,guessedBoards,mismatchWarning,newPorts,portLabel,PORT_CHOSEN,identified,type BoardGuess,type PortInfo} from './boardDetect';
 type Artifact={name:string;size:number};
 /** Firmware bytes travel as a raw IPC buffer, not as a JSON array of numbers. */
 const artifactBytes=async(name:string)=>new Uint8Array(await invoke<ArrayBuffer>('firmware_artifact',{name}));
@@ -22,6 +22,9 @@ export function DevicePanel({board,project,getSketch,withDisplay=false,onBoard}:
  const [artifacts,setArtifacts]=useState<Artifact[]>([]);
  const [exportInfo,setExportInfo]=useState('');
  const [emulation,setEmulation]=useState<AvrResult[]|null>(null);
+ // Results of the last build belong to its board: another board (or project) clears them.
+ const builtFor=useRef(board);
+ useEffect(()=>{if(builtFor.current===board)return;builtFor.current=board;setArtifacts([]);setEmulation(null);setLog('');},[board]);
  // Wi-Fi update target, offered when the project's web panel enables OTA on an ESP board.
  const otaReady=project?.web?.ota===true&&(boards[board].platform==='espressif32'||boards[board].platform==='espressif8266')&&!withDisplay;
  const [otaHost,setOtaHost]=useState(()=>(project?.web?.hostname??'payalnik')+'.local');
@@ -64,7 +67,7 @@ export function DevicePanel({board,project,getSketch,withDisplay=false,onBoard}:
    setDetectInfo(tr('Опитування завантажувача…'));
    const g=await invoke<BoardGuess|null>('identify_board',{port});
    if(!g){setDetectInfo(tr('{0}: плата не відповіла. Перевірте, що кабель передає дані, і закрийте інші програми, які тримають порт.',port));return;}
-   setFound(old=>({...old,[port]:g}));setDetectInfo(describeGuess(port,g));
+   setFound(old=>({...old,[port]:g}));identified.set(port,g);setDetectInfo(describeGuess(port,g));
   });
  }
  const guess=port?found[port]:undefined;

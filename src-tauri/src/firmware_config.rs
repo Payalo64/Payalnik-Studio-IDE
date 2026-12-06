@@ -42,6 +42,14 @@ fn ota_target_ok(host:&str)->bool{
 fn ota_password_ok(pw:&str)->bool{(8..=63).contains(&pw.len())&&pw.chars().all(|c|c.is_ascii_graphic()&&c!='"'&&c!='\''&&c!='\\')}
 const OTA_INI: &str = "upload_protocol = espota\n";
 
+/// ESP32-C3/C6/S3/H2 flashed through their own USB (Espressif VID 0x303A): build with Serial on that
+/// USB («USB CDC On Boot»), otherwise Serial and the debug link go to UART0 pins nobody reads and a
+/// write from the PC times out. A UART bridge (CH340, CP210x) keeps the default.
+fn native_usb_cdc(fqbn: &str, port_vid: Option<u16>) -> bool {
+ port_vid == Some(0x303A) && ["esp32:esp32:esp32c3", "esp32:esp32:esp32c6", "esp32:esp32:esp32s3", "esp32:esp32:esp32h2"].contains(&fqbn)
+}
+const USB_CDC_INI: &str = "build_flags =\n    -D ARDUINO_USB_MODE=1\n    -D ARDUINO_USB_CDC_ON_BOOT=1\n";
+
 /// Boards without a serial bootloader (ATtiny85) are flashed through an "Arduino as ISP"
 /// programmer on the selected COM port.
 fn isp_upload(fqbn: &str) -> bool { fqbn.starts_with("ATTinyCore:") }
@@ -153,6 +161,10 @@ mod firmware_config_tests {
  #[test]
  fn resolves_board_targets(){
   assert_eq!(board_target("nanoatmega328"),Some(BoardTarget{family:"atmelavr",platform:"atmelavr@5.1.0",board:"nanoatmega328",fqbn:"arduino:avr:nano:cpu=atmega328old"}));
+  assert!(native_usb_cdc("esp32:esp32:esp32c6",Some(0x303A)));
+  assert!(!native_usb_cdc("esp32:esp32:esp32c6",Some(0x1A86)));
+  assert!(!native_usb_cdc("esp32:esp32:esp32",Some(0x303A)));
+  assert!(!native_usb_cdc("esp32:esp32:esp32s3",None));
   assert_eq!(board_target("esp32-c3-supermini").map(|t|(t.board,t.fqbn)),Some(("esp32-c3-devkitm-1","esp32:esp32:esp32c3")));
   assert_eq!(board_target("lcdwiki-e32r40t").map(|t|t.board),Some("esp32dev"));
   let pico=board_target("rpipico2w").unwrap();

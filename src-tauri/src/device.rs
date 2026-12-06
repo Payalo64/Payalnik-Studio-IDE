@@ -58,9 +58,15 @@ async fn firmware_build(app: tauri::AppHandle, board: String, code: String, port
   let with_display=display.unwrap_or(false);
   let display_cfg=if with_display {Some(display_ini(&board).ok_or("Display driver only available for LCDWiki display boards")?)} else {None};
   if code.len()>1_000_000 {return Err("Sketch too large".into());}
+  let mut port_vid:Option<u16>=None;
   if let Some(ref name)=port {
-   if !serialport::available_ports().map_err(|e|e.to_string())?.iter().any(|p|&p.port_name==name){return Err("Selected serial port unavailable".into());}
+   let found=serialport::available_ports().map_err(|e|e.to_string())?.into_iter().find(|p|&p.port_name==name).ok_or("Selected serial port unavailable")?;
+   if let serialport::SerialPortType::UsbPort(u)=found.port_type{port_vid=Some(u.vid);}
   }
+  // Flashed through the chip's own USB: Serial (and the debug link) must use that USB too.
+  let usb_cdc=native_usb_cdc(fqbn,port_vid);
+  let fqbn_owned=if usb_cdc{format!("{}:CDCOnBoot=cdc",fqbn)}else{fqbn.to_string()};
+  let fqbn=fqbn_owned.as_str();
   // Wi-Fi update (ArduinoOTA / espota): ESP boards, PlatformIO, a checked host and password.
   if let Some(ref host)=ota_host {
    if port.is_some(){return Err("Choose either a serial port or Wi-Fi".into());}
@@ -89,7 +95,10 @@ async fn firmware_build(app: tauri::AppHandle, board: String, code: String, port
    // prototypes above the struct types they use (e.g. StudioSignal) and break the build.
    write_if_changed(&sketch.join("StudioSketch.ino"),"// Payalnik Studio: firmware is in studio_main.cpp\n").map_err(|e|e.to_string())?;
    write_if_changed(&sketch.join("studio_main.cpp"),&code).map_err(|e|e.to_string())?;
-   let (ok,mut log)=run_logged(tool_command("arduino-cli")?.args(["compile","--fqbn",fqbn,"--build-path"]).arg(&build).arg(&sketch).stdin(Stdio::null()),&emit).map_err(|e|format!("arduino-cli: {}",e))?;
+   // --verbose so the window sees each file being built (compile_progress shortens the lines).
+   let progress=|l:&str|{if let Some(p)=compile_progress(l){emit(&p);}};
+   let (ok,log)=run_logged(tool_command("arduino-cli")?.args(["compile","--verbose","--fqbn",fqbn,"--build-path"]).arg(&build).arg(&sketch).stdin(Stdio::null()),&progress).map_err(|e|format!("arduino-cli: {}",e))?;
+   let mut log=compact_log(&log);
    if !ok{return Ok(FirmwareResult{success:false,log,artifacts:vec![]});}
    if let Some(name)=port {
     let mut upload=tool_command("arduino-cli")?;upload.args(["upload","--fqbn",fqbn,"--port"]).arg(name);
@@ -106,7 +115,7 @@ async fn firmware_build(app: tauri::AppHandle, board: String, code: String, port
   let base_ini=if let Some(cfg)=display_cfg {
    fs::write(dir.path().join("src/display.cpp"), include_str!("../firmware/lcdwiki_display.cpp")).map_err(|e|e.to_string())?;
    cfg
-  } else { format!("[env:target]\nplatform = {}\nboard = {}\nframework = arduino\n{}{}",platform,target,if isp_upload(fqbn){ISP_INI}else{""},if ota_host.is_some(){OTA_INI}else{""}) };
+  } else { format!("[env:target]\nplatform = {}\nboard = {}\nframework = arduino\n{}{}{}",platform,target,if isp_upload(fqbn){ISP_INI}else{""},if ota_host.is_some(){OTA_INI}else{""},if usb_cdc{USB_CDC_INI}else{""}) };
   fs::write(dir.path().join("platformio.ini"), add_lib_deps(&base_ini,&sensor_deps)).map_err(|e|e.to_string())?;
   let mut cmd=tool_command("pio")?;
   cmd.current_dir(dir.path()).arg("run").stdin(Stdio::null());

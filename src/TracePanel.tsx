@@ -4,7 +4,7 @@ import type {Frame} from './simulator';
 import type {Block,Project} from './core';
 import {samples,statistics,traceCSV,traceVCD,pulseMeasurements,triggeredWindow,type Edge} from './trace';
 const colors=['#34d399','#38bdf8','#fbbf24','#e879f9'];
-export function TracePanel({history,project,label,preset}:{history:Frame[];project:Project;label?:(b:Block)=>string;preset?:{ids:string[]}|null}){
+export function TracePanel({history,project,label,preset,live}:{history:Frame[];project:Project;label?:(b:Block)=>string;preset?:{ids:string[]}|null;live?:boolean}){
  const [selected,setSelected]=useState<string[]>([]);
  useEffect(()=>{if(preset)setSelected(preset.ids.slice(0,4));},[preset]);
  const [mode,setMode]=useState<'scope'|'logic'>('scope');
@@ -33,7 +33,7 @@ export function TracePanel({history,project,label,preset}:{history:Frame[];proje
   const a=document.createElement('a');a.href=url;a.download='fbd-trace.vcd';a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
  }
  return <section style={{display:'block',padding:12,border:'1px solid #475569'}}>
- <h3>{tr('Віртуальні вимірювання')}</h3><p>{tr('До 4 каналів · 1000 останніх кадрів · віртуальний час, не фізичні вимірювання')}</p>
+ <h3>{live?tr('Вимірювання з плати'):tr('Віртуальні вимірювання')}</h3><p>{(live?tr('До 4 каналів · 1000 останніх кадрів · значення з плати, час — за приходом кадрів по USB'):tr('До 4 каналів · 1000 останніх кадрів · віртуальний час, не фізичні вимірювання'))}</p>
  <div style={{display:'flex',flexWrap:'wrap',gap:12}}>{project.blocks.map(b=><label key={b.id}><input type="checkbox" checked={ids.includes(b.id)} disabled={!ids.includes(b.id)&&ids.length>=4} onChange={e=>setSelected(old=>e.target.checked?[...old.filter(id=>project.blocks.some(b=>b.id===id)),b.id]:old.filter(id=>id!==b.id))}/>{b.kind} {b.id.slice(0,7)}</label>)}</div>
  <button onClick={()=>setMode('scope')}>{tr('Осцилограф')}</button><button onClick={()=>setMode('logic')}>{tr('Логічний аналізатор')}</button>
  <select aria-label={tr('Часове вікно')} value={windowMs} onChange={e=>setWindowMs(Number(e.target.value))}>{[1000,5000,10000,30000,60000].map(n=><option key={n} value={n}>{tr('{0} с',n/1000)}</option>)}</select>

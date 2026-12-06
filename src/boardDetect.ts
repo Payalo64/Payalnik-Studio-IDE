@@ -6,6 +6,8 @@ import {boards,type BoardId} from './boards';
 import {tr} from './i18n';
 export type BoardGuess={chip:string;boards:string[];method:'usb'|'bootloader'|string;detail:string};
 /** Window event (detail: port name) when the build bar's port changes; the debug tab follows it. */
+/** Chips found by «Визначити плату», by port, so the debug tab can warn before flashing too. */
+export const identified=new Map<string,BoardGuess>();
 export const PORT_CHOSEN='payalnik-port-chosen';
 export type PortInfo={name:string;vid:string|null;pid:string|null;product:string|null;guess:BoardGuess|null};
 const known=(id:string):id is BoardId=>Object.hasOwn(boards,id);
@@ -28,7 +30,10 @@ const USB_VENDORS:Record<string,string>={'1A86':'CH340/CH9102','10C4':'CP210x','
 export function portLabel(name:string,info?:PortInfo|null,g?:BoardGuess|null):string{
  // Windows product names repeat the port: «USB-SERIAL CH340 (COM22)».
  const product=info?.product?.replace(/\s*\((COM\d+|tty[^)]*)\)\s*$/i,'').trim();
- const what=g?.chip||info?.guess?.chip||product||(info?.vid?USB_VENDORS[info.vid.toUpperCase()]:undefined);
+ // Windows names every CDC device «USB Serial Device»: the vendor id tells more.
+ const vendor=info?.vid?USB_VENDORS[info.vid.toUpperCase()]:undefined;
+ const generic=!product||/^(USB Serial Device|USB-?Serial|Serial)$/i.test(product);
+ const what=g?.chip||info?.guess?.chip||(generic?vendor||product:product);
  return what?name+' · '+what:name;
 }
 /** The warning before flashing a board that does not match the project, or null. */

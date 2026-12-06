@@ -135,6 +135,25 @@ fn run_logged(cmd: &mut std::process::Command, line: &(dyn Fn(&str) + Sync)) -> 
  let status = child.wait().map_err(|e| e.to_string())?;
  Ok((status.success(), format!("{}\n{}", log_out, log_err)))
 }
+/// Arduino CLI with --verbose prints every compiler command (kilobytes per line). For the live view
+/// this keeps its stage lines and turns a command into the file it builds; the rest is dropped.
+fn compile_progress(line: &str) -> Option<String> {
+ let t = line.trim();
+ if t.is_empty() { return None; }
+ let file = |path: &str| path.rsplit(['/', '\\']).next().unwrap_or(path).trim_end_matches(".o").to_string();
+ if let Some(rest) = t.strip_prefix("Using previously compiled file: ") { return Some(format!("  = {}", file(rest.trim()))); }
+ if let Some(i) = t.find(" -o \"") {
+  let out = &t[i + 5..];
+  let out = &out[..out.find('"').unwrap_or(out.len())];
+  if out.ends_with(".o") { return Some(format!("  → {}", file(out))); }
+  return None;
+ }
+ if t.len() <= 200 { Some(t.to_string()) } else { None }
+}
+/// The stored log without the compiler command lines, so it stays readable.
+fn compact_log(log: &str) -> String {
+ log.lines().filter(|l| l.len() <= 400).collect::<Vec<_>>().join("\n")
+}
 /// Writes only when the contents differ, so the file keeps its time and the build skips it.
 fn write_if_changed(path: &std::path::Path, contents: &str) -> std::io::Result<()> {
  if std::fs::read(path).map(|old| old == contents.as_bytes()).unwrap_or(false) { return Ok(()); }
@@ -272,6 +291,17 @@ fn main() {}
 #[cfg(test)]
 mod tools_tests {
  use super::*;
+ #[test]
+ fn compile_progress_shortens_verbose_lines() {
+  let cmd = format!("\"C:\\x\\xtensa-esp32-elf-g++\" -MMD -c {} \"C:\\b\\sketch\\studio_main.cpp\" -o \"C:\\b\\sketch\\studio_main.cpp.o\"", "-DX ".repeat(200));
+  assert_eq!(compile_progress(&cmd).as_deref(), Some("  → studio_main.cpp"));
+  assert_eq!(compile_progress("Using previously compiled file: /b/libraries/WiFi/WiFi.cpp.o").as_deref(), Some("  = WiFi.cpp"));
+  assert_eq!(compile_progress("Compiling libraries...").as_deref(), Some("Compiling libraries..."));
+  assert_eq!(compile_progress(&"x".repeat(300)), None);
+  assert_eq!(compile_progress("  "), None);
+  let log = format!("Compiling sketch...\n{}\nSketch uses 1 bytes", cmd);
+  assert_eq!(compact_log(&log), "Compiling sketch...\nSketch uses 1 bytes");
+ }
  #[cfg(unix)]
  #[test]
  fn run_logged_streams_both_pipes() {
