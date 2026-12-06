@@ -156,10 +156,11 @@ describe('FPGA on Xilinx Zynq-7010/7020',()=>{
  });
  it('reads the nextpnr-xilinx log',()=>{
   const log=['Info: Device utilisation:','Info: \t         SLICE_LUTX:    42/35200     0%','Info: \t           SLICE_FFX:    80/35200     0%','Info: \t              PAD:     3/  400     0%','Info: \t             BUFGCTRL:     1/   32     3%','Info: \t             GND:     1/    1   100%',
-   "Info: Max frequency for clock 'clk_IBUF_BUFG': 210.12 MHz (PASS at 125.00 MHz)"].join('\n');
+   "Info: Max frequency for clock '$abc$5308$iopadmap$clk': 2857.14 MHz (PASS at 62.50 MHz)","Info: Max frequency for clock                    'lclk': 58.12 MHz (FAIL at 62.50 MHz)",
+   "Info: Max frequency for clock '$abc$5308$iopadmap$clk': 1221.00 MHz (PASS at 62.50 MHz)","Info: Max frequency for clock                    'lclk': 96.17 MHz (PASS at 62.50 MHz)"].join('\n');
   const r=parseNextpnrLog(log)!;
   expect(r.utilization.map(u=>u.name)).toEqual(['BUFGCTRL','PAD','SLICE_FFX','SLICE_LUTX']);
-  expect(r.fmax).toEqual([{clock:'clk_IBUF_BUFG',achieved:210.12,constraint:125}]);
+  expect(r.fmax).toEqual([{clock:'$abc$5308$iopadmap$clk',achieved:1221,constraint:62.5},{clock:'lclk',achieved:96.17,constraint:62.5}]);
   expect(parseNextpnrLog('nothing')).toBeNull();
  });
 });

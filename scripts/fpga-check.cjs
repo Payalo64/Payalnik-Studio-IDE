@@ -56,8 +56,7 @@ for(const e of examples){
    const r=spawnSync('docker',['run','--rm','-v',bd+':/work','-v',xcdb+':/work/chipdb','-w','/work',f.OPENXC7_IMAGE,'sh','-c',f.openxc7Commands(b.device,f.fpgaLogicHz(b)/1e6).join(' && ')],{encoding:'utf8',maxBuffer:64<<20});
    const bit=path.join(bd,'payalnik.bit'),size=fs.existsSync(bit)?fs.statSync(bit).size:0;
    const rep=fs.existsSync(path.join(bd,'nextpnr.log'))?f.parseNextpnrLog(fs.readFileSync(path.join(bd,'nextpnr.log'),'utf8')):null;
-   if(r.status!==0||!rep||!rep.utilization.length||!rep.fmax.length||rep.fmax.some(x=>x.achieved<x.constraint)||size<100000){console.error('FAIL openxc7 '+e.id+' on '+board+'\n'+((r.stdout??'')+(r.stderr??'')).slice(-6000));failures++;continue;}
-   if(process.env.XC_DEBUG)console.log(fs.readFileSync(path.join(bd,'nextpnr.log'),'utf8').split('\n').filter(l=>/clock|Clock|lclk|cdiv|BUFG|Warning/.test(l)).slice(0,80).join('\n'));
+   if(r.status!==0||!rep||!rep.utilization.length||!rep.fmax.length||!rep.fmax.some(x=>x.clock==='lclk')||rep.fmax.some(x=>x.achieved<x.constraint)||size<100000){console.error('FAIL openxc7 '+e.id+' on '+board+'\n'+((r.stdout??'')+(r.stderr??'')).slice(-6000));failures++;continue;}
    console.log('xc7  '+e.id+' on '+board+': '+rep.utilization.map(u=>u.name+' '+u.used+'/'+u.available).join(', ')+'; fmax '+rep.fmax.map(x=>x.achieved.toFixed(1)).join(', ')+' MHz; bitstream '+size+' B');
    continue;
   }

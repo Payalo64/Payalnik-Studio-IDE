@@ -476,7 +476,7 @@ export function parseNextpnrLog(text:string|null|undefined):FpgaReport|null{
  const utilization:FpgaReport['utilization']=[],fmax:FpgaReport['fmax']=[];
  const util=text.slice(text.lastIndexOf('Device utilisation:'));
  if(text.includes('Device utilisation:'))for(const m of util.matchAll(/^Info:\s+([A-Za-z0-9_]+):\s+(\d+)\s*\/\s*(\d+)/gm)){const used=Number(m[2]),available=Number(m[3]);if(used>0&&available>1&&!utilization.some(u=>u.name===m[1]))utilization.push({name:m[1],used,available});}
- for(const m of text.matchAll(/Max frequency for clock '([^']+)':\s*([\d.]+) MHz \((PASS|FAIL) at ([\d.]+) MHz\)/g)){const i=fmax.findIndex(f=>f.clock===m[1]);const row={clock:m[1],achieved:Number(m[2]),constraint:Number(m[4])};if(i>=0)fmax[i]=row;else fmax.push(row);}
+ for(const m of text.matchAll(/Max frequency for clock\s+'([^']+)':\s*([\d.]+) MHz \((PASS|FAIL) at ([\d.]+) MHz\)/g)){const i=fmax.findIndex(f=>f.clock===m[1]);const row={clock:m[1],achieved:Number(m[2]),constraint:Number(m[4])};if(i>=0)fmax[i]=row;else fmax.push(row);}
  if(!utilization.length&&!fmax.length)return null;
  utilization.sort((a,b)=>b.used/b.available-a.used/a.available);
  return {utilization,fmax};

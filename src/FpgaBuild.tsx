@@ -43,7 +43,8 @@ export function FpgaBuild({project,cfg,ready}:{project:Project;cfg:FpgaConfig;re
  }
  const board=boardOf(cfg),zynq=board.vendor==='xilinx';
  const canBuild=zynq?!!tools?.docker:!!tools?.installed,canLoad=!!tools?.installed;
- const fmax=report?.fmax[0];
+ // The clock with the least margin: on Zynq the logic clock, not the divider on the board clock.
+ const fmax=report?.fmax.length?report.fmax.reduce((a,b)=>b.achieved/b.constraint<a.achieved/a.constraint?b:a):undefined;
  return <div className="fpga-build">
   <h3>{tr('Збирання на цьому комп’ютері')}</h3>
   {tools?.installed?<p className="hint">{tr('OSS CAD Suite {0} встановлено.',tools.installed)}</p>
