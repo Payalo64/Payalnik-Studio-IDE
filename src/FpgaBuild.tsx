@@ -3,6 +3,7 @@ import {invoke,isTauri} from '@tauri-apps/api/core';
 import type {Project} from './core';
 import {boardOf,fpgaBuildFiles,parseNextpnrLog,parseNextpnrReport,type FpgaConfig,type FpgaReport} from './fpga';
 import {tr} from './i18n';
+import {useConfirm} from './ConfirmDialog';
 import {errorMessage} from './messages';
 
 type ToolsStatus={installed:string|null;release:string;download_bytes:number|null;archive_bytes:number|null;can_install:boolean;docker:string|null};
@@ -19,13 +20,14 @@ export function FpgaBuild({project,cfg,ready}:{project:Project;cfg:FpgaConfig;re
  const [status,setStatus]=useState('');
  const [report,setReport]=useState<FpgaReport|null>(null);
  const [log,setLog]=useState('');
+ const [ask,confirmDialog]=useConfirm();
  const refresh=()=>invoke<ToolsStatus>('fpga_tools_status').then(setTools).catch(()=>{});
  useEffect(()=>{void refresh();},[]);
  // While the suite downloads, show how much has arrived.
  useEffect(()=>{if(busy!=='install')return;const t=window.setInterval(()=>void refresh(),1500);return ()=>window.clearInterval(t);},[busy]);
  if(!isTauri())return <p className="hint">{tr('Збирання однією кнопкою працює в програмі для комп’ютера; тут — архів для збирання вручну.')}</p>;
  async function install(){
-  if(!tools?.archive_bytes||!window.confirm(tr('Завантажити OSS CAD Suite {0} (близько {1} МБ, після розпакування кілька ГБ) з GitHub у папку інструментів студії? Архів перевіряється за SHA-256.',tools.release,mb(tools.archive_bytes))))return;
+  if(!tools?.archive_bytes||!await ask(tr('Завантажити OSS CAD Suite {0} (близько {1} МБ, після розпакування кілька ГБ) з GitHub у папку інструментів студії? Архів перевіряється за SHA-256.',tools.release,mb(tools.archive_bytes)),tr('Завантажити')))return;
   setBusy('install');setStatus(tr('Завантаження OSS CAD Suite…'));
   try{const v=await invoke<string>('install_fpga_tools');setStatus(tr('Встановлено: {0}',v));}
   catch(e){setStatus(errorMessage(e));}
@@ -45,7 +47,7 @@ export function FpgaBuild({project,cfg,ready}:{project:Project;cfg:FpgaConfig;re
  const canBuild=zynq?!!tools?.docker:!!tools?.installed,canLoad=!!tools?.installed;
  // The clock with the least margin: on Zynq the logic clock, not the divider on the board clock.
  const fmax=report?.fmax.length?report.fmax.reduce((a,b)=>b.achieved/b.constraint<a.achieved/a.constraint?b:a):undefined;
- return <div className="fpga-build">
+ return <div className="fpga-build">{confirmDialog}
   <h3>{tr('Збирання на цьому комп’ютері')}</h3>
   {tools?.installed?<p className="hint">{tr('OSS CAD Suite {0} встановлено.',tools.installed)}</p>
    :tools?.can_install?<p><button disabled={!!busy} onClick={()=>void install()}>{tr('Встановити OSS CAD Suite')}</button>{busy==='install'&&tools.download_bytes!=null&&tools.archive_bytes?<> {mb(tools.download_bytes)} / {mb(tools.archive_bytes)} {tr('МБ')}</>:null}</p>

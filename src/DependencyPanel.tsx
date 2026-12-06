@@ -3,18 +3,22 @@ import {tr} from './i18n';
 import {invoke,isTauri} from '@tauri-apps/api/core';
 import {libraryCatalog} from './libraryCatalog';
 import {errorMessage} from './messages';
+import {useConfirm} from './ConfirmDialog';
 type ToolInfo={name:string;path:string|null;version:string|null};
 export type ToolsStatus={arduino_cli:ToolInfo;pio:ToolInfo;tools_dir:string|null;can_install_cli:boolean};
 const cores=[{id:'avr',label:'Arduino AVR 1.8.6'},{id:'esp32',label:'Espressif ESP32 3.2.1'},{id:'esp8266',label:'ESP8266 3.1.2'},{id:'rp2040',label:'Raspberry Pi Pico (arduino-pico) 6.4.0'},{id:'attiny',label:'ATtiny85 (ATTinyCore) 1.5.2'},{id:'lgt8fx',label:'LGT8F328P (lgt8fx) 2.0.7'}];
+/** «arduino-cli Version: 1.5.1 Commit: … Date: …» → «1.5.1»; other tools keep their text. */
+export const shortVersion=(v:string)=>/\bv?(\d+\.\d+(?:\.\d+)?)\b/.exec(v)?.[1]??v;
 const enabled=new Set(['adafruit-busio','neopixel','dfplayer','encoder','stepper','tft-espi']);
 export function DependencyPanel(){
  const [busy,setBusy]=useState(false),[log,setLog]=useState(''),[status,setStatus]=useState('');
  const desktop=isTauri();
+ const [ask,confirmDialog]=useConfirm();
  const [tools,setTools]=useState<ToolsStatus|null>(null);
  async function refresh(){if(!desktop)return;try{setTools(await invoke<ToolsStatus>('tools_status'));}catch(e){setStatus(errorMessage(e));}}
  useEffect(()=>{void refresh();},[]);
  async function installCli(){
-  if(!desktop||busy||!window.confirm(tr('Завантажити Arduino CLI 1.5.1 з GitHub у папку інструментів студії? Права адміністратора не потрібні.')))return;
+  if(!desktop||busy||!await ask(tr('Завантажити Arduino CLI 1.5.1 з GitHub у папку інструментів студії? Права адміністратора не потрібні.'),tr('Завантажити')))return;
   setBusy(true);setStatus(tr('Завантаження Arduino CLI…'));setLog('');
   try{const path=await invoke<string>('install_arduino_cli');setStatus(tr('Arduino CLI встановлено'));setLog(path+'\n'+tr('Далі: «Оновити індекс ядер», потім встановіть ядро для своєї плати.'));}
   catch(e){setStatus(tr('Помилка'));setLog(errorMessage(e));}
@@ -24,7 +28,7 @@ export function DependencyPanel(){
  async function offlineStatus(){if(!desktop)return;try{setOffline(await invoke('offline_status'));}catch(e){setStatus(errorMessage(e));}}
  /** Installs every core and every library the studio can install, so builds then work offline. */
  async function prepareOffline(){
-  if(!desktop||busy||!window.confirm(tr('Встановити всі ядра й бібліотеки, з якими працює студія? Це кілька гігабайт і може тривати довго.')))return;
+  if(!desktop||busy||!await ask(tr('Встановити всі ядра й бібліотеки, з якими працює студія? Це кілька гігабайт і може тривати довго.'),tr('Встановити')))return;
   setBusy(true);setLog('');let out='';
   const steps:[string,string|null,string][]=[['core_index',null,tr('Оновити індекс ядер')],['library_index',null,tr('Оновити індекс бібліотек')],...cores.map(c=>['core_install',c.id,c.label] as [string,string,string]),...[...enabled].map(id=>['library_install',id,id] as [string,string,string])];
   try{for(const [op,id,label] of steps){setStatus(tr('Виконується: ')+label);const r=await invoke<{success:boolean;log:string}>('dependency_action',{action:op,id});out+='$ '+label+'\n'+r.log.slice(-2000)+'\n';setLog(out);if(!r.success){setStatus(tr('Помилка виконання'));return;}}
@@ -42,28 +46,33 @@ export function DependencyPanel(){
  useEffect(()=>{void offlineStatus();},[]);
  async function action(op:string,id?:string,label?:string){
   if(!desktop||busy)return;
-  if(op.endsWith('_install')&&!window.confirm(tr('Встановити ')+label+tr(' у локальне середовище Arduino CLI? Можливе оновлення залежностей.')))return;
+  if(op.endsWith('_install')&&!await ask(tr('Встановити ')+label+tr(' у локальне середовище Arduino CLI? Можливе оновлення залежностей.'),tr('Встановити')))return;
   setBusy(true);setStatus(tr('Виконується: ')+(label??op));setLog('');
   try{const r=await invoke<{success:boolean;log:string}>('dependency_action',{action:op,id:id??null});setLog(r.log);setStatus(r.success?tr('Успішно'):tr('Помилка виконання'));}
   catch(e){setStatus(tr('Помилка'));setLog(errorMessage(e));}
   finally{setBusy(false);}
  }
- return <div style={{padding:16,overflow:'auto',flex:1}}>
+ /** Arduino CLI is missing: its buttons wait for it instead of failing at the first step. */
+ const noCli=desktop&&!!tools&&!tools.arduino_cli.version,noPio=desktop&&!!tools&&!tools.pio.version;
+ const needs=(op:string)=>op==='pio_version'?noPio:noCli;
+ return <div style={{padding:16,overflow:'auto',flex:1}}>{confirmDialog}
  <h2>{tr('Менеджер інструментів та бібліотек')}</h2><p>{tr('Студія шукає Arduino CLI і PlatformIO у власній папці інструментів, у PATH і там, куди їх ставлять Arduino IDE 2 та інсталятор PlatformIO. Ядра й бібліотеки нижче встановлюються в Arduino CLI.')}</p>
  {desktop&&<table className="tools-status"><tbody>
-  <tr><td>Arduino CLI</td><td>{tools?.arduino_cli.version??(tools?tr('не знайдено'):'…')}</td><td><small>{tools?.arduino_cli.path??''}</small></td><td>{tools&&!tools.arduino_cli.version&&tools.can_install_cli&&<button disabled={busy} onClick={()=>void installCli()}>{tr('Встановити Arduino CLI')}</button>}</td></tr>
-  <tr><td>PlatformIO</td><td>{tools?.pio.version??(tools?tr('не знайдено'):'…')}</td><td><small>{tools?.pio.path??''}</small></td><td>{tools&&!tools.pio.version&&<button disabled={busy} onClick={()=>void invoke('open_driver_page',{chip:'PlatformIO'}).catch(e=>setStatus(errorMessage(e)))}>{tr('Як встановити PlatformIO')}</button>}</td></tr>
+  <tr><td>Arduino CLI</td><td>{tools?.arduino_cli.version?shortVersion(tools.arduino_cli.version):(tools?tr('не знайдено'):'…')}</td><td><small title={tools?.arduino_cli.version??''}>{tools?.arduino_cli.path??''}</small></td><td>{tools&&!tools.arduino_cli.version&&tools.can_install_cli&&<button disabled={busy} onClick={()=>void installCli()}>{tr('Встановити Arduino CLI')}</button>}</td></tr>
+  <tr><td>PlatformIO</td><td>{tools?.pio.version?shortVersion(tools.pio.version):(tools?tr('не знайдено'):'…')}</td><td><small>{tools?.pio.path??''}</small></td><td>{tools&&!tools.pio.version&&<button disabled={busy} onClick={()=>void invoke('open_driver_page',{chip:'PlatformIO'}).catch(e=>setStatus(errorMessage(e)))}>{tr('Як встановити PlatformIO')}</button>}</td></tr>
  </tbody></table>}
  {desktop&&tools&&!tools.pio.version&&<p><small>{tr('PlatformIO потрібен для дисплеїв LCDWiki, оновлення по Wi-Fi і проєктів із бібліотеками датчиків; решту плат студія збирає через Arduino CLI.')}</small></p>}
  {!desktop&&<p>{tr('Встановлення доступне лише у настільній версії.')}</p>}
+ {noCli&&<p className="hint">{tr('Спочатку встановіть Arduino CLI: без нього ядра й бібліотеки не встановлюються.')}</p>}
+ {status&&<p className="dep-status" role="status">{busy?'⏳ ':''}{status}</p>}
  <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
- {([['arduino_version','Arduino CLI'],['pio_version','PlatformIO'],['core_list',tr('Встановлені ядра')],['library_list',tr('Встановлені бібліотеки')],['core_index',tr('Оновити індекс ядер')],['library_index',tr('Оновити індекс бібліотек')]] as const).map(([op,label])=><button key={op} disabled={!desktop||busy} onClick={()=>action(op,undefined,label)}>{label}</button>)}
- </div><h3>Arduino Core</h3>{cores.map(c=><div key={c.id} style={{display:'flex',gap:12,alignItems:'center',marginBottom:8}}><span>{c.label}</span><button disabled={!desktop||busy} onClick={()=>action('core_install',c.id,c.label)}>{tr('Встановити')}</button></div>)}
- <h3>{tr('Каталог бібліотек')}</h3><table><thead><tr><th>{tr('Назва')}</th><th>{tr('Версія')}</th><th>{tr('Категорія')}</th><th>{tr('Дія')}</th></tr></thead><tbody>{libraryCatalog.map(l=><tr key={l.id}><td>{l.name}</td><td>{l.referenceVersion}</td><td>{l.category}</td><td><button disabled={!desktop||busy||!enabled.has(l.id)} onClick={()=>action('library_install',l.id,l.name+' '+l.referenceVersion)}>{enabled.has(l.id)?tr('Встановити'):tr('Перевірка сумісності')}</button></td></tr>)}</tbody></table>
+ {([['arduino_version','Arduino CLI'],['pio_version','PlatformIO'],['core_list',tr('Встановлені ядра')],['library_list',tr('Встановлені бібліотеки')],['core_index',tr('Оновити індекс ядер')],['library_index',tr('Оновити індекс бібліотек')]] as const).map(([op,label])=><button key={op} disabled={!desktop||busy||needs(op)} onClick={()=>action(op,undefined,label)}>{label}</button>)}
+ </div><h3>Arduino Core</h3>{cores.map(c=><div key={c.id} style={{display:'flex',gap:12,alignItems:'center',marginBottom:8}}><span>{c.label}</span><button disabled={!desktop||busy||noCli} onClick={()=>action('core_install',c.id,c.label)}>{tr('Встановити')}</button></div>)}
+ <h3>{tr('Каталог бібліотек')}</h3><table><thead><tr><th>{tr('Назва')}</th><th>{tr('Версія')}</th><th>{tr('Категорія')}</th><th>{tr('Дія')}</th></tr></thead><tbody>{libraryCatalog.map(l=><tr key={l.id}><td>{l.name}</td><td>{l.referenceVersion}</td><td>{l.category}</td><td><button disabled={!desktop||busy||noCli||!enabled.has(l.id)} onClick={()=>action('library_install',l.id,l.name+' '+l.referenceVersion)}>{enabled.has(l.id)?tr('Встановити'):tr('Перевірка сумісності')}</button></td></tr>)}</tbody></table>
  {desktop&&<><h3>{tr('Робота без інтернету')}</h3>
   <p className="hint">{tr('Підготуйте інструменти на комп\'ютері з інтернетом і перенесіть їх пакетом: Arduino CLI з ядрами, бібліотеки, папку інструментів студії (OSS CAD Suite для ПЛІС) і пакети PlatformIO. Пакет працює лише на такій самій системі (Windows x64 → Windows x64).')}</p>
-  <p><button disabled={busy} onClick={()=>void prepareOffline()}>{tr('Встановити все для роботи без інтернету')}</button> <button disabled={busy||!offline?.some(x=>x.present)} onClick={()=>void offlinePack('offline_export')}>{tr('Експортувати пакет…')}</button> <button disabled={busy} onClick={()=>void offlinePack('offline_import')}>{tr('Імпортувати пакет…')}</button></p>
+  <p><button disabled={busy||noCli} title={noCli?tr('Спочатку встановіть Arduino CLI'):undefined} onClick={()=>void prepareOffline()}>{tr('Встановити все для роботи без інтернету')}</button> <button disabled={busy||!offline?.some(x=>x.present)} onClick={()=>void offlinePack('offline_export')}>{tr('Експортувати пакет…')}</button> <button disabled={busy} onClick={()=>void offlinePack('offline_import')}>{tr('Імпортувати пакет…')}</button></p>
   {offline&&<table className="tools-status"><tbody>{offline.map(x=><tr key={x.archive}><td>{({'arduino-data.tgz':tr('Ядра й інструменти Arduino CLI'),'arduino-libraries.tgz':tr('Бібліотеки Arduino'),'studio-tools.tgz':tr('Папка інструментів студії'),'platformio.tgz':tr('Пакети PlatformIO')} as Record<string,string>)[x.archive]??x.what}</td><td>{x.present?'✓':'—'}</td><td><small>{x.folder}</small></td></tr>)}</tbody></table>}</>}
- <p role="status">{status}</p><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{log}</pre>
+ <p>{status}</p><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{log}</pre>
  </div>;
 }

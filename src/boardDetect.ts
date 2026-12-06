@@ -15,8 +15,19 @@ export const fitsBoard=(g:BoardGuess|null|undefined,board:BoardId)=>!g||guessedB
 export const newPorts=(before:readonly string[],now:readonly string[])=>now.filter(p=>!before.includes(p));
 /** One line for the person: «COM5: ESP32-S3 — ESP32-S3 DevKitC-1 (ROM chip id 9)». */
 export function describeGuess(port:string,g:BoardGuess):string{
- const names=guessedBoards(g).map(id=>boards[id].name);
+ const all=guessedBoards(g).map(id=>boards[id].name);
+ // A bare chip (classic ESP32) fits many boards: name two and count the rest instead of a wall of text.
+ const names=all.length>3?[...all.slice(0,2),tr('ще {0}',all.length-2)]:all;
  return port+': '+g.chip+(names.length?' — '+names.join(', '):' — '+tr('плата не підтримується студією'))+(g.detail?' ('+g.detail+')':'');
+}
+/** USB-serial chips by vendor id, for ports whose driver gives no product name. */
+const USB_VENDORS:Record<string,string>={'1A86':'CH340/CH9102','10C4':'CP210x','0403':'FTDI','303A':'ESP32 USB','2341':'Arduino','2E8A':'RP2040','067B':'PL2303'};
+/** The port list entry: «COM22 · CH340/CH9102», «COM13 · ESP32-C6» once the board was identified. */
+export function portLabel(name:string,info?:PortInfo|null,g?:BoardGuess|null):string{
+ // Windows product names repeat the port: «USB-SERIAL CH340 (COM22)».
+ const product=info?.product?.replace(/\s*\((COM\d+|tty[^)]*)\)\s*$/i,'').trim();
+ const what=g?.chip||info?.guess?.chip||product||(info?.vid?USB_VENDORS[info.vid.toUpperCase()]:undefined);
+ return what?name+' · '+what:name;
 }
 /** The warning before flashing a board that does not match the project, or null. */
 export function mismatchWarning(port:string,g:BoardGuess|null|undefined,board:BoardId):string|null{
