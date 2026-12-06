@@ -120,6 +120,10 @@ fn tool_candidates(name: &str) -> Vec<std::path::PathBuf> {
     out.push(std::path::PathBuf::from("/usr/local/bin/arduino-cli"));
    } else if let Some(h) = &home { out.push(h.join(".local/bin/arduino-cli")); out.push(h.join("bin/arduino-cli")); }
   },
+  "docker" => {
+   if cfg!(windows) { if let Some(d) = env_path("ProgramFiles") { out.push(d.join("Docker/Docker/resources/bin/docker.exe")); } }
+   else { out.push(std::path::PathBuf::from("/usr/local/bin/docker")); out.push(std::path::PathBuf::from("/opt/homebrew/bin/docker")); out.push(std::path::PathBuf::from("/usr/bin/docker")); }
+  },
   _ => {}
  }
  out

@@ -20,13 +20,50 @@ fn oss_cad_archive(os: &str, arch: &str) -> Option<SuiteArchive> {
 }
 fn oss_cad_url(file: &str) -> String { format!("https://github.com/YosysHQ/oss-cad-suite-build/releases/download/{}/{}", OSS_CAD_RELEASE, file) }
 
-/// FPGA boards: (device, family, openFPGALoader board, clock MHz). Mirrors fpga.ts.
+/// FPGA boards: (device, family, openFPGALoader board, clock MHz). Mirrors fpga.ts. Zynq boards
+/// have family "zynq7" and build with openXC7 in Docker.
 fn fpga_board(id: &str) -> Option<(&'static str, &'static str, &'static str, u32)> {
  match id {
   "tangnano9k" => Some(("GW1NR-LV9QN88PC6/I5", "GW1N-9C", "tangnano9k", 27)),
   "tangnano20k" => Some(("GW2AR-LV18QN88C8/I7", "GW2A-18C", "tangnano20k", 27)),
+  "arty_z7_10" => Some(("xc7z010clg400-1", "zynq7", "arty_z7_10", 125)),
+  "arty_z7_20" => Some(("xc7z020clg400-1", "zynq7", "arty_z7_20", 125)),
+  "pynq_z2" => Some(("xc7z020clg400-1", "zynq7", "pynq_z2", 125)),
+  "zybo_z7_10" => Some(("xc7z010clg400-1", "zynq7", "zybo_z7_10", 125)),
+  "zybo_z7_20" => Some(("xc7z020clg400-1", "zynq7", "zybo_z7_20", 125)),
   _ => None,
  }
+}
+/// openXC7 (yosys, nextpnr-xilinx, Project X-Ray) pinned by digest; mirrors fpga.ts.
+const OPENXC7_IMAGE: &str = "regymm/openxc7@sha256:eced1cdd4727549f2d983328e0cf170fb6f6f67d87f19b2bf24365163368c70c";
+const ZYNQ_PARTS: [&str; 3] = ["xc7z010clg400-1", "xc7z020clg400-1", "xc7z020clg484-1"];
+/// A Zynq board of your own: part, PL clock (MHz) and openFPGALoader cable, all checked here.
+#[cfg_attr(not(standalone), derive(serde::Deserialize))]
+struct FpgaCustom { part: String, mhz: u32, cable: String }
+#[derive(Debug, PartialEq)]
+struct FpgaTarget { device: String, family: &'static str, load: Vec<String>, mhz: u32 }
+fn fpga_target(board: &str, custom: Option<&FpgaCustom>) -> Result<FpgaTarget, String> {
+ if board == "zynq_custom" {
+  let c = custom.ok_or("Invalid FPGA settings")?;
+  let part = ZYNQ_PARTS.iter().find(|p| **p == c.part).ok_or("Invalid FPGA settings")?;
+  if !(1..=450).contains(&c.mhz) || c.cable.is_empty() || c.cable.len() > 24 || !c.cable.chars().all(|x| x.is_ascii_lowercase() || x.is_ascii_digit() || x == '_') { return Err("Invalid FPGA settings".into()); }
+  return Ok(FpgaTarget { device: part.to_string(), family: "zynq7", load: vec!["-c".into(), c.cable.clone(), "--fpga-part".into(), part.trim_end_matches("-1").to_string()], mhz: c.mhz });
+ }
+ let (device, family, loader, mhz) = fpga_board(board).ok_or("Unknown FPGA board")?;
+ Ok(FpgaTarget { device: device.into(), family, load: vec!["-b".into(), loader.into()], mhz })
+}
+/// The logic clock on Zynq: the board clock halved until it is at most 65 MHz (fpgaClockDiv in fpga.ts).
+fn zynq_logic_mhz(mhz: u32) -> f64 { let mut f = mhz as f64; while f > 65.0 { f /= 2.0; } f }
+/// The open Zynq flow inside the container (the same as openxc7Commands in fpga.ts).
+fn openxc7_script(part: &str, mhz: u32) -> String {
+ let mhz = zynq_logic_mhz(mhz);
+ let db = "/nextpnr-xilinx/xilinx/external/prjxray-db/zynq7";
+ [format!("mkdir -p chipdb"),
+  format!("test -f chipdb/{p}.bin || (pypy3 /nextpnr-xilinx/xilinx/python/bbaexport.py --device {p} --bba chipdb/{p}.bba && bbasm -l chipdb/{p}.bba chipdb/{p}.bin && rm -f chipdb/{p}.bba)", p = part),
+  "yosys -q -l yosys.log -p \"read_verilog payalnik_logic.v payalnik_top.v; synth_xilinx -flatten -abc9 -arch xc7 -top payalnik_top; write_json payalnik.json\"".to_string(),
+  format!("nextpnr-xilinx --chipdb chipdb/{}.bin --xdc payalnik.xdc --json payalnik.json --fasm payalnik.fasm --freq {} 2>&1 | tee nextpnr.log", part, mhz),
+  format!("fasm2frames --part {} --db-root {} payalnik.fasm > payalnik.frames", part, db),
+  format!("xc7frames2bit --part_file {db}/{p}/part.yaml --part_name {p} --frm_file payalnik.frames --output_file payalnik.bit", db = db, p = part)].join(" && ")
 }
 
 fn suite_dir() -> Option<std::path::PathBuf> { tools_dir().map(|d| d.join("oss-cad-suite")) }
@@ -54,7 +91,7 @@ fn suite_command(tool: &std::path::Path) -> Result<std::process::Command, String
 static FPGA_TOOLS_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[cfg_attr(not(standalone), derive(serde::Serialize))]
-struct FpgaToolsStatus { installed: Option<String>, release: String, download_bytes: Option<u64>, archive_bytes: Option<u64>, can_install: bool }
+struct FpgaToolsStatus { installed: Option<String>, release: String, download_bytes: Option<u64>, archive_bytes: Option<u64>, can_install: bool, docker: Option<String> }
 
 #[cfg(not(standalone))]
 #[tauri::command]
@@ -66,6 +103,7 @@ fn fpga_tools_status() -> FpgaToolsStatus {
   download_bytes: suite_part().and_then(|p| std::fs::metadata(p).ok()).map(|m| m.len()),
   archive_bytes: archive.as_ref().map(|a| a.bytes),
   can_install: archive.is_some(),
+  docker: find_tool("docker").map(|p| p.display().to_string()),
  }
 }
 
@@ -107,16 +145,18 @@ async fn install_fpga_tools() -> Result<String, String> {
  }).await.map_err(|e| e.to_string())?
 }
 
-/// The files the page may send: exactly the generated design.
-const FPGA_FILES: [&str; 3] = ["payalnik_logic.v", "payalnik_top.v", "payalnik.cst"];
-fn check_fpga_files(files: &[(String, String)]) -> Result<(), String> {
- if files.len() != FPGA_FILES.len() || FPGA_FILES.iter().any(|n| files.iter().filter(|(f, _)| f == n).count() != 1) { return Err("Invalid FPGA files".into()); }
+/// The files the page may send: exactly the generated design (.cst for Gowin, .xdc for Zynq).
+fn check_fpga_files(files: &[(String, String)], zynq: bool) -> Result<(), String> {
+ let names = ["payalnik_logic.v", "payalnik_top.v", if zynq { "payalnik.xdc" } else { "payalnik.cst" }];
+ if files.len() != names.len() || names.iter().any(|n| files.iter().filter(|(f, _)| f == n).count() != 1) { return Err("Invalid FPGA files".into()); }
  if files.iter().any(|(_, d)| d.len() > 4_000_000) { return Err("Invalid FPGA files".into()); }
  Ok(())
 }
-/// The toolchain steps for a board: (tool, arguments), run in the design folder.
+/// The toolchain steps for a Gowin board: (tool, arguments), run in the design folder.
 fn fpga_steps(board: &str, load: bool) -> Result<Vec<(&'static str, Vec<String>)>, String> {
- let (device, family, loader, mhz) = fpga_board(board).ok_or("Unknown FPGA board")?;
+ let t = fpga_target(board, None)?;
+ if t.family == "zynq7" { return Err("Unknown FPGA board".into()); }
+ let (device, family, mhz) = (t.device.as_str(), t.family, t.mhz);
  let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
  let mut steps = vec![
   ("yosys", s(&["-q", "-l", "yosys.log", "-p", "read_verilog payalnik_logic.v payalnik_top.v; synth_gowin -top payalnik_top -json payalnik.json; tee -o stat.txt stat"])),
@@ -124,36 +164,66 @@ fn fpga_steps(board: &str, load: bool) -> Result<Vec<(&'static str, Vec<String>)
    "--vopt".into(), format!("family={}", family), "--vopt".into(), "cst=payalnik.cst".into(), "--freq".into(), mhz.to_string(), "--report".into(), "report.json".into()]),
   ("gowin_pack", s(&["-d", family, "-o", "payalnik.fs", "payalnik_pnr.json"])),
  ];
- if load { steps.push(("openFPGALoader", s(&["-b", loader, "payalnik.fs"]))); }
+ if load { let mut a = t.load.clone(); a.push("payalnik.fs".into()); steps.push(("openFPGALoader", a)); }
  Ok(steps)
 }
 
 #[cfg_attr(not(standalone), derive(serde::Serialize))]
-struct FpgaBuildResult { ok: bool, step: String, log: String, report: Option<String>, loaded: bool }
+struct FpgaBuildResult { ok: bool, step: String, log: String, report: Option<String>, report_kind: String, loaded: bool }
 
 /// Builds the design; with `load`, writes it into the board's SRAM (lost on power-off).
+/// Gowin: OSS CAD Suite. Zynq: openXC7 in Docker (chip databases kept in the tools folder),
+/// then openFPGALoader from OSS CAD Suite.
 #[cfg(not(standalone))]
 #[tauri::command]
-async fn fpga_build(board: String, files: Vec<(String, String)>, load: bool) -> Result<FpgaBuildResult, String> {
+async fn fpga_build(board: String, files: Vec<(String, String)>, load: bool, custom: Option<FpgaCustom>) -> Result<FpgaBuildResult, String> {
  tauri::async_runtime::spawn_blocking(move || {
-  check_fpga_files(&files)?;
-  let steps = fpga_steps(&board, load)?;
+  let target = fpga_target(&board, custom.as_ref())?;
+  let zynq = target.family == "zynq7";
+  check_fpga_files(&files, zynq)?;
   let _guard = if load { Some(device_lock()?) } else { None };
   let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
   for (name, data) in &files { std::fs::write(dir.path().join(name), data).map_err(|e| e.to_string())?; }
   let mut log = String::new();
-  for (tool, args) in steps {
-   let path = suite_tool(tool).ok_or("FPGA tools not installed")?;
-   let out = suite_command(&path)?.args(&args).current_dir(dir.path()).output().map_err(|e| format!("{}: {}", tool, e))?;
+  let fail = |log: String, step: &str, report: Option<String>, kind: &str| Ok(FpgaBuildResult { ok: false, step: step.into(), log, report, report_kind: kind.into(), loaded: false });
+  let (report, kind, bitstream) = if zynq {
+   let docker = find_tool("docker").ok_or("Docker not found")?;
+   let chipdb = tools_dir().ok_or("No folder for tools")?.join("xc7-chipdb");
+   std::fs::create_dir_all(&chipdb).map_err(|e| e.to_string())?;
+   let args = docker_args(&dir.path().display().to_string(), &chipdb.display().to_string(), &openxc7_script(&target.device, target.mhz));
+   let mut cmd = std::process::Command::new(docker); quiet(&mut cmd);
+   let out = cmd.args(&args).stdin(std::process::Stdio::null()).output().map_err(|e| format!("docker: {}", e))?;
    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-   log.push_str(&format!("$ {} {}\n{}\n", tool, args.join(" "), tail(&text, 12_000)));
-   if !out.status.success() {
-    if tool == "yosys" { if let Ok(l) = std::fs::read_to_string(dir.path().join("yosys.log")) { log.push_str(tail(&l, 8_000)); } }
-    return Ok(FpgaBuildResult { ok: false, step: tool.into(), log, report: std::fs::read_to_string(dir.path().join("report.json")).ok(), loaded: false });
+   log.push_str(&format!("$ docker run {} (openXC7)\n{}\n", OPENXC7_IMAGE, tail(&text, 16_000)));
+   let report = std::fs::read_to_string(dir.path().join("nextpnr.log")).ok();
+   if !out.status.success() || !dir.path().join("payalnik.bit").is_file() { return fail(log, "openXC7", report, "log"); }
+   (report, "log", "payalnik.bit")
+  } else {
+   for (tool, args) in fpga_steps(&board, false)? {
+    let path = suite_tool(tool).ok_or("FPGA tools not installed")?;
+    let out = suite_command(&path)?.args(&args).current_dir(dir.path()).output().map_err(|e| format!("{}: {}", tool, e))?;
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    log.push_str(&format!("$ {} {}\n{}\n", tool, args.join(" "), tail(&text, 12_000)));
+    if !out.status.success() {
+     if tool == "yosys" { if let Ok(l) = std::fs::read_to_string(dir.path().join("yosys.log")) { log.push_str(tail(&l, 8_000)); } }
+     return fail(log, tool, std::fs::read_to_string(dir.path().join("report.json")).ok(), "json");
+    }
    }
+   (std::fs::read_to_string(dir.path().join("report.json")).ok(), "json", "payalnik.fs")
+  };
+  if load {
+   let path = suite_tool("openFPGALoader").ok_or("FPGA tools not installed")?;
+   let mut args = target.load.clone(); args.push(bitstream.into());
+   let out = suite_command(&path)?.args(&args).current_dir(dir.path()).output().map_err(|e| format!("openFPGALoader: {}", e))?;
+   log.push_str(&format!("$ openFPGALoader {}\n{}{}\n", args.join(" "), String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)));
+   if !out.status.success() { return fail(log, "openFPGALoader", report, kind); }
   }
-  Ok(FpgaBuildResult { ok: true, step: String::new(), log, report: std::fs::read_to_string(dir.path().join("report.json")).ok(), loaded: load })
+  Ok(FpgaBuildResult { ok: true, step: String::new(), log, report, report_kind: kind.into(), loaded: load })
  }).await.map_err(|e| e.to_string())?
+}
+/// docker run for the open Zynq flow: the design folder as /work, the chip databases kept between builds.
+fn docker_args(work: &str, chipdb: &str, script: &str) -> Vec<String> {
+ ["run", "--rm", "-v", &format!("{}:/work", work), "-v", &format!("{}:/work/chipdb", chipdb), "-w", "/work", OPENXC7_IMAGE, "sh", "-c", script].iter().map(|s| s.to_string()).collect()
 }
 fn tail(s: &str, max: usize) -> &str { if s.len() <= max { s } else { let mut i = s.len() - max; while !s.is_char_boundary(i) { i += 1; } &s[i..] } }
 
@@ -174,16 +244,42 @@ mod fpga_tools_tests {
  #[test]
  fn builds_only_the_generated_design_for_known_boards() {
   let f = |n: &str| (n.to_string(), "x".to_string());
-  assert!(check_fpga_files(&[f("payalnik_logic.v"), f("payalnik_top.v"), f("payalnik.cst")]).is_ok());
-  assert!(check_fpga_files(&[f("payalnik_logic.v"), f("payalnik_top.v")]).is_err());
-  assert!(check_fpga_files(&[f("payalnik_logic.v"), f("payalnik_top.v"), f("../evil.cst")]).is_err());
-  assert!(check_fpga_files(&[f("payalnik_logic.v"), f("payalnik_logic.v"), f("payalnik.cst")]).is_err());
+  assert!(check_fpga_files(&[f("payalnik_logic.v"), f("payalnik_top.v"), f("payalnik.cst")], false).is_ok());
+  assert!(check_fpga_files(&[f("payalnik_logic.v"), f("payalnik_top.v"), f("payalnik.xdc")], true).is_ok());
+  assert!(check_fpga_files(&[f("payalnik_logic.v"), f("payalnik_top.v"), f("payalnik.xdc")], false).is_err());
+  assert!(check_fpga_files(&[f("payalnik_logic.v"), f("payalnik_top.v")], false).is_err());
+  assert!(check_fpga_files(&[f("payalnik_logic.v"), f("payalnik_top.v"), f("../evil.cst")], false).is_err());
+  assert!(check_fpga_files(&[f("payalnik_logic.v"), f("payalnik_logic.v"), f("payalnik.cst")], false).is_err());
   let steps = fpga_steps("tangnano9k", true).unwrap();
   assert_eq!(steps.iter().map(|s| s.0).collect::<Vec<_>>(), vec!["yosys", "nextpnr-himbaechel", "gowin_pack", "openFPGALoader"]);
   assert!(steps[1].1.join(" ").contains("--device GW1NR-LV9QN88PC6/I5 --vopt family=GW1N-9C --vopt cst=payalnik.cst --freq 27 --report report.json"));
   assert_eq!(steps[3].1, vec!["-b", "tangnano9k", "payalnik.fs"]);
   assert_eq!(fpga_steps("tangnano20k", false).unwrap().len(), 3);
   assert!(fpga_steps("tangnano9k; rm", false).is_err());
+  assert!(fpga_steps("pynq_z2", false).is_err());
+ }
+ #[test]
+ fn zynq_targets_and_the_open_flow() {
+  let t = fpga_target("pynq_z2", None).unwrap();
+  assert_eq!((t.device.as_str(), t.family, t.mhz), ("xc7z020clg400-1", "zynq7", 125));
+  assert_eq!(t.load, vec!["-b", "pynq_z2"]);
+  assert_eq!(fpga_target("zybo_z7_10", None).unwrap().device, "xc7z010clg400-1");
+  let c = |part: &str, mhz, cable: &str| FpgaCustom { part: part.into(), mhz, cable: cable.into() };
+  let t = fpga_target("zynq_custom", Some(&c("xc7z010clg400-1", 50, "digilent_hs2"))).unwrap();
+  assert_eq!(t.load, vec!["-c", "digilent_hs2", "--fpga-part", "xc7z010clg400"]);
+  assert!(fpga_target("zynq_custom", None).is_err());
+  assert!(fpga_target("zynq_custom", Some(&c("xc7z045ffg900-2", 50, "digilent"))).is_err());
+  assert!(fpga_target("zynq_custom", Some(&c("xc7z010clg400-1", 50, "x; rm -rf"))).is_err());
+  assert!(fpga_target("zynq_custom", Some(&c("xc7z010clg400-1", 0, "ft2232"))).is_err());
+  let sh = openxc7_script("xc7z020clg400-1", 125);
+  assert!(sh.contains("bbaexport.py --device xc7z020clg400-1 --bba chipdb/xc7z020clg400-1.bba"));
+  assert!(sh.contains("synth_xilinx -flatten -abc9 -arch xc7 -top payalnik_top"));
+  assert!(sh.contains("nextpnr-xilinx --chipdb chipdb/xc7z020clg400-1.bin --xdc payalnik.xdc --json payalnik.json --fasm payalnik.fasm --freq 62.5 2>&1"));
+  assert_eq!(zynq_logic_mhz(50), 50.0); assert_eq!(zynq_logic_mhz(450), 56.25);
+  assert!(sh.contains("xc7frames2bit --part_file /nextpnr-xilinx/xilinx/external/prjxray-db/zynq7/xc7z020clg400-1/part.yaml"));
+  let a = docker_args("/tmp/x", "/t/db", "true");
+  assert_eq!(a[..5], ["run", "--rm", "-v", "/tmp/x:/work", "-v"]);
+  assert_eq!(a[7], "/work"); assert_eq!(a[8], OPENXC7_IMAGE);
   assert_eq!(tail("абвгд", 4), "гд");
  }
 }

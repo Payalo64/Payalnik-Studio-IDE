@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **FPGA: Xilinx Zynq-7010 and Zynq-7020 (programmable logic only, the processor is not used).**
+  - **Boards:** Digilent Arty Z7-10/20 and Zybo Z7-10/20, TUL PYNQ-Z2 (125 MHz clock, LEDs, buttons and switches placed automatically), and «Інша плата Zynq-7010 / 7020» with your own part (xc7z010clg400, xc7z020clg400 or clg484), PL clock pin and frequency, I/O standard and openFPGALoader cable.
+  - **Clock:** the 32-bit logic does not settle at 125 MHz on a Zynq -1, so on Xilinx it runs on the board clock halved through a global buffer to at most 65 MHz (62.5 MHz on the listed boards); timing is checked in CI and constrained for Vivado.
+  - **Pins:** on Zynq any PL ball can be typed by hand (Pmod and other headers); the studio warns to check it against the board schematic and reminds to set the boot jumper to JTAG.
+  - **Archive:** Verilog, `.xdc` constraints, `build.sh` / `build.bat` for the open openXC7 toolchain in Docker (Yosys → nextpnr-xilinx → Project X-Ray, image pinned by digest), `build_vivado.tcl` for AMD Vivado, and the Icarus scenario tests.
+  - **Desktop build:** with Docker installed, «Зібрати» runs openXC7 and shows LUT/FF use and the maximum frequency from the nextpnr log; the chip databases are kept in the tools folder after the first build. «Зібрати й прошити» loads the PL over JTAG with openFPGALoader from OSS CAD Suite.
+  - **CI:** every FPGA example is synthesised for the Zynq boards with Yosys, and «Блимання» and «Швидкі блоки» go through the whole openXC7 flow to a bitstream for a Zybo Z7-10 and a PYNQ-Z2.
 - **Fast blocks (stage 7), in a new palette group «Швидкі (FPGA)».** All of them work on an FPGA, on a microcontroller and in the simulator, from one definition, so scenarios check all three:
   - **ЧАСТОТОМІР:** edges per gate of 10, 100 or 1000 ms → Hz.
   - **ШІМ-ГЕНЕРАТОР:** frequency up to 1 MHz, duty 0–100 %; several of them make a multichannel PWM.
