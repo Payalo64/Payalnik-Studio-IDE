@@ -2,6 +2,7 @@ const fs=require('node:fs'),path=require('node:path');
 const {generate,ports,inputType,outputType}=require('../build/core-check/core');
 const {boards,validateBoard}=require('../build/core-check/boards');
 const {extraBlocks}=require('../build/core-check/extraBlocks');
+const {signalBlocks}=require('../build/core-check/signalBlocks');
 const {statefulBlocks}=require('../build/core-check/statefulBlocks');
 const id=process.argv[2];
 if(!Object.hasOwn(boards,id))throw Error('Unknown board');
@@ -11,7 +12,7 @@ const adc=pick([...board.adc.filter(p=>board.inputOnly.includes(p)),...board.adc
 const blocks=[],wires=[];
 const add=(id,kind,extra={})=>blocks.push({id,kind,pin:0,value:false,number:2,interval:100,x:0,y:0,...extra});
 add('dig','input',{pin:input});add('adc','adc',{pin:adc});add('truth','constant',{value:true});add('num','number');add('switchui','uiBool');add('sliderui','uiNumber');
-const kinds=['not','and','or','xor','add','subtract','multiply','greater','timer','counter',...Object.keys(extraBlocks),...Object.keys(statefulBlocks)];
+const kinds=['not','and','or','xor','add','subtract','multiply','greater','timer','counter',...Object.keys(extraBlocks),...Object.keys(statefulBlocks),...Object.keys(signalBlocks)];
 for(const kind of kinds){const bid='b_'+kind;add(bid,kind);for(const port of ports(kind))wires.push({source:inputType(kind)==='bool'?(port==='a'?'dig':'truth'):(port==='a'?'adc':'num'),target:bid,port});}
 add('digitalout','output',{pin:out});wires.push({source:'b_toggle',target:'digitalout',port:'a'});
 add('pwmout','pwm',{pin:pwm});wires.push({source:'b_adcToPwm',target:'pwmout',port:'a'});
