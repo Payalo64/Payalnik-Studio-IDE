@@ -60,7 +60,7 @@ export function boardLayout(id:BoardId):BoardLayout{
 }
 
 export type BoardWire={from:{side:'left'|'right';row:number};module:number;line:number;color:string;kind:WireKind|'power'|'ground';info:string};
-export type BoardModule={title:string;side:'left'|'right';lines:{label:string;kind:WireKind|'power'|'ground';note?:string}[];power:string;badge?:string};
+export type BoardModule={title:string;id?:string;side:'left'|'right';lines:{label:string;kind:WireKind|'power'|'ground';note?:string}[];power:string;badge?:string};
 export type BoardBadge={side:'left'|'right';row:number;message:string;level:'error'|'warning'};
 export type BoardViewModel={layout:BoardLayout;modules:BoardModule[];wires:BoardWire[];badges:BoardBadge[];notes:string[]};
 
@@ -81,7 +81,14 @@ export function boardViewModel(p:Project,board:BoardId,label:(k:Kind)=>string):B
  const kindOf=(id?:string)=>id?p.blocks.find(b=>b.id===id)?.kind:undefined;
  const modules:BoardModule[]=[],wires:BoardWire[]=[];
  const pinInfo=(pin:number)=>pinName(board,pin);
+ // LCDWiki boards carry an RGB LED on IO22 / IO16 / IO17: an output there needs no module and no wire.
+ const onboard:Record<number,string>=isLcdwiki(board)?{22:tr('червоний'),16:tr('зелений'),17:tr('синій')}:{};
+ const notes:string[]=[];
  for(const c of m.cards){
+  if(c.lines.length===1&&c.lines[0].kind==='out'&&onboard[c.lines[0].pin]){
+   notes.push(tr('{0}: GPIO {1} — вбудований RGB-світлодіод плати ({2}, світиться при LOW), дроти не потрібні.',c.title,c.lines[0].pin,onboard[c.lines[0].pin]));
+   continue;
+  }
   const pins=c.lines.map(l=>where.get(l.pin)).filter(Boolean) as {side:'left'|'right'}[];
   const side=pins.filter(x=>x.side==='left').length>pins.length/2?'left':'right';
   const kind=kindOf(c.id),own=kind&&OWN_5V.includes(kind),five=kind&&FIVE_V.includes(kind)||v===5;
@@ -95,22 +102,22 @@ export function boardViewModel(p:Project,board:BoardId,label:(k:Kind)=>string):B
   lines.push({label:'VCC',kind:'power',note:own?tr('окреме 5 В'):undefined},{label:'GND',kind:'ground'});
   if(vcc){const h=(vcc.side==='left'?layout.left:layout.right)[vcc.row];wires.push({from:vcc,module:mi,line:lines.length-2,color:'#e03131',kind:'power',info:tr('Живлення: {0} → {1} VCC',h.label,c.title)});}
   if(gnd)wires.push({from:gnd,module:mi,line:lines.length-1,color:'#adb5bd',kind:'ground',info:tr('Земля: GND → {0} GND',c.title)});
-  modules.push({title:c.title,side,lines,power:c.power});
+  modules.push({title:c.title,id:c.id,side,lines,power:c.power});
  }
  // Badges: electrical issues on their pins (or the module), boot/USB pins from the board check.
- const badges:BoardBadge[]=[],notes:string[]=[];
+ const badges:BoardBadge[]=[];
  const mark=(pin:number,message:string,level:'error'|'warning')=>{const at=where.get(pin);if(!at)return false;const old=badges.find(b=>b.side===at.side&&b.row===at.row);if(old){old.message+='\n'+message;if(level==='error')old.level='error';}else badges.push({...at,message,level});return true;};
  let electrical:ReturnType<typeof electricalIssues>=[];
  try{electrical=electricalIssues(p,board);}catch{/* a broken project shows its errors in «Перевірити» */}
  for(const e of electrical){
   const placed=e.pins.map(pin=>mark(pin,e.message,e.level)).some(Boolean);
   if(!placed)notes.push(e.message);
-  const mod=e.blockId?m.cards.findIndex(c=>c.id===e.blockId):-1;
+  const mod=e.blockId?modules.findIndex(x=>x.id===e.blockId):-1;
   if(mod>=0)modules[mod].badge=(modules[mod].badge?modules[mod].badge+'\n':'')+e.message;
  }
  let warnings:string[]=[];
  try{warnings=validateBoard(p,board);}catch{/* idem */}
- for(const w of warnings){const pin=/^GPIO (\d+):/.exec(w);if(pin)mark(Number(pin[1]),localize(w),'warning');}
+ for(const w of warnings){const pin=/^GPIO (\d+):/.exec(w);if(pin&&!onboard[Number(pin[1])])mark(Number(pin[1]),localize(w),'warning');}
  return {layout,modules,wires,badges,notes};
 }
 

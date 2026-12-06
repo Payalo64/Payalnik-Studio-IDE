@@ -57,6 +57,13 @@ describe('board view',()=>{
   expect(csv[0]).toBe('Net;Board pin;Module;Module pin');
   expect(csv).toContain('GPIO19;D19;HC-SR04 см;ECHO');
  });
+ it('treats the LCDWiki RGB LED as part of the board',()=>{
+  const p:Project={version:1,wires:[],blocks:[block('output','green',{pin:16}),block('output','relay',{pin:21})]};
+  const vm=boardViewModel(p,'lcdwiki-e32r40t',k=>k);
+  expect(vm.modules).toHaveLength(1);expect(vm.notes.some(n=>n.includes('GPIO 16')&&n.includes('RGB'))).toBe(true);
+  const l=boardLayout('lcdwiki-e32r40t');
+  expect(vm.badges.some(b=>l[b.side][b.row].gpio===16)).toBe(false);
+ });
  it('builds a view for every example',()=>{
   for(const e of examples){
    const vm=boardViewModel(e.project as Project,e.board as BoardId,k=>k);

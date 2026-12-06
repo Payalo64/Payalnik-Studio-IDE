@@ -1,4 +1,4 @@
-import {useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
+import {useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
 import {benchBoxes,boardViewSvg,type BoardViewModel} from './boardView';
 import {tr} from './i18n';
 
@@ -28,10 +28,14 @@ export function Bench3D({vm,selected,onPick}:{vm:BoardViewModel;selected:number;
  const [view,setView]=useState({x:52,z:-18,zoom:0});
  const drag=useRef<{x:number;y:number;vx:number;vz:number}|null>(null);
  const fit=view.zoom||Math.min(1,900/b.width,560/b.height);
- return <div className="bench" onPointerDown={e=>{if((e.target as Element).closest('[data-wire]'))return;drag.current={x:e.clientX,y:e.clientY,vx:view.x,vz:view.z};(e.currentTarget as Element).setPointerCapture(e.pointerId);}}
+ // The wheel zooms the bench and must not scroll the page too: React's wheel listener is passive.
+ const host=useRef<HTMLDivElement>(null),fitRef=useRef(fit);fitRef.current=fit;
+ useEffect(()=>{const el=host.current;if(!el)return;
+  const wheel=(e:WheelEvent)=>{e.preventDefault();setView(v=>({...v,zoom:Math.max(0.3,Math.min(2.5,(v.zoom||fitRef.current)*(e.deltaY<0?1.1:0.9)))}));};
+  el.addEventListener('wheel',wheel,{passive:false});return ()=>el.removeEventListener('wheel',wheel);},[]);
+ return <div className="bench" ref={host} onPointerDown={e=>{if((e.target as Element).closest('[data-wire]'))return;drag.current={x:e.clientX,y:e.clientY,vx:view.x,vz:view.z};(e.currentTarget as Element).setPointerCapture(e.pointerId);}}
   onPointerMove={e=>{const d=drag.current;if(d)setView(v=>({...v,x:Math.max(0,Math.min(75,d.vx-(e.clientY-d.y)*0.3)),z:d.vz+(e.clientX-d.x)*0.4}));}}
-  onPointerUp={()=>{drag.current=null;}}
-  onWheel={e=>setView(v=>({...v,zoom:Math.max(0.3,Math.min(2.5,(v.zoom||fit)*(e.deltaY<0?1.1:0.9)))}))}>
+  onPointerUp={()=>{drag.current=null;}}>
   <div className="bench-tools">
    <button onClick={()=>setView({x:0,z:0,zoom:0})}>{tr('Згори')}</button>
    <button onClick={()=>setView({x:52,z:-18,zoom:0})}>3D</button>
