@@ -3,7 +3,7 @@
 Independent visual embedded development environment.
 
 ## Initial scope
-Windows desktop, ESP32 and ESP32-S3, FBD editor, typed graph, C++ export, project persistence. LCDWiki 4-inch support requires board pinout validation.
+Windows desktop, ESP32 and ESP32-S3, FBD editor, typed graph, C++ export, project persistence. LCDWiki ESP32-32E display boards (E32R24P, E32R28T, E32R28T-1, E32R32P, E32R35T, E32R40T) follow the lcdwiki.com pin tables (src-tauri/firmware/display_boards.txt); they still need a check on real hardware.
 
 ## Architecture
 - React + TypeScript frontend; Tauri/Rust desktop shell planned.

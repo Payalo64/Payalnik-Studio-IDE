@@ -41,6 +41,7 @@ export const extraBlocks:Record<ExtraKind,Definition>={
  limit:{label:"LIMIT ±",arity:2,input:'number',output:'number',cpp:(a,b)=>`fmin(fabs(${b}),fmax(-fabs(${b}),${a}))`,evaluate:(x,y)=>{const a=Number(x),b=Number(y);return Math.min(Math.abs(b),Math.max(-Math.abs(b),a));}},
  adcPercent:{label:"ADC → %",arity:1,input:'number',output:'number',cpp:(a)=>`fmin(4095.0,fmax(0.0,${a}))*100.0/4095.0`,evaluate:(a)=>convertAnalog(Number(a),analogPresets.percent)},
  adcPercentInverse:{label:"ADC → % INV",arity:1,input:'number',output:'number',cpp:(a)=>`100.0-fmin(4095.0,fmax(0.0,${a}))*100.0/4095.0`,evaluate:(a)=>convertAnalog(Number(a),analogPresets.invertedPercent)},
+ // The calibration (raw → value endpoints) is per block: core.ts and simulator.ts handle it before the table.
  analogCalibrated:{label:"ADC CALIBRATED",arity:1,input:'number',output:'number',cpp:(a)=>a,evaluate:(a)=>Number(a)},
  scale:{label:"SCALE",arity:2,input:'number',output:'number',cpp:(a,b)=>`${a}*${b}`,evaluate:(x,y)=>{const a=Number(x),b=Number(y);return a*b;}},
 };

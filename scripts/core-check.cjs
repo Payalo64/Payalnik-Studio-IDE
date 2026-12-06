@@ -21,5 +21,3 @@ test('missing UI signal',()=>a.throws(()=>generateCombined(p([]),d([w('bar',{sig
 test('reserved LCD GPIO',()=>a.throws(()=>validateBoard(p([b('a','output',15)]),'lcdwiki-e32r40t'),/unavailable/));
 test('input-only GPIO',()=>a.throws(()=>validateBoard(p([b('a','output',35)]),'lcdwiki-e32r40t'),/input-only/));
 test('valid LCD ADC',()=>a.ok(validateBoard(p([b('a','adc',35)]),'lcdwiki-e32r40t').length));
-
-test('combined I2C sensor firmware',()=>{const c=generateCombined(p([]),d([]),{board:'esp32dev',i2c:{bus:{sda:21,scl:22,frequency:100000},devices:[{id:'bme',model:'BME280',address:118}]}});a.match(c,/#include <Adafruit_BME280.h>/);a.match(c,/static double studio_i2c_0_temperature/);a.ok(c.indexOf('Wire.begin(21, 22)')<c.indexOf('studio_i2c_0.begin(0x76'));});

@@ -1,6 +1,6 @@
 [package]
 name = "payalnik-studio"
-version = "0.7.2"
+version = "0.15.3"
 edition = "2021"
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -9,3 +9,8 @@ tauri = { version = "2", features = [] }
 serialport = { version = "4", default-features = false }
 tempfile = "3"
 serde = { version = "1", features = ["derive"] }
+# Native save/open windows for project files.
+rfd = "0.15"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(standalone)'] }

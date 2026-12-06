@@ -1,0 +1,28 @@
+name: Lockfiles
+# Resolves package-lock.json and Cargo.lock on a runner with registry access, so they can be
+# reviewed and committed. Runs when this file changes or on demand; it never commits by itself.
+on:
+  push:
+    paths: ['.github/workflows/lockfiles.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm install --package-lock-only --no-audit --no-fund
+      - run: cargo generate-lockfile --manifest-path src-tauri/Cargo.toml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lockfiles
+          path: |
+            package-lock.json
+            src-tauri/Cargo.lock
+          if-no-files-found: error

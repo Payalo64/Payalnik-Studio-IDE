@@ -12,10 +12,7 @@ describe('analog FBD integration',()=>{
  });
  it('generates bounded calibrated firmware expression',()=>{
   const code=generate(project);
-  expect(code).toContain('double v_calA = studio_finite');
-  expect(code).toContain('fmin(1.0,fmax(0.0,');
-  expect(code).toContain('(-20)');
-  expect(code).toContain('(80)');
+  expect(code).toContain('double v_calA = studio_finite((1.0 - fmin(1.0, fmax(0.0, (v_adcA - (100)) / 2000.0))) * (-20) + fmin(1.0, fmax(0.0, (v_adcA - (100)) / 2000.0)) * (80));');
  });
  it('rejects reversed raw endpoints',()=>{
   expect(()=>generate({...project,blocks:[adc,{...calibrated,calibration:{rawMin:200,rawMax:100,valueMin:0,valueMax:100}}]})).toThrow(/calibration/);

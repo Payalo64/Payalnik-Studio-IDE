@@ -1,5 +1,13 @@
 name: Prototype CI
-on: [push, pull_request, workflow_dispatch]
+# Branch pushes are covered by their pull request run; only main is built on push.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -11,23 +19,74 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --no-audit --no-fund
-      - name: Validate with retained diagnostics
-        shell: bash
-        run: |
-          set -o pipefail
-          mkdir -p ci-diagnostics
-          status=0
-          npm run test:core 2>&1 | tee ci-diagnostics/core.log || status=1
-          npm test 2>&1 | tee ci-diagnostics/tests.log || status=1
-          npm run build 2>&1 | tee ci-diagnostics/build.log || status=1
-          exit "$status"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: prototype-ci-diagnostics
-          path: ci-diagnostics/
-          retention-days: 7
+      - run: npm run test:core
+      - run: node scripts/debug-host-check.cjs
+      - run: node scripts/web-host-check.cjs
+      - run: node scripts/link-host-check.cjs
+      - run: node scripts/modbus-host-check.cjs
+      - run: npm test
+      - run: npm run build
       - uses: actions/upload-artifact@v4
         with:
           name: payalnik-studio-web-alpha
           path: dist/
+  fpga:
+    # Stage 7: examples as Verilog, their scenarios on Icarus, synthesis with Yosys for the Tang Nano boards.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: sudo apt-get update && sudo apt-get install -y iverilog yosys
+      - run: npm install --no-audit --no-fund
+      - run: npm run test:core
+      - run: node scripts/fpga-check.cjs --require-tools
+  fpga-pnr:
+    # The desktop build's toolchain end to end: the pinned OSS CAD Suite (same release and SHA-256
+    # as fpga_tools.rs), then Yosys → nextpnr-himbaechel → gowin_pack for both Tang Nano boards.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/cache@v4
+        id: suite
+        with:
+          path: oss-cad-suite
+          key: oss-cad-suite-linux-x64-20261025
+      - if: steps.suite.outputs.cache-hit != 'true'
+        run: |
+          curl -L --fail --silent --show-error -o suite.tgz https://github.com/YosysHQ/oss-cad-suite-build/releases/download/2026-10-25/oss-cad-suite-linux-x64-20261025.tgz
+          echo "4de9b4fe89a368f765aa7fc25b9f71ec9b337a54d76166eafd9e810da90f781e  suite.tgz" | sha256sum -c -
+          tar -xzf suite.tgz && rm suite.tgz
+      - run: npm install --no-audit --no-fund
+      - run: npm run test:core
+      - run: node scripts/fpga-check.cjs --pnr "$PWD/oss-cad-suite"
+      # Runs even when the place-and-route step fails, so both reports are in the log.
+      - if: success() || failure()
+        run: node scripts/fpga-cost.cjs --suite "$PWD/oss-cad-suite"
+
+  fpga-zynq:
+    # The open Zynq flow of the desktop build: the openXC7 image pinned by digest (same as
+    # fpga_tools.rs), Yosys → nextpnr-xilinx → Project X-Ray for a Zybo Z7-10 (xc7z010) and a
+    # PYNQ-Z2 (xc7z020). The chip databases take minutes to make, so they are cached.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/cache@v4
+        with:
+          path: xc7-chipdb
+          key: openxc7-chipdb-eced1cdd-xc7z010clg400-xc7z020clg400
+      - run: mkdir -p xc7-chipdb && docker pull regymm/openxc7@sha256:eced1cdd4727549f2d983328e0cf170fb6f6f67d87f19b2bf24365163368c70c
+      - run: npm install --no-audit --no-fund
+      - run: npm run test:core
+      - run: node scripts/fpga-check.cjs --openxc7 "$PWD/xc7-chipdb"
+      # Runs even when the place-and-route step fails, so both reports are in the log.
+      - if: success() || failure()
+        run: node scripts/fpga-cost.cjs --openxc7
+      - run: sudo chown -R "$(id -u)" xc7-chipdb

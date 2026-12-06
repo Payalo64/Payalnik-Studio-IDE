@@ -1,9 +1,14 @@
 name: Hardware FBD smoke
 on:
   pull_request:
+    paths: ['src/**', 'scripts/**', 'src-tauri/firmware/**', 'package.json', '.github/workflows/hardware.yml']
   push:
     branches: [main]
+    paths: ['src/**', 'scripts/**', 'src-tauri/firmware/**', 'package.json', '.github/workflows/hardware.yml']
   workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -13,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        board: [esp32dev, esp32-s3-devkitc-1, esp32-c3-devkitm-1, lcdwiki-e32r40t, nodemcuv2, nanoatmega328, uno, megaatmega2560]
+        board: [esp32dev, esp32-s3-devkitc-1, esp32-c3-devkitm-1, esp32-c3-supermini, lcdwiki-e32r24p, lcdwiki-e32r28t, lcdwiki-e32r28t-1, lcdwiki-e32r32p, lcdwiki-e32r35t, lcdwiki-e32r40t, nodemcuv2, d1_mini, esp01_1m, nanoatmega328, nanoatmega328new, nanoatmega168, uno, megaatmega2560, esp32-c6-devkitc-1, rpipico, rpipico2w, attiny85]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -24,14 +29,82 @@ jobs:
           python-version: '3.11'
       - run: npm install --no-audit --no-fund
       - run: npm run test:core
-      - run: pip install platformio==6.1.18
+      - run: pip install platformio==6.1.19
       - run: node scripts/hardware-smoke.cjs ${{ matrix.board }}
       - run: pio run -d build/hardware-smoke/${{ matrix.board }}
+      - run: for d in build/hardware-smoke/${{ matrix.board }}-blocks*; do [ -d "$d" ] || continue; pio run -d "$d" || exit 1; done
+      - run: if [ -d build/hardware-smoke/${{ matrix.board }}-debug ]; then pio run -d build/hardware-smoke/${{ matrix.board }}-debug; fi
+      - run: if [ -d build/hardware-smoke/${{ matrix.board }}-web ]; then pio run -d build/hardware-smoke/${{ matrix.board }}-web; fi
+      - run: if [ -d build/hardware-smoke/${{ matrix.board }}-ble ]; then pio run -d build/hardware-smoke/${{ matrix.board }}-ble; fi
+      - run: if [ -d build/hardware-smoke/${{ matrix.board }}-module ]; then pio run -d build/hardware-smoke/${{ matrix.board }}-module; fi
+      - run: for d in build/hardware-smoke/${{ matrix.board }}-example-*; do [ -d "$d" ] || continue; pio run -d "$d" || exit 1; done
+      # Uno examples: run their scenarios on the compiled firmware in the avr8js ATmega328P emulator.
+      - if: matrix.board == 'uno'
+        run: node scripts/avr-scenarios.cjs
+      - if: always() && matrix.board == 'uno'
+        uses: actions/upload-artifact@v4
+        with:
+          name: examples-firmware-uno
+          path: build/hardware-smoke/uno-example-*/.pio/build/target/firmware.hex
+          # The firmware sits under .pio, which upload-artifact v4 skips unless told otherwise.
+          include-hidden-files: true
+          if-no-files-found: ignore
+      - run: if [ -d build/hardware-smoke/${{ matrix.board }}-sensors ]; then pio run -d build/hardware-smoke/${{ matrix.board }}-sensors; fi
+      - run: for d in build/hardware-smoke/${{ matrix.board }}-peripherals*; do pio run -d "$d" || exit 1; done
+      - run: if [ -d build/hardware-smoke/${{ matrix.board }}-displays ]; then pio run -d build/hardware-smoke/${{ matrix.board }}-displays; fi
+      - run: for d in build/hardware-smoke/${{ matrix.board }}-i2c*; do [ -d "$d" ] || continue; pio run -d "$d" || exit 1; done
+      - run: if [ -d build/hardware-smoke/${{ matrix.board }}-spi ]; then pio run -d build/hardware-smoke/${{ matrix.board }}-spi; fi
+      - run: for d in build/hardware-smoke/${{ matrix.board }}-tft*; do [ -d "$d" ] || continue; pio run -d "$d" || exit 1; done
+      - run: for d in build/hardware-smoke/${{ matrix.board }}-link-*; do [ -d "$d" ] || continue; pio run -d "$d" || exit 1; done
+      - run: for d in build/hardware-smoke/${{ matrix.board }}-modbus-*; do [ -d "$d" ] || continue; pio run -d "$d" || exit 1; done
       - uses: actions/upload-artifact@v4
         with:
           name: firmware-smoke-${{ matrix.board }}
+          include-hidden-files: true
           path: |
             build/hardware-smoke/${{ matrix.board }}/.pio/build/target/firmware.bin
             build/hardware-smoke/${{ matrix.board }}/.pio/build/target/firmware.hex
             build/hardware-smoke/${{ matrix.board }}/.pio/build/target/firmware.elf
+            build/hardware-smoke/${{ matrix.board }}-sensors/.pio/build/target/firmware.bin
+            build/hardware-smoke/${{ matrix.board }}-sensors/.pio/build/target/firmware.hex
           if-no-files-found: error
+  # Arduino CLI path: ATtiny85 (ATTinyCore) and LGT8F328P (lgt8fx, no PlatformIO platform).
+  arduino-cli:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Uno checks the «Експорт INO» file through the real .ino preprocessor.
+          - board: uno
+            core: arduino:avr@1.8.6
+            url: ''
+          - board: attiny85
+            core: ATTinyCore:avr@1.5.2
+            url: http://drazzy.com/package_drazzy.com_index.json
+          - board: lgt8f328p
+            # lgt8fx uses the avr-gcc of the Arduino AVR core.
+            core: arduino:avr@1.8.6 lgt8fx:avr@2.0.7
+            url: https://raw.githubusercontent.com/dbuezas/lgt8fx/master/package_lgt8fx_index.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: npm run test:core
+      - uses: arduino/setup-arduino-cli@v2
+      - run: arduino-cli core update-index ${{ matrix.url && format('--additional-urls {0}', matrix.url) || '' }}
+      - run: arduino-cli core install ${{ matrix.core }} ${{ matrix.url && format('--additional-urls {0}', matrix.url) || '' }}
+      - run: node scripts/hardware-smoke.cjs ${{ matrix.board }}
+      - run: |
+          for d in build/hardware-smoke/${{ matrix.board }} build/hardware-smoke/${{ matrix.board }}-*; do
+            [ -d "$d/sketch" ] || continue
+            # Arduino CLI builds no lib_deps: projects that need libraries are PlatformIO-only.
+            [ "$(cat "$d/libs.txt")" = "0" ] || { echo "skip $d (libraries)"; continue; }
+            echo "::group::$d"
+            arduino-cli compile --fqbn "$(cat "$d/fqbn.txt")" --warnings default "$d/sketch" || exit 1
+            arduino-cli compile --fqbn "$(cat "$d/fqbn.txt")" --warnings default "$d/ino" || exit 1
+            echo "::endgroup::"
+          done

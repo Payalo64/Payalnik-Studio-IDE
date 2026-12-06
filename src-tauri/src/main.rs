@@ -1,4 +1,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 include!("device.rs");
 include!("dependencies.rs");
-fn main() { tauri::Builder::default().invoke_handler(tauri::generate_handler![list_ports,firmware_build,serial_read,dependency_action]).run(tauri::generate_context!()).expect("desktop runtime error"); }
+include!("tools.rs");
+include!("project_files.rs");
+include!("board_probe.rs");
+include!("fpga_tools.rs");
+include!("firmware_config.rs");
+include!("usb_drivers.rs");
+include!("usb.rs");
+include!("debug.rs");
+fn main() { tauri::Builder::default().invoke_handler(tauri::generate_handler![list_ports,firmware_build,firmware_artifact,serial_read,dependency_action,usb_adapters,open_driver_page,debug_open,debug_write,debug_read,debug_close,tools_status,install_arduino_cli,project_save,project_open,port_details,identify_board,fpga_tools_status,install_fpga_tools,fpga_build]).run(tauri::generate_context!()).expect("desktop runtime error"); }
