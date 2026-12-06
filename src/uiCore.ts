@@ -15,7 +15,7 @@ export function validateUI(p: UIProject){
  if(!p||p.version!==1||![p.width,p.height].every(v=>Number.isInteger(v)&&v>=64&&v<=2048)||!Array.isArray(p.screens)||!p.screens.length||p.screens.length>32)throw Error('Invalid UI project');
  if(p.panel!==undefined&&(typeof p.panel!=='object'||p.panel===null||Array.isArray(p.panel)||Object.keys(p.panel).some(k=>k!=='invert'&&k!=='bgr')||![p.panel.invert,p.panel.bgr].every(v=>v===undefined||typeof v==='boolean')))throw Error('Invalid UI project');
  const ids=new Set<string>();
- function id(v:string){if(typeof v!=='string'||!/^u[a-zA-Z0-9_]+$/.test(v)||isReservedUiId(v)||ids.has(v))throw Error('Invalid or duplicate ID');ids.add(v);}
+ function id(v:string){if(typeof v!=='string'||!/^u[a-zA-Z0-9_]+$/.test(v)||isReservedUiId(v)||ids.has(v))throw Error('Invalid or duplicate ID: '+String(v).slice(0,40));ids.add(v);}
  for(const s of p.screens){
   id(s.id);if(typeof s.name!=='string'||!Array.isArray(s.widgets)||s.widgets.length>256)throw Error('Invalid screen');
   for(const w of s.widgets){

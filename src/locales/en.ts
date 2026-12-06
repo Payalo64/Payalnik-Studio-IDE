@@ -72,6 +72,7 @@ export const EN:Record<string,string>={
  "{0} не має виходу, але з'єднаний з {1}":"{0} has no output but is connected to {1}",
  "{0} с":"{0} s",
  "{0} см":"{0} cm",
+ "{0} хв {1} с":"{0} min {1} s",
  "{0} → {1}: тип {2} не підходить до входу {3}":"{0} → {1}: type {2} does not fit input {3}",
  "{0}: вхід «{1}» не під'єднано":"{0}: input «{1}» is not connected",
  "{0}: немає входу «{1}»":"{0}: no input «{1}»",

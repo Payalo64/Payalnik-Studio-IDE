@@ -5,6 +5,8 @@
 import {boards,type BoardId} from './boards';
 import {tr} from './i18n';
 export type BoardGuess={chip:string;boards:string[];method:'usb'|'bootloader'|string;detail:string};
+/** Window event (detail: port name) when the build bar's port changes; the debug tab follows it. */
+export const PORT_CHOSEN='payalnik-port-chosen';
 export type PortInfo={name:string;vid:string|null;pid:string|null;product:string|null;guess:BoardGuess|null};
 const known=(id:string):id is BoardId=>Object.hasOwn(boards,id);
 /** Studio boards the guess points to (unknown ids dropped), most likely first. */

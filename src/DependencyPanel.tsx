@@ -9,13 +9,20 @@ export type ToolsStatus={arduino_cli:ToolInfo;pio:ToolInfo;tools_dir:string|null
 const cores=[{id:'avr',label:'Arduino AVR 1.8.6'},{id:'esp32',label:'Espressif ESP32 3.2.1'},{id:'esp8266',label:'ESP8266 3.1.2'},{id:'rp2040',label:'Raspberry Pi Pico (arduino-pico) 6.4.0'},{id:'attiny',label:'ATtiny85 (ATTinyCore) 1.5.2'},{id:'lgt8fx',label:'LGT8F328P (lgt8fx) 2.0.7'}];
 /** «arduino-cli Version: 1.5.1 Commit: … Date: …» → «1.5.1»; other tools keep their text. */
 export const shortVersion=(v:string)=>/\bv?(\d+\.\d+(?:\.\d+)?)\b/.exec(v)?.[1]??v;
+/** «2 хв 05 с» for a running step. */
+export const elapsed=(ms:number)=>{const s=Math.floor(ms/1000),m=Math.floor(s/60);return m?tr('{0} хв {1} с',m,String(s%60).padStart(2,'0')):tr('{0} с',s);};
+/** Fired after the tools list may have changed, so the build bar can switch compilers. */
+export const TOOLS_CHANGED='payalnik-tools-changed';
 const enabled=new Set(['adafruit-busio','neopixel','dfplayer','encoder','stepper','tft-espi']);
 export function DependencyPanel(){
  const [busy,setBusy]=useState(false),[log,setLog]=useState(''),[status,setStatus]=useState('');
  const desktop=isTauri();
  const [ask,confirmDialog]=useConfirm();
+ // Long steps (an ESP32 core is about a gigabyte) print nothing until they end: show the time spent.
+ const [since,setSince]=useState(0),[now,setNow]=useState(0);
+ useEffect(()=>{if(!busy)return;const t0=Date.now();setSince(t0);setNow(t0);const t=window.setInterval(()=>setNow(Date.now()),1000);return ()=>window.clearInterval(t);},[busy]);
  const [tools,setTools]=useState<ToolsStatus|null>(null);
- async function refresh(){if(!desktop)return;try{setTools(await invoke<ToolsStatus>('tools_status'));}catch(e){setStatus(errorMessage(e));}}
+ async function refresh(){if(!desktop)return;try{setTools(await invoke<ToolsStatus>('tools_status'));window.dispatchEvent(new Event(TOOLS_CHANGED));}catch(e){setStatus(errorMessage(e));}}
  useEffect(()=>{void refresh();},[]);
  async function installCli(){
   if(!desktop||busy||!await ask(tr('Завантажити Arduino CLI 1.5.1 з GitHub у папку інструментів студії? Права адміністратора не потрібні.'),tr('Завантажити')))return;
@@ -64,7 +71,7 @@ export function DependencyPanel(){
  {desktop&&tools&&!tools.pio.version&&<p><small>{tr('PlatformIO потрібен для дисплеїв LCDWiki, оновлення по Wi-Fi і проєктів із бібліотеками датчиків; решту плат студія збирає через Arduino CLI.')}</small></p>}
  {!desktop&&<p>{tr('Встановлення доступне лише у настільній версії.')}</p>}
  {noCli&&<p className="hint">{tr('Спочатку встановіть Arduino CLI: без нього ядра й бібліотеки не встановлюються.')}</p>}
- {status&&<p className="dep-status" role="status">{busy?'⏳ ':''}{status}</p>}
+ {status&&<p className="dep-status" role="status">{busy?'⏳ ':''}{status}{busy&&now-since>=5000?' · '+elapsed(now-since):''}</p>}
  <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
  {([['arduino_version','Arduino CLI'],['pio_version','PlatformIO'],['core_list',tr('Встановлені ядра')],['library_list',tr('Встановлені бібліотеки')],['core_index',tr('Оновити індекс ядер')],['library_index',tr('Оновити індекс бібліотек')]] as const).map(([op,label])=><button key={op} disabled={!desktop||busy||needs(op)} onClick={()=>action(op,undefined,label)}>{label}</button>)}
  </div><h3>Arduino Core</h3>{cores.map(c=><div key={c.id} style={{display:'flex',gap:12,alignItems:'center',marginBottom:8}}><span>{c.label}</span><button disabled={!desktop||busy||noCli} onClick={()=>action('core_install',c.id,c.label)}>{tr('Встановити')}</button></div>)}

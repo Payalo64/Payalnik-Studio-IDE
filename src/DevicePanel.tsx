@@ -10,7 +10,8 @@ import {boards,type BoardId} from './boards';
 import {useConfirm} from './ConfirmDialog';
 import {errorMessage} from './messages';
 import type {ToolsStatus} from './DependencyPanel';
-import {describeGuess,fitsBoard,guessedBoards,mismatchWarning,newPorts,portLabel,type BoardGuess,type PortInfo} from './boardDetect';
+import {TOOLS_CHANGED} from './DependencyPanel';
+import {describeGuess,fitsBoard,guessedBoards,mismatchWarning,newPorts,portLabel,PORT_CHOSEN,type BoardGuess,type PortInfo} from './boardDetect';
 type Artifact={name:string;size:number};
 /** Firmware bytes travel as a raw IPC buffer, not as a JSON array of numbers. */
 const artifactBytes=async(name:string)=>new Uint8Array(await invoke<ArrayBuffer>('firmware_artifact',{name}));
@@ -26,12 +27,16 @@ export function DevicePanel({board,project,getSketch,withDisplay=false,onBoard}:
  const [ask,confirmDialog]=useConfirm();
  const [backend,setBackend]=useState<'platformio'|'arduino-cli'>('platformio');
  // Without PlatformIO the studio builds with Arduino CLI when it is there (e.g. installed by the studio).
- useEffect(()=>{if(!isTauri())return;invoke<ToolsStatus>('tools_status').then(t=>{if(!t.pio.version&&t.arduino_cli.version)setBackend('arduino-cli');}).catch(()=>{});},[]);
+ // Pick the compiler that is installed; checked again when the Libraries tab installs a tool.
+ useEffect(()=>{if(!isTauri())return;
+  const check=()=>void invoke<ToolsStatus>('tools_status').then(t=>{if(!t.pio.version&&t.arduino_cli.version)setBackend('arduino-cli');else if(t.pio.version&&!t.arduino_cli.version)setBackend('platformio');}).catch(()=>{});
+  check();window.addEventListener(TOOLS_CHANGED,check);return ()=>window.removeEventListener(TOOLS_CHANGED,check);},[]);
  const cliOnly=boards[board].cliOnly===true;
  // Serial ports, polled every 2 s: a board plugged in gets selected, and its USB ids may already
  // tell what it is. «Визначити плату» asks the bootloader (the board restarts; nothing is written).
  const [found,setFound]=useState<Record<string,BoardGuess>>({});
  const [portInfo,setPortInfo]=useState<Record<string,PortInfo>>({});
+ useEffect(()=>{if(port&&port!==OTA_PORT)window.dispatchEvent(new CustomEvent(PORT_CHOSEN,{detail:port}));},[port]);
  const [detectInfo,setDetectInfo]=useState('');
  const known=useRef<string[]|null>(null);
  useEffect(()=>{
