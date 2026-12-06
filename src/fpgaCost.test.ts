@@ -6,7 +6,7 @@ import type {Project} from './core';
 
 describe('FPGA resource estimate',()=>{
  it('has a measured cost for every FPGA block on both vendors',()=>{
-  for(const v of ['gowin','xilinx'] as const){
+  for(const v of ['gowin','xilinx','ice40','ecp5'] as const){
    expect(FPGA_COST[v].base.ff).toBeGreaterThan(0);
    for(const k of fpgaKinds())expect(FPGA_COST[v].kinds[k]).toBeDefined();
   }

@@ -53,7 +53,7 @@ export function FpgaBuild({project,cfg,ready}:{project:Project;cfg:FpgaConfig;re
   {zynq&&<p className="hint">{tools?.docker?tr('Zynq збирається відкритим інструментарієм openXC7 у Docker ({0}); перше збирання для кристала будує його базу (кілька хвилин). Для прошивки потрібен ще OSS CAD Suite (openFPGALoader).',tools.docker):tr('Для Zynq потрібен Docker (Docker Desktop на Windows і macOS): у ньому працює відкритий інструментарій openXC7. Або зберіть архів у AMD Vivado скриптом build_vivado.tcl.')}</p>}
   {canBuild&&<p>
    <button disabled={!!busy||!ready} onClick={()=>void build(false)}>{tr('Зібрати')}</button>
-   <button disabled={!!busy||!ready||!canLoad} title={tr('Запис у SRAM: схема працює до вимкнення живлення')} onClick={()=>void build(true)}>{tr('Зібрати й прошити {0}',board.name)}</button>
+   <button disabled={!!busy||!ready||!canLoad} title={board.flash?tr('Запис у флеш-пам\'ять: схема лишається після вимкнення живлення'):tr('Запис у SRAM: схема працює до вимкнення живлення')} onClick={()=>void build(true)}>{tr('Зібрати й прошити {0}',board.name)}</button>
   </p>}
   {status&&<p role="status">{status}</p>}
   {report&&<table className="fpga-report"><tbody>

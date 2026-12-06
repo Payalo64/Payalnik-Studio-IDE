@@ -21,11 +21,17 @@ fn oss_cad_archive(os: &str, arch: &str) -> Option<SuiteArchive> {
 fn oss_cad_url(file: &str) -> String { format!("https://github.com/YosysHQ/oss-cad-suite-build/releases/download/{}/{}", OSS_CAD_RELEASE, file) }
 
 /// FPGA boards: (device, family, openFPGALoader board, clock MHz). Mirrors fpga.ts. Zynq boards
-/// have family "zynq7" and build with openXC7 in Docker.
+/// have family "zynq7" and build with openXC7 in Docker. On Lattice the device is nextpnr's part
+/// flag (up5k, 12k…); the package is the board's (sg48 for iCEBreaker, CABGA381 for ULX3S).
 fn fpga_board(id: &str) -> Option<(&'static str, &'static str, &'static str, u32)> {
  match id {
   "tangnano9k" => Some(("GW1NR-LV9QN88PC6/I5", "GW1N-9C", "tangnano9k", 27)),
   "tangnano20k" => Some(("GW2AR-LV18QN88C8/I7", "GW2A-18C", "tangnano20k", 27)),
+  "icebreaker" => Some(("up5k", "ice40", "ice40_generic", 12)),
+  "ulx3s_12f" => Some(("12k", "ecp5", "ulx3s", 25)),
+  "ulx3s_25f" => Some(("25k", "ecp5", "ulx3s", 25)),
+  "ulx3s_45f" => Some(("45k", "ecp5", "ulx3s", 25)),
+  "ulx3s_85f" => Some(("85k", "ecp5", "ulx3s", 25)),
   "arty_z7_10" => Some(("xc7z010clg400-1", "zynq7", "arty_z7_10", 125)),
   "arty_z7_20" => Some(("xc7z020clg400-1", "zynq7", "arty_z7_20", 125)),
   "pynq_z2" => Some(("xc7z020clg400-1", "zynq7", "pynq_z2", 125)),
@@ -145,27 +151,38 @@ async fn install_fpga_tools() -> Result<String, String> {
  }).await.map_err(|e| e.to_string())?
 }
 
-/// The files the page may send: exactly the generated design (.cst for Gowin, .xdc for Zynq).
-fn check_fpga_files(files: &[(String, String)], zynq: bool) -> Result<(), String> {
- let names = ["payalnik_logic.v", "payalnik_top.v", if zynq { "payalnik.xdc" } else { "payalnik.cst" }];
+/// The constraints file of a family (fpgaConstraints in fpga.ts).
+fn constraints_file(family: &str) -> &'static str {
+ match family { "zynq7" => "payalnik.xdc", "ice40" => "payalnik.pcf", "ecp5" => "payalnik.lpf", _ => "payalnik.cst" }
+}
+/// The files the page may send: exactly the generated design and the family's constraints.
+fn check_fpga_files(files: &[(String, String)], family: &str) -> Result<(), String> {
+ let names = ["payalnik_logic.v", "payalnik_top.v", constraints_file(family)];
  if files.len() != names.len() || names.iter().any(|n| files.iter().filter(|(f, _)| f == n).count() != 1) { return Err("Invalid FPGA files".into()); }
  if files.iter().any(|(_, d)| d.len() > 4_000_000) { return Err("Invalid FPGA files".into()); }
  Ok(())
 }
-/// The toolchain steps for a Gowin board: (tool, arguments), run in the design folder.
-fn fpga_steps(board: &str, load: bool) -> Result<Vec<(&'static str, Vec<String>)>, String> {
+/// The open-flow steps for a Gowin or Lattice board: (tool, arguments), run in the design folder,
+/// and the bitstream they make. The same as fpgaOpenSteps in fpga.ts.
+fn fpga_steps(board: &str, load: bool) -> Result<(Vec<(&'static str, Vec<String>)>, &'static str), String> {
  let t = fpga_target(board, None)?;
- if t.family == "zynq7" { return Err("Unknown FPGA board".into()); }
- let (device, family, mhz) = (t.device.as_str(), t.family, t.mhz);
+ let (device, family, mhz) = (t.device.as_str(), t.family, t.mhz.to_string());
  let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
- let mut steps = vec![
-  ("yosys", s(&["-q", "-l", "yosys.log", "-p", "read_verilog payalnik_logic.v payalnik_top.v; synth_gowin -top payalnik_top -json payalnik.json; tee -o stat.txt stat"])),
-  ("nextpnr-himbaechel", vec!["--json".into(), "payalnik.json".into(), "--write".into(), "payalnik_pnr.json".into(), "--device".into(), device.into(),
-   "--vopt".into(), format!("family={}", family), "--vopt".into(), "cst=payalnik.cst".into(), "--freq".into(), mhz.to_string(), "--report".into(), "report.json".into()]),
-  ("gowin_pack", s(&["-d", family, "-o", "payalnik.fs", "payalnik_pnr.json"])),
- ];
- if load { let mut a = t.load.clone(); a.push("payalnik.fs".into()); steps.push(("openFPGALoader", a)); }
- Ok(steps)
+ let yosys = |synth: &str| ("yosys", s(&["-q", "-l", "yosys.log", "-p", &format!("read_verilog payalnik_logic.v payalnik_top.v; {} -top payalnik_top -json payalnik.json; tee -o stat.txt stat", synth)]));
+ let (mut steps, bit) = match family {
+  "ice40" => (vec![yosys("synth_ice40 -dsp"),
+   ("nextpnr-ice40", s(&[&format!("--{}", device), "--package", "sg48", "--json", "payalnik.json", "--pcf", "payalnik.pcf", "--asc", "payalnik.asc", "--freq", &mhz, "--report", "report.json"])),
+   ("icepack", s(&["payalnik.asc", "payalnik.bin"]))], "payalnik.bin"),
+  "ecp5" => (vec![yosys("synth_ecp5"),
+   ("nextpnr-ecp5", s(&[&format!("--{}", device), "--package", "CABGA381", "--json", "payalnik.json", "--lpf", "payalnik.lpf", "--textcfg", "payalnik.config", "--freq", &mhz, "--report", "report.json"])),
+   ("ecppack", s(&["--compress", "payalnik.config", "payalnik.bit"]))], "payalnik.bit"),
+  "GW1N-9C" | "GW2A-18C" => (vec![yosys("synth_gowin"),
+   ("nextpnr-himbaechel", s(&["--json", "payalnik.json", "--write", "payalnik_pnr.json", "--device", device, "--vopt", &format!("family={}", family), "--vopt", "cst=payalnik.cst", "--freq", &mhz, "--report", "report.json"])),
+   ("gowin_pack", s(&["-d", family, "-o", "payalnik.fs", "payalnik_pnr.json"]))], "payalnik.fs"),
+  _ => return Err("Unknown FPGA board".into()),
+ };
+ if load { let mut a = t.load.clone(); a.push(bit.into()); steps.push(("openFPGALoader", a)); }
+ Ok((steps, bit))
 }
 
 #[cfg_attr(not(standalone), derive(serde::Serialize))]
@@ -180,7 +197,7 @@ async fn fpga_build(board: String, files: Vec<(String, String)>, load: bool, cus
  tauri::async_runtime::spawn_blocking(move || {
   let target = fpga_target(&board, custom.as_ref())?;
   let zynq = target.family == "zynq7";
-  check_fpga_files(&files, zynq)?;
+  check_fpga_files(&files, target.family)?;
   let _guard = if load { Some(device_lock()?) } else { None };
   let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
   for (name, data) in &files { std::fs::write(dir.path().join(name), data).map_err(|e| e.to_string())?; }
@@ -199,7 +216,8 @@ async fn fpga_build(board: String, files: Vec<(String, String)>, load: bool, cus
    if !out.status.success() || !dir.path().join("payalnik.bit").is_file() { return fail(log, "openXC7", report, "log"); }
    (report, "log", "payalnik.bit")
   } else {
-   for (tool, args) in fpga_steps(&board, false)? {
+   let (steps, bit) = fpga_steps(&board, false)?;
+   for (tool, args) in steps {
     let path = suite_tool(tool).ok_or("FPGA tools not installed")?;
     let out = suite_command(&path)?.args(&args).current_dir(dir.path()).output().map_err(|e| format!("{}: {}", tool, e))?;
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
@@ -209,7 +227,8 @@ async fn fpga_build(board: String, files: Vec<(String, String)>, load: bool, cus
      return fail(log, tool, std::fs::read_to_string(dir.path().join("report.json")).ok(), "json");
     }
    }
-   (std::fs::read_to_string(dir.path().join("report.json")).ok(), "json", "payalnik.fs")
+   if !dir.path().join(bit).is_file() { return fail(log, "nextpnr", std::fs::read_to_string(dir.path().join("report.json")).ok(), "json"); }
+   (std::fs::read_to_string(dir.path().join("report.json")).ok(), "json", bit)
   };
   if load {
    let path = suite_tool("openFPGALoader").ok_or("FPGA tools not installed")?;
@@ -244,17 +263,36 @@ mod fpga_tools_tests {
  #[test]
  fn builds_only_the_generated_design_for_known_boards() {
   let f = |n: &str| (n.to_string(), "x".to_string());
-  assert!(check_fpga_files(&[f("payalnik_logic.v"), f("payalnik_top.v"), f("payalnik.cst")], false).is_ok());
-  assert!(check_fpga_files(&[f("payalnik_logic.v"), f("payalnik_top.v"), f("payalnik.xdc")], true).is_ok());
-  assert!(check_fpga_files(&[f("payalnik_logic.v"), f("payalnik_top.v"), f("payalnik.xdc")], false).is_err());
-  assert!(check_fpga_files(&[f("payalnik_logic.v"), f("payalnik_top.v")], false).is_err());
-  assert!(check_fpga_files(&[f("payalnik_logic.v"), f("payalnik_top.v"), f("../evil.cst")], false).is_err());
-  assert!(check_fpga_files(&[f("payalnik_logic.v"), f("payalnik_logic.v"), f("payalnik.cst")], false).is_err());
-  let steps = fpga_steps("tangnano9k", true).unwrap();
+  assert!(check_fpga_files(&[f("payalnik_logic.v"), f("payalnik_top.v"), f("payalnik.cst")], "GW1N-9C").is_ok());
+  assert!(check_fpga_files(&[f("payalnik_logic.v"), f("payalnik_top.v"), f("payalnik.xdc")], "zynq7").is_ok());
+  assert!(check_fpga_files(&[f("payalnik_logic.v"), f("payalnik_top.v"), f("payalnik.pcf")], "ice40").is_ok());
+  assert!(check_fpga_files(&[f("payalnik_logic.v"), f("payalnik_top.v"), f("payalnik.lpf")], "ecp5").is_ok());
+  assert!(check_fpga_files(&[f("payalnik_logic.v"), f("payalnik_top.v"), f("payalnik.xdc")], "GW1N-9C").is_err());
+  assert!(check_fpga_files(&[f("payalnik_logic.v"), f("payalnik_top.v")], "GW1N-9C").is_err());
+  assert!(check_fpga_files(&[f("payalnik_logic.v"), f("payalnik_top.v"), f("../evil.cst")], "GW1N-9C").is_err());
+  assert!(check_fpga_files(&[f("payalnik_logic.v"), f("payalnik_logic.v"), f("payalnik.cst")], "GW1N-9C").is_err());
+  let (steps, bit) = fpga_steps("tangnano9k", true).unwrap();
+  assert_eq!(bit, "payalnik.fs");
   assert_eq!(steps.iter().map(|s| s.0).collect::<Vec<_>>(), vec!["yosys", "nextpnr-himbaechel", "gowin_pack", "openFPGALoader"]);
   assert!(steps[1].1.join(" ").contains("--device GW1NR-LV9QN88PC6/I5 --vopt family=GW1N-9C --vopt cst=payalnik.cst --freq 27 --report report.json"));
   assert_eq!(steps[3].1, vec!["-b", "tangnano9k", "payalnik.fs"]);
-  assert_eq!(fpga_steps("tangnano20k", false).unwrap().len(), 3);
+  assert_eq!(fpga_steps("tangnano20k", false).unwrap().0.len(), 3);
+  // Lattice: the same commands as fpgaOpenSteps (fpga.test.ts checks the other side).
+  let (ice, bit) = fpga_steps("icebreaker", true).unwrap();
+  assert_eq!(bit, "payalnik.bin");
+  assert_eq!(ice.iter().map(|s| format!("{} {}", s.0, s.1.join(" "))).collect::<Vec<_>>(), vec![
+   "yosys -q -l yosys.log -p read_verilog payalnik_logic.v payalnik_top.v; synth_ice40 -dsp -top payalnik_top -json payalnik.json; tee -o stat.txt stat",
+   "nextpnr-ice40 --up5k --package sg48 --json payalnik.json --pcf payalnik.pcf --asc payalnik.asc --freq 12 --report report.json",
+   "icepack payalnik.asc payalnik.bin",
+   "openFPGALoader -b ice40_generic payalnik.bin"]);
+  let (ecp, bit) = fpga_steps("ulx3s_85f", true).unwrap();
+  assert_eq!(bit, "payalnik.bit");
+  assert_eq!(ecp.iter().map(|s| format!("{} {}", s.0, s.1.join(" "))).collect::<Vec<_>>(), vec![
+   "yosys -q -l yosys.log -p read_verilog payalnik_logic.v payalnik_top.v; synth_ecp5 -top payalnik_top -json payalnik.json; tee -o stat.txt stat",
+   "nextpnr-ecp5 --85k --package CABGA381 --json payalnik.json --lpf payalnik.lpf --textcfg payalnik.config --freq 25 --report report.json",
+   "ecppack --compress payalnik.config payalnik.bit",
+   "openFPGALoader -b ulx3s payalnik.bit"]);
+  assert_eq!(fpga_steps("ulx3s_12f", false).unwrap().0[1].1[0], "--12k");
   assert!(fpga_steps("tangnano9k; rm", false).is_err());
   assert!(fpga_steps("pynq_z2", false).is_err());
  }
