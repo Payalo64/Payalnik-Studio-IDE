@@ -34,6 +34,7 @@ jobs:
       - run: pio run -d build/hardware-smoke/${{ matrix.board }}
       - run: for d in build/hardware-smoke/${{ matrix.board }}-blocks*; do [ -d "$d" ] || continue; pio run -d "$d" || exit 1; done
       - run: if [ -d build/hardware-smoke/${{ matrix.board }}-debug ]; then pio run -d build/hardware-smoke/${{ matrix.board }}-debug; fi
+      - run: if [ -d build/hardware-smoke/${{ matrix.board }}-tester ]; then pio run -d build/hardware-smoke/${{ matrix.board }}-tester; fi
       - run: if [ -d build/hardware-smoke/${{ matrix.board }}-web ]; then pio run -d build/hardware-smoke/${{ matrix.board }}-web; fi
       - run: if [ -d build/hardware-smoke/${{ matrix.board }}-ble ]; then pio run -d build/hardware-smoke/${{ matrix.board }}-ble; fi
       - run: if [ -d build/hardware-smoke/${{ matrix.board }}-module ]; then pio run -d build/hardware-smoke/${{ matrix.board }}-module; fi

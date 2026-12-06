@@ -10,6 +10,7 @@ const {sensorDependencies,addLibDeps}=require('./sensor-deps.cjs');
 const {inoSketch}=require('../build/core-check/inoExport');
 const {BLE_BOARDS}=require('../build/core-check/ble');
 const {exampleModule}=require('../build/core-check/customModules');
+const {testerSketch,testerSupported}=require('../build/core-check/boardTester');
 const id=process.argv[2];
 if(!Object.hasOwn(boards,id))throw Error('Unknown board');
 const board=boards[id],used=new Set();
@@ -66,6 +67,8 @@ function write(name,code,count){
  fs.writeFileSync(path.join(dir,'fqbn.txt'),targets[id].fqbn+'\n');
  console.log(name,count+' FBD blocks',dir);
 }
+// The board tester (Обладнання → Тестер плати) is a stand-alone sketch: it must build on every board with a serial port.
+if(testerSupported(id))write(id+'-tester',testerSketch(id),0);
 // Live-debugging runtime on top of the full block set (not on ATtiny85 or the 1 KB-RAM ATmega168).
 if(!board.limited&&id!=='nanoatmega168'){
  const project=mainProject(chunks[0],true);
