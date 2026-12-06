@@ -9,6 +9,7 @@
 - **Electrical check:** the 6-pin microSD module wants 5 V on a 3.3 V board; an LCD I²C backpack pulls SDA/SCL up to 5 V on a 3.3 V board; an RC522 on a Nano hangs on the USB chip's ~50 mA 3V3; servo currents named per model.
 - **Calculators** tab: LED resistor (E12/E24/E96, colour bands), voltage divider (and picking R1/R2), linear regulator heat, battery runtime with sleep and self-discharge, LED-strip supply with wire drop, battery pack S×P with BMS and charger, resistor colour bands both ways, SMD resistor codes (EIA-96 too), capacitor codes with voltage and tolerance letters, E6–E96 series, an I²C address reference of 47 modules, stepper driver Vref, gears, servo-arm torque, wheel speed.
 - **I²C panel:** the address list tells how to move a module's address.
+- **Board tester** (hardware tab): a stand-alone test firmware, flashed from the studio. Every two seconds it reads each free pin with the pull-up, the pull-down and without pulls and says what holds it (free, held HIGH, held LOW — a short, a pressed button, a load), shows the ADC values and the I²C devices found with the modules they may be; any pin can blink to find it with an LED or a meter. Serial/USB pins and the I²C bus are left alone. Built on every board in CI.
 
 ## 0.16.0 — 2026-12-06
 
