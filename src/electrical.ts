@@ -14,7 +14,7 @@ import {tr} from './i18n';
  * their own supply. Estimates are typical module currents, not measurements; each issue names the
  * pins it is about, so the board view can mark them.
  */
-export type ElectricalCode='adc2Wifi'|'echo5v'|'ws2812Level'|'max7219Level'|'rc522Level'|'servoSupply'|'stripSupply'|'railBudget';
+export type ElectricalCode='adc2Wifi'|'echo5v'|'ws2812Level'|'max7219Level'|'rc522Level'|'servoSupply'|'stripSupply'|'railBudget'|'sdSupply'|'i2cPullup5v'|'rail3v3';
 export type ElectricalIssue={code:ElectricalCode;level:'error'|'warning';message:string;pins:number[];blockId?:string};
 
 /** ADC2 channels: the Wi-Fi driver owns ADC2, so analogRead on them fails while Wi-Fi runs. */
@@ -49,7 +49,7 @@ function draw(b:Block,boardV:number):{mA:number;rail:'logic'|'5v'}|null{
  const logic=(mA:number)=>({mA,rail:'logic' as const}),five=(mA:number)=>({mA,rail:boardV===5?'logic' as const:'5v' as const});
  switch(b.kind){
   case 'rfid':return logic(30);
-  case 'sdlog':return logic(100);
+  case 'sdlog':return five(100); // the common 6-pin module regulates 5 V down to 3.3 V itself
   case 'tm1637':return logic(30);
   case 'hx711':case 'pir':case 'encoder':case 'joystick':case 'hc165':return logic(2);
   case 'hc595':return logic(5);
@@ -84,9 +84,18 @@ export function electricalIssues(project:Project,id:BoardId):ElectricalIssue[]{
    out.push({code:'rc522Level',level:'warning',pins:lines,blockId:b.id,message:tr('RC522 — модуль на 3,3 В: живлення лише від 3V3, а лінії SDA/CS, RST, SCK і MOSI від 5-вольтової плати — через перетворювач рівня або дільники.')});
   }
  }
+ // microSD: the common 6-pin module (AMS1117 + 74LVC125) needs 5 V on VCC; from 3V3 the card is underfed.
+ const sd=p.blocks.find(b=>b.kind==='sdlog');
+ if(sd&&v<5)out.push({code:'sdSupply',level:'warning',pins:pinsOf(sd).map(x=>x.pin),blockId:sd.id,message:tr('Модуль microSD зі стабілізатором (6 пінів, AMS1117) живіть від 5V/VIN, а не від 3V3 — інакше картці бракує напруги. Модуль без стабілізатора — навпаки, лише від 3V3.')});
+ // I²C backpacks for character LCDs run from 5 V and pull SDA/SCL up to 5 V.
+ const lcd=(p.i2c?.devices??[]).filter(d=>d.model==='LCD1602'||d.model==='LCD2004');
+ if(lcd.length&&v<5&&p.i2c)out.push({code:'i2cPullup5v',level:'warning',pins:[p.i2c.bus.sda,p.i2c.bus.scl],message:tr('{0} з I²C-перехідником (PCF8574) живиться від 5 В і підтягує SDA/SCL до 5 В: для плати на 3,3 В поставте перетворювач рівня або замініть підтяжки на 4,7 кОм до 3V3.',lcd.map(d=>d.model).join(', '))});
+ // 3.3 V modules on a 5 V board hang on its small 3V3 pin: on a Nano that is the USB chip's ~50 mA.
+ const rf=p.blocks.find(b=>b.kind==='rfid');
+ if(rf&&v===5&&id.startsWith('nano'))out.push({code:'rail3v3',level:'warning',pins:[],blockId:rf.id,message:tr('RC522 живиться від 3V3, а вивід 3V3 у Nano дає лише близько 50 мА (від мікросхеми USB), а RC522 при передаванні бере до 100 мА: поставте окремий стабілізатор 3,3 В (наприклад, AMS1117-3.3 від 5V).')});
  // Supply: servos and long strips need their own; the rest is summed per supply pin.
  const servos=p.blocks.filter(b=>b.kind==='servo');
- if(servos.length)out.push({code:'servoSupply',level:'warning',pins:servos.flatMap(s=>pinsOf(s).map(x=>x.pin)),blockId:servos[0].id,message:tr('Сервоприводи ({0} шт.) у момент руху беруть до 1 А кожен: живіть їх від окремого джерела 5 В, GND з\'єднайте з платою.',servos.length)});
+ if(servos.length)out.push({code:'servoSupply',level:'warning',pins:servos.flatMap(s=>pinsOf(s).map(x=>x.pin)),blockId:servos[0].id,message:tr('Сервоприводи ({0} шт.) на старті й під навантаженням беруть сотні мА (SG90 у заклиненні — до ~650 мА, MG996R — понад 1 А): живіть їх від окремого джерела 5 В, GND з\'єднайте з платою.',servos.length)});
  let stripMa=0;const strips=p.blocks.filter(b=>b.kind==='ws2812');
  for(const s of strips)stripMa+=Math.max(1,Math.round(Number(s.number)||1))*60;
  if(stripMa>400)out.push({code:'stripSupply',level:'warning',pins:strips.flatMap(s=>pinsOf(s).map(x=>x.pin)),blockId:strips[0].id,message:tr('Стрічки WS2812 на повній яскравості білим беруть до {0} мА: понад ~400 мА живіть їх від окремого джерела 5 В, GND спільний.',stripMa)});
