@@ -130,7 +130,7 @@ function linkCheck(){
  check(JSON.stringify(rs)===JSON.stringify(want),'receive: '+JSON.stringify(rs));
  check(expSent.every(v=>sent.has(v)),'send: '+[...sent].join(', '));
  check(txBytes>0&&txBytes%9===0&&tx.length===txBytes/9,'every sent frame valid ('+tx.length+' frames)');
- check(tx.length>=12,'repeats every 100 ms');
+ check(tx.length>=8,'repeats every 100 ms ('+tx.length+' frames in 0.73 s)');
  return fail;
 }
 console.log(designs+' FPGA designs, '+scenarios+' scenarios'+(iverilog?'':' (generated only: no iverilog)')+', '+failures+' failures');
