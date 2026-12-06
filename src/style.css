@@ -153,3 +153,10 @@ footer{position:relative}.footer-resize{position:sticky;top:-12px;margin:-12px -
 .seg{display:inline-flex;gap:0;margin:10px 0 6px;border:1px solid var(--border2);border-radius:8px;overflow:hidden}.seg button{border:0;border-radius:0;background:none}.seg button.active{background:var(--accent);color:#fff}
 .bv-info{min-height:1.4em;margin:6px 0;font-weight:600}.bv-note{margin:4px 0;color:var(--warn)}
 .board-view{overflow:auto;border-radius:10px}.board-view svg{display:block;max-width:none}.board-view .bv-wire{cursor:pointer}.board-view .bv-badge{cursor:help}
+.bench{position:relative;height:600px;overflow:hidden;border-radius:10px;background:#0b0f14;perspective:1600px;cursor:grab;touch-action:none}.bench:active{cursor:grabbing}
+.bench-tools{position:absolute;left:10px;top:10px;z-index:5;display:flex;gap:8px;align-items:center;color:var(--muted);font-size:12px}
+.bench-scene{position:absolute;left:50%;top:52%;transform-style:preserve-3d;transition:transform .08s linear}
+.bench-mat{position:absolute;inset:-40px;background:#12171e radial-gradient(#2b3440 1.1px,transparent 1.2px) 0 0/16px 16px;border-radius:14px}
+.bench-drawing{position:absolute;left:0;top:0}.bench-drawing svg{display:block}.bench-drawing .bv-wire{cursor:pointer}
+.bench-box{position:absolute;transform-style:preserve-3d;pointer-events:none}.bench-face{position:absolute;backface-visibility:visible}
+.bench-lid{display:flex;align-items:center;justify-content:center;border-radius:3px}.bench-chip{font:700 12px system-ui;color:#495057}
