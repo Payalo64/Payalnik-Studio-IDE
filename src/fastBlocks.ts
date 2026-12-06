@@ -94,9 +94,12 @@ export function fastVerilog(b:B,a:string,bb:string,v:string,id:string):{decl:str
     "  wire signed [31:0] "+v+" = gate_"+id+" ? $signed(nn_"+id+" * 32'd"+Math.round(1000/b.interval!)+") : q_"+id+";"],
    seq:["    pr_"+id+" <= "+a+";","    if (gate_"+id+") begin n_"+id+" <= 32'd0; st_"+id+" <= ms; q_"+id+" <= "+v+"; end else n_"+id+" <= nn_"+id+";"]};
   case 'pwmGen':return {
-   decl:["  localparam integer P_"+id+" = CLK_HZ / "+b.number+" > 1 ? CLK_HZ / "+b.number+" : 2;","  reg [31:0] c_"+id+" = 32'd0;"],
-   comb:["  wire signed [31:0] d_"+id+" = ("+a+" < 0) ? 32'sd0 : ("+a+" > 100) ? 32'sd100 : "+a+";",
-    "  wire [63:0] thr_"+id+" = ({32'd0, d_"+id+"} * P_"+id+") / 100;","  wire "+v+" = {32'd0, c_"+id+"} < thr_"+id+";"],
+   // The threshold (duty × period / 100) is a table of the 101 duties worked out by the synthesiser:
+   // a multiplier and a divider in logic would take hundreds of LUTs.
+   decl:["  localparam integer P_"+id+" = CLK_HZ / "+b.number+" > 1 ? CLK_HZ / "+b.number+" : 2;","  reg [31:0] c_"+id+" = 32'd0;","  reg [31:0] thr_"+id+";"],
+   comb:["  wire [6:0] d_"+id+" = ("+a+" < 0) ? 7'd0 : ("+a+" > 100) ? 7'd100 : "+a+"[6:0];",
+    "  always @* case (d_"+id+")",...Array.from({length:101},(_,d)=>"    7'd"+d+": thr_"+id+" = (64'd"+d+" * P_"+id+") / 64'd100;"),"    default: thr_"+id+" = P_"+id+";","  endcase",
+    "  wire "+v+" = c_"+id+" < thr_"+id+";"],
    seq:["    if (!pause) c_"+id+" <= (c_"+id+" + 32'd1 >= P_"+id+") ? 32'd0 : c_"+id+" + 32'd1;"]};
   case 'pulseGen':return {
    decl:["  localparam [63:0] PP_"+id+" = "+ticks(b.interval!)+" > 0 ? "+ticks(b.interval!)+" : 64'd1;","  localparam [63:0] PW_"+id+" = "+ticks(b.number!)+";",
