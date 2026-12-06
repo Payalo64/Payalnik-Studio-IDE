@@ -9,6 +9,7 @@ Second test on the same two boards with 0.15.4: debugging over USB works on the 
 - **Debug tab:** ports named like in the build bar; warns before flashing a board that does not match the chip found by «Визначити плату»; the measurements are titled as coming from the board, not virtual.
 - **Libraries tab:** installed cores are marked with their version («✓ встановлено 3.2.1», button «Перевстановити»).
 - **Build bar:** results of the last build are cleared when the board changes; a port that Windows calls «USB Serial Device» is named by its vendor («ESP32 USB»); the recent projects list no longer widens the header.
+- **Build panel height:** drag the top edge of the bottom panel (or use the arrow keys on it) to give the scheme more room; the height is kept. On windows lower than 900 px it starts lower than before.
 
 ## 0.15.4 — 2026-12-06
 
