@@ -20,6 +20,26 @@ export function DependencyPanel(){
   catch(e){setStatus(tr('Помилка'));setLog(errorMessage(e));}
   finally{setBusy(false);void refresh();}
  }
+ const [offline,setOffline]=useState<{archive:string;what:string;folder:string;present:boolean}[]|null>(null);
+ async function offlineStatus(){if(!desktop)return;try{setOffline(await invoke('offline_status'));}catch(e){setStatus(errorMessage(e));}}
+ /** Installs every core and every library the studio can install, so builds then work offline. */
+ async function prepareOffline(){
+  if(!desktop||busy||!window.confirm(tr('Встановити всі ядра й бібліотеки, з якими працює студія? Це кілька гігабайт і може тривати довго.')))return;
+  setBusy(true);setLog('');let out='';
+  const steps:[string,string|null,string][]=[['core_index',null,tr('Оновити індекс ядер')],['library_index',null,tr('Оновити індекс бібліотек')],...cores.map(c=>['core_install',c.id,c.label] as [string,string,string]),...[...enabled].map(id=>['library_install',id,id] as [string,string,string])];
+  try{for(const [op,id,label] of steps){setStatus(tr('Виконується: ')+label);const r=await invoke<{success:boolean;log:string}>('dependency_action',{action:op,id});out+='$ '+label+'\n'+r.log.slice(-2000)+'\n';setLog(out);if(!r.success){setStatus(tr('Помилка виконання'));return;}}
+   setStatus(tr('Готово: ядра й бібліотеки встановлені, збирання працює без інтернету.'));}
+  catch(e){setStatus(tr('Помилка'));setLog(out+errorMessage(e));}
+  finally{setBusy(false);void offlineStatus();}
+ }
+ async function offlinePack(op:'offline_export'|'offline_import'){
+  if(!desktop||busy)return;
+  setBusy(true);setStatus(op==='offline_export'?tr('Пакування… (може тривати кілька хвилин)'):tr('Розпакування… (може тривати кілька хвилин)'));setLog('');
+  try{const r=await invoke<string|string[]|null>(op);if(r===null){setStatus('');return;}setStatus(op==='offline_export'?tr('Пакет збережено: перенесіть цю папку на комп\'ютер без інтернету і там натисніть «Імпортувати пакет».'):tr('Пакет розпаковано.'));setLog(Array.isArray(r)?r.join('\n'):r);}
+  catch(e){setStatus(tr('Помилка'));setLog(errorMessage(e));}
+  finally{setBusy(false);void offlineStatus();}
+ }
+ useEffect(()=>{void offlineStatus();},[]);
  async function action(op:string,id?:string,label?:string){
   if(!desktop||busy)return;
   if(op.endsWith('_install')&&!window.confirm(tr('Встановити ')+label+tr(' у локальне середовище Arduino CLI? Можливе оновлення залежностей.')))return;
@@ -40,6 +60,10 @@ export function DependencyPanel(){
  {([['arduino_version','Arduino CLI'],['pio_version','PlatformIO'],['core_list',tr('Встановлені ядра')],['library_list',tr('Встановлені бібліотеки')],['core_index',tr('Оновити індекс ядер')],['library_index',tr('Оновити індекс бібліотек')]] as const).map(([op,label])=><button key={op} disabled={!desktop||busy} onClick={()=>action(op,undefined,label)}>{label}</button>)}
  </div><h3>Arduino Core</h3>{cores.map(c=><div key={c.id} style={{display:'flex',gap:12,alignItems:'center',marginBottom:8}}><span>{c.label}</span><button disabled={!desktop||busy} onClick={()=>action('core_install',c.id,c.label)}>{tr('Встановити')}</button></div>)}
  <h3>{tr('Каталог бібліотек')}</h3><table><thead><tr><th>{tr('Назва')}</th><th>{tr('Версія')}</th><th>{tr('Категорія')}</th><th>{tr('Дія')}</th></tr></thead><tbody>{libraryCatalog.map(l=><tr key={l.id}><td>{l.name}</td><td>{l.referenceVersion}</td><td>{l.category}</td><td><button disabled={!desktop||busy||!enabled.has(l.id)} onClick={()=>action('library_install',l.id,l.name+' '+l.referenceVersion)}>{enabled.has(l.id)?tr('Встановити'):tr('Перевірка сумісності')}</button></td></tr>)}</tbody></table>
+ {desktop&&<><h3>{tr('Робота без інтернету')}</h3>
+  <p className="hint">{tr('Підготуйте інструменти на комп\'ютері з інтернетом і перенесіть їх пакетом: Arduino CLI з ядрами, бібліотеки, папку інструментів студії (OSS CAD Suite для ПЛІС) і пакети PlatformIO. Пакет працює лише на такій самій системі (Windows x64 → Windows x64).')}</p>
+  <p><button disabled={busy} onClick={()=>void prepareOffline()}>{tr('Встановити все для роботи без інтернету')}</button> <button disabled={busy||!offline?.some(x=>x.present)} onClick={()=>void offlinePack('offline_export')}>{tr('Експортувати пакет…')}</button> <button disabled={busy} onClick={()=>void offlinePack('offline_import')}>{tr('Імпортувати пакет…')}</button></p>
+  {offline&&<table className="tools-status"><tbody>{offline.map(x=><tr key={x.archive}><td>{({'arduino-data.tgz':tr('Ядра й інструменти Arduino CLI'),'arduino-libraries.tgz':tr('Бібліотеки Arduino'),'studio-tools.tgz':tr('Папка інструментів студії'),'platformio.tgz':tr('Пакети PlatformIO')} as Record<string,string>)[x.archive]??x.what}</td><td>{x.present?'✓':'—'}</td><td><small>{x.folder}</small></td></tr>)}</tbody></table>}</>}
  <p role="status">{status}</p><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{log}</pre>
  </div>;
 }

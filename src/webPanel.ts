@@ -179,6 +179,7 @@ export function webPanelCpp(web:WebPanel,vars:Variable[],secrets:WebSecrets,outp
  const ota=web.ota===true;
  const includes=[...(ota?['#include <ArduinoOTA.h>']:[]),'#if defined(ESP32)','#include <WiFi.h>','#include <WebServer.h>','#include <ESPmDNS.h>','typedef WebServer StudioWebServer;','#else','#include <ESP8266WiFi.h>','#include <ESP8266WebServer.h>','#include <ESP8266mDNS.h>','typedef ESP8266WebServer StudioWebServer;','#endif'];
  const globals=[
+  ...(ota?OTA_ROLLBACK_GLOBALS:[]),
   WEB_AUTH_CPP,
   'static const char STUDIO_PAGE[] PROGMEM = R"STUDIO_PAGE('+page+')STUDIO_PAGE";',
   'static StudioWebServer studio_web(80);',
@@ -242,9 +243,26 @@ export function webPanelCpp(web:WebPanel,vars:Variable[],secrets:WebSecrets,outp
    '    ArduinoOTA.setHostname('+cstr(web.hostname)+');','    ArduinoOTA.setPassword('+cstr(secrets.otaPassword??'')+');',
    // The loop stops while the update is written: switch every output off first.
    '    ArduinoOTA.onStart([]() {'+outputs.map(o=>o.pwm?' studio_pwm('+o.pin+', 0);':' digitalWrite('+o.pin+', LOW);').join('')+' });',
-   '    ArduinoOTA.begin(); studio_ota = true;','  }','  if (studio_ota) ArduinoOTA.handle();']:[]),
+   '    ArduinoOTA.begin(); studio_ota = true;','  }','  if (studio_ota) ArduinoOTA.handle();',
+   ...OTA_ROLLBACK_LOOP]:[]),
  ];
  return {includes,globals,setup,loop};
 }
+
+/**
+ * ESP32 rollback after a Wi-Fi update. The new firmware boots «pending verify» (verifyRollbackLater
+ * keeps the core from accepting it at once); it is accepted after 20 s on the network with the
+ * panel running, and if it cannot reach the network within 2 minutes it is rejected and the board
+ * reboots into the previous firmware. A crash or watchdog reset before that rolls back too (the
+ * bootloader does it). Firmware flashed over USB is not pending and is never touched. Needs the
+ * core's rollback support (CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE); without it nothing changes.
+ */
+export const OTA_ROLLBACK_GLOBALS=['#if defined(ESP32) && defined(CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE)','#include <esp_ota_ops.h>','#define STUDIO_OTA_ROLLBACK 1',
+ 'extern "C" bool verifyRollbackLater() { return true; }','static bool studio_ota_checked = false;','#endif'];
+export const OTA_ROLLBACK_LOOP=['#ifdef STUDIO_OTA_ROLLBACK','  if (!studio_ota_checked) {',
+ '    esp_ota_img_states_t st;',
+ '    if (esp_ota_get_state_partition(esp_ota_get_running_partition(), &st) != ESP_OK || st != ESP_OTA_IMG_PENDING_VERIFY) studio_ota_checked = true;',
+ '    else if (studio_ota && millis() >= 20000UL) { esp_ota_mark_app_valid_cancel_rollback(); studio_ota_checked = true; }',
+ '    else if (!studio_ota && millis() >= 120000UL) esp_ota_mark_app_invalid_rollback_and_reboot();','  }','#endif'];
 
 const PAGE_CSS='body{font:15px system-ui,sans-serif;margin:0;background:#f3f5f8;color:#1d2733}main{max-width:720px;margin:auto;padding:12px}h1{font-size:20px}.card{background:#fff;border:1px solid #d3dae3;border-radius:10px;padding:12px;margin:8px 0}.row{display:flex;justify-content:space-between;align-items:center;gap:8px}button{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid #1f8f87;background:#1f8f87;color:#fff}button.off{background:#fff;color:#1f8f87}input[type=range]{width:100%}input[type=password]{font:inherit;padding:8px;width:100%;box-sizing:border-box}.val{font:600 22px ui-monospace,monospace}.muted{color:#66768a;font-size:13px}.err{color:#c0392b}canvas{width:100%;height:160px}select{font:inherit}';
