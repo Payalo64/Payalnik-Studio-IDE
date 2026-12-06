@@ -166,9 +166,9 @@ footer{position:relative}.footer-resize{position:sticky;top:-12px;margin:-12px -
 .calc-list h4{margin:12px 0 4px;font-size:.8em;text-transform:uppercase;opacity:.6}
 .calc-list button{display:block;width:100%;text-align:left;margin:2px 0;padding:6px 8px;border-radius:6px}
 .calc-list button.active{background:#1971c2;color:#fff;border-color:#1971c2}
-.calc-body{flex:1;overflow:auto;padding:16px 24px}
+.calc-body{display:block;flex:1;min-height:0;overflow:auto;padding:16px 24px}
 .calc-body h3{margin-top:0}
-.calc-in{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-end;margin-bottom:12px}
+.calc-in{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-end;align-content:flex-start;margin-bottom:12px}
 .calc-field{display:flex;flex-direction:column;gap:3px;font-size:.85em}
 .calc-field span{display:flex;align-items:center;gap:4px}
 .calc-field input{width:110px}
@@ -186,7 +186,7 @@ footer{position:relative}.footer-resize{position:sticky;top:-12px;margin:-12px -
 .calc-pack{display:block;margin-top:8px;max-width:100%}
 .i2c-help{font-size:.85em;opacity:.85;margin:4px 0}
 /* «Тестер плати» */
-.tester{margin:24px 0;max-width:1100px}
+.tester{display:block;flex:none;min-height:0;margin:24px 0;max-width:1100px}
 .tester-msg{white-space:pre-wrap;font-size:.85em;max-height:160px;overflow:auto;background:rgba(0,0,0,.05);padding:6px 8px;border-radius:6px}
 .tester-i2c{margin:8px 0;display:flex;flex-wrap:wrap;gap:6px 14px}
 .tester-table{border-collapse:collapse;font-size:.88em}
