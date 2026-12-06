@@ -82,5 +82,5 @@ jobs:
       - run: mkdir -p xc7-chipdb && docker pull regymm/openxc7@sha256:eced1cdd4727549f2d983328e0cf170fb6f6f67d87f19b2bf24365163368c70c
       - run: npm install --no-audit --no-fund
       - run: npm run test:core
-      - run: node scripts/fpga-check.cjs --openxc7 "$PWD/xc7-chipdb"
+      - run: XC_DEBUG=1 node scripts/fpga-check.cjs --openxc7 "$PWD/xc7-chipdb"
       - run: sudo chown -R "$(id -u)" xc7-chipdb
