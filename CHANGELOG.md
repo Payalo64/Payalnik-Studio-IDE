@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.15.6 — 2026-12-06
+
+Third test on the same boards with 0.15.5: debugging the ESP32-C6 through its own USB works (20 snapshots per second); the two-way ESP-NOW link was checked on the scope, the C6 receiving back the number it sent.
+
+- **Live build log:** the window could not listen to desktop events (Tauri 2 needs the `core:event` permission), so the live log stayed empty in 0.15.4 and 0.15.5. Fixed; the stored log also leaves out the remaining tool command lines.
+- **Compile, then flash:** with a port chosen, «Компілювати» builds with the same USB settings as «Прошити», so an ESP32-C3/C6/S3 flashed through its own USB is not rebuilt from scratch afterwards.
+- **Debug measurements:** the accuracy note names the board polling period instead of the simulation step.
+
 ## 0.15.5 — 2026-12-06
 
 Second test on the same two boards with 0.15.4: debugging over USB works on the ESP32 (CH340) at 20 snapshots per second, with live values on the scheme and forcing of BOOL and NUM blocks; a repeat build took about 20 s instead of 60 s.

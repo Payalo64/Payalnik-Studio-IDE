@@ -48,7 +48,7 @@ async fn list_ports() -> Result<Vec<String>, String> {
  tauri::async_runtime::spawn_blocking(|| serialport::available_ports().map(|p|p.into_iter().map(|v|v.port_name).collect()).map_err(|e|e.to_string())).await.map_err(|e|e.to_string())?
 }
 #[tauri::command]
-async fn firmware_build(app: tauri::AppHandle, board: String, code: String, port: Option<String>, display: Option<bool>, backend: Option<String>, export_artifacts:Option<bool>, ota_host:Option<String>, ota_password:Option<String>) -> Result<FirmwareResult,String> {
+async fn firmware_build(app: tauri::AppHandle, board: String, code: String, port: Option<String>, display: Option<bool>, backend: Option<String>, export_artifacts:Option<bool>, ota_host:Option<String>, ota_password:Option<String>, build_for_port:Option<String>) -> Result<FirmwareResult,String> {
  tauri::async_runtime::spawn_blocking(move || {
   let _guard=device_lock()?;
   // Every tool line goes to the window as it appears («build-log» event), not only at the end.
@@ -62,6 +62,12 @@ async fn firmware_build(app: tauri::AppHandle, board: String, code: String, port
   if let Some(ref name)=port {
    let found=serialport::available_ports().map_err(|e|e.to_string())?.into_iter().find(|p|&p.port_name==name).ok_or("Selected serial port unavailable")?;
    if let serialport::SerialPortType::UsbPort(u)=found.port_type{port_vid=Some(u.vid);}
+  } else if let Some(ref name)=build_for_port {
+   // «Компілювати» with a port chosen: build as «Прошити» would, so the flash after it reuses the
+   // build instead of starting over with other USB settings. A missing port just builds plainly.
+   if let Some(found)=serialport::available_ports().ok().and_then(|l|l.into_iter().find(|p|&p.port_name==name)){
+    if let serialport::SerialPortType::UsbPort(u)=found.port_type{port_vid=Some(u.vid);}
+   }
   }
   // Flashed through the chip's own USB: Serial (and the debug link) must use that USB too.
   let usb_cdc=native_usb_cdc(fqbn,port_vid);
