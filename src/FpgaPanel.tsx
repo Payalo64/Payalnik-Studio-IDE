@@ -1,7 +1,8 @@
 import type {Project} from './core';
 import {fpgaEstimate,type FpgaEstimate} from './fpgaCost';
-import {FPGA_DEBOUNCE_MS,ZYNQ_PARTS,boardOf,fpgaClockDiv,fpgaLogicHz,fpgaAutoPins,fpgaBoards,fpgaFiles,fpgaUnsupported,type FpgaBoardId,type FpgaConfig,type FpgaCustom,type ZynqPart} from './fpga';
+import {FPGA_DEBOUNCE_MS,ZYNQ_PARTS,boardOf,fpgaIo,fpgaClockDiv,fpgaLogicHz,fpgaAutoPins,fpgaBoards,fpgaFiles,fpgaUnsupported,type FpgaBoardId,type FpgaConfig,type FpgaCustom,type ZynqPart} from './fpga';
 import {expandMacros} from './macros';
+import {isLinkKind} from './link';
 import {zipStore} from './zip';
 import {FpgaBuild} from './FpgaBuild';
 import {tr} from './i18n';
@@ -13,8 +14,10 @@ function saveBlob(blob:Blob,name:string){const u=URL.createObjectURL(blob);const
 export function FpgaPanel({project,fileName,label,onChange,onFocus}:{project:Project;fileName:string;label:(id:string)=>string;onChange:(c:FpgaConfig|undefined)=>void;onFocus:(id:string)=>void}){
  const cfg=project.fpga;
  const unsupported=fpgaUnsupported(project);
- let io:{id:string;kind:string}[]=[];
- try{io=expandMacros(project).blocks.filter(b=>b.kind==='input'||b.kind==='output').map(b=>({id:b.id,kind:b.kind}));}catch{io=[];}
+ let io:{id:string;kind:string;link:boolean}[]=[];
+ try{io=fpgaIo(expandMacros(project)).map(x=>({id:x.key,kind:x.dir==='in'?'input':'output',link:x.link}));}catch{io=[];}
+ const link=project.link,hasLink=io.some(x=>x.link);
+ const ioName=(b:{id:string;link:boolean})=>b.link?(b.id==='link_rx'?tr('ЗВ\'ЯЗОК: RX ПЛІС ← TX плати'):tr('ЗВ\'ЯЗОК: TX ПЛІС → RX плати')):label(b.id);
  let problem='',warnings:string[]=[];
  if(cfg&&!unsupported.length){try{warnings=fpgaFiles(project,cfg).warnings;}catch(e){problem=errorMessage(e);}}
  const board=cfg?boardOf(cfg):undefined;
@@ -34,7 +37,7 @@ export function FpgaPanel({project,fileName,label,onChange,onFocus}:{project:Pro
   <h2>{tr('FPGA (етап 7, попередня версія)')}</h2>
   <p className="hint">{tr('Та сама схема як Verilog для ПЛІС Gowin (Tang Nano) або програмованої логіки Xilinx Zynq-7010/7020: усі блоки працюють паралельно, BOOL — провід, NUM — ціле число зі знаком (32 біти), час — лічильник мілісекунд від кварцу. Входи проходять синхронізацію та антидребезк.')}</p>
   <label><input type="checkbox" checked={!!cfg} onChange={e=>enable(e.target.checked)}/> {tr('Збирати для FPGA')}</label>
-  {unsupported.length>0&&<div className="hint bad"><p>{tr('Цих блоків на FPGA поки немає:')}</p><ul>{unsupported.map(b=><li key={b.id}><button className="link-button" onClick={()=>onFocus(b.id.split('_')[0])}>{label(b.id)}</button></li>)}</ul></div>}
+  {unsupported.length>0&&<div className="hint bad"><p>{unsupported.some(b=>isLinkKind(b.kind))?tr('Блоки «ЗВ\'ЯЗОК» працюють на FPGA лише через UART: виберіть UART на вкладці «Зв\'язок». Цих блоків на FPGA поки немає:'):tr('Цих блоків на FPGA поки немає:')}</p><ul>{unsupported.map(b=><li key={b.id}><button className="link-button" onClick={()=>onFocus(b.id.split('_')[0])}>{label(b.id)}</button></li>)}</ul></div>}
   {cfg&&board&&<>
    <div className="fpga-row">
     <label>{tr('Плата')} <select value={cfg.board} onChange={e=>{const id=e.target.value as FpgaBoardId,c:FpgaConfig={...cfg,board:id,pins:{},custom:id==='zynq_custom'?custom:undefined};onChange({...c,pins:fpgaAutoPins(project,c)});}}><optgroup label="Gowin">{ids.filter(id=>fpgaBoards[id].vendor==='gowin').map(id=><option key={id} value={id}>{fpgaBoards[id].name}</option>)}</optgroup><optgroup label="Xilinx Zynq-7000">{ids.filter(id=>fpgaBoards[id].vendor==='xilinx').map(id=><option key={id} value={id}>{tr(fpgaBoards[id].name)}</option>)}</optgroup></select></label>
@@ -51,11 +54,12 @@ export function FpgaPanel({project,fileName,label,onChange,onFocus}:{project:Pro
    <p className="hint">{board.device} · {board.luts} LUT{board.vendor==='xilinx'?'6':'4'} · {tr('кварц')} {board.clockHz/1e6} {tr('МГц, пін')} {board.clockPin||'—'}{fpgaClockDiv(board)>1&&<> · {tr('логіка на {0} МГц (кварц / {1})',fpgaLogicHz(board)/1e6,fpgaClockDiv(board))}</>}</p>
    {board.vendor==='xilinx'&&<p className="hint">{tr('Zynq: схема займає лише програмовану логіку (PL), процесор не використовується. Завантаження через JTAG; перемичку режиму завантаження поставте на JTAG. Піни роз’ємів (Pmod тощо) можна вписати вручну — звірте їх зі схемою плати.')}</p>}
    <table className="fpga-pins"><thead><tr><th>{tr('Блок')}</th><th>{tr('Пін ПЛІС')}</th><th title={tr('Без антидребезку: для частотоміра, енкодера й інших швидких сигналів')}>{tr('Швидкий')}</th></tr></thead><tbody>
-    {io.map(b=><tr key={b.id}><td>{label(b.id)}</td><td>{board.freePins?<><input list={'fpga-pins-'+b.kind} value={String(cfg.pins[b.id]??'')} placeholder="R14" maxLength={4} style={{width:70}} onChange={e=>onChange({...cfg,pins:{...cfg.pins,[b.id]:e.target.value.toUpperCase().trim()}})}/>{(()=>{const r=board.pins.find(x=>x.pin===cfg.pins[b.id]);return r?<small> {r.name}</small>:null;})()}</>:<select value={cfg.pins[b.id]??''} onChange={e=>onChange({...cfg,pins:{...cfg.pins,[b.id]:Number(e.target.value)}})}>
+    {io.map(b=><tr key={b.id}><td>{ioName(b)}</td><td>{board.freePins?<><input list={'fpga-pins-'+b.kind} value={String(cfg.pins[b.id]??'')} placeholder="R14" maxLength={4} style={{width:70}} onChange={e=>onChange({...cfg,pins:{...cfg.pins,[b.id]:e.target.value.toUpperCase().trim()}})}/>{(()=>{const r=board.pins.find(x=>x.pin===cfg.pins[b.id]);return r?<small> {r.name}</small>:null;})()}</>:<select value={cfg.pins[b.id]??''} onChange={e=>onChange({...cfg,pins:{...cfg.pins,[b.id]:Number(e.target.value)}})}>
      <option value="">—</option>
-     {board.pins.filter(x=>b.kind==='input'?x.kind!=='led':x.kind!=='button').map(x=><option key={x.pin} value={x.pin}>{tr(x.name)}{x.kind==='io'?'':' · '+x.pin}{x.activeLow?' · '+tr('активний 0'):''}</option>)}
-    </select>}</td><td>{b.kind==='input'&&<input type="checkbox" aria-label={tr('Швидкий')} checked={cfg.fast?.includes(b.id)??false} onChange={e=>{const rest=(cfg.fast??[]).filter(x=>x!==b.id);onChange({...cfg,fast:e.target.checked?[...rest,b.id]:rest.length?rest:undefined});}}/>}</td></tr>)}
+     {board.pins.filter(x=>b.link?x.kind==='io':b.kind==='input'?x.kind!=='led':x.kind!=='button').map(x=><option key={x.pin} value={x.pin}>{tr(x.name)}{x.kind==='io'?'':' · '+x.pin}{x.activeLow?' · '+tr('активний 0'):''}</option>)}
+    </select>}</td><td>{b.kind==='input'&&!b.link&&<input type="checkbox" aria-label={tr('Швидкий')} checked={cfg.fast?.includes(b.id)??false} onChange={e=>{const rest=(cfg.fast??[]).filter(x=>x!==b.id);onChange({...cfg,fast:e.target.checked?[...rest,b.id]:rest.length?rest:undefined});}}/>}</td></tr>)}
    </tbody></table>
+   {hasLink&&link?.uart&&<p className="hint">{tr('Зв\'язок із платою (ESP32 тощо): UART {0} бод, мережа {1}, ті самі блоки «ЗВ\'ЯЗОК» і канали. З\'єднайте TX плати з RX ПЛІС, TX ПЛІС з RX плати і спільну землю; рівні 3,3 В. Числа на ПЛІС цілі: дробова частина прийнятого числа відкидається.',link.uart.baud,link.network)}</p>}
    {board.freePins&&(['input','output'] as const).map(k=><datalist key={k} id={'fpga-pins-'+k}>{board.pins.filter(x=>k==='input'?x.kind!=='led':x.kind!=='button').map(x=><option key={String(x.pin)} value={String(x.pin)}>{x.name}</option>)}</datalist>)}
    {est&&<details className="fpga-usage" open={!est.fits||est.use.lut>0.7}>
     <summary>{tr('Оцінка ресурсів')}: {est.total.lut} LUT · {est.total.ff} {tr('регістрів')}{est.total.dsp?' · '+est.total.dsp+' DSP':''} — <span className={est.fits?(est.use.lut>0.85?'warn':'ok'):'bad'}>{pct(Math.max(est.use.lut,est.use.ff))} {tr('плати')}</span></summary>

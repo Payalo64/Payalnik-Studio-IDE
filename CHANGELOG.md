@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **ESP32 + FPGA hybrid (stage 7).** The FPGA joins the boards' UART link as one more board: the same «ЗВ'ЯЗОК ◂ / ▸» blocks, channels and frames, so an ESP32 keeps Wi-Fi, the web panel and the screen and exchanges numbers with the fast logic on the FPGA. Works with any board that has the UART link, not only ESP32.
+  - **On the FPGA:** a UART receiver and transmitter (8N1, the link's baud), frame check (network, CRC-8), float32 → integer (fraction dropped, saturating) and integer → nearest float32; senders repeat every period and on a change, as the boards do. The FPGA tab adds RX and TX pins (plain I/O only; RX pulled up) and the wiring note.
+  - **Checked in CI:** on Icarus, bit by bit at 115200 baud: frames from a board (bad CRC, other network and a stray byte ignored; fractions, ±3·10⁹ and 2²⁴+1 converted) and the frames the FPGA sends, parsed by the boards' own rules. The design is also placed and routed for both Tang Nano boards, and its cost is in the resource table.
+  - **Not yet:** SPI (faster, ESP32 only) — UART came first because every board already speaks it.
 - **FPGA: resource estimate per block.** The FPGA tab shows LUTs, flip-flops and multipliers of the scheme against the board before any synthesis, with the heaviest blocks first (a macro is one row); when the scheme probably does not fit, it says so and each row jumps to its block on the canvas.
   - **Where the numbers come from:** a per-block table measured with the desktop build's own Yosys (OSS CAD Suite for Gowin, openXC7 for Zynq). CI re-measures every block kind and fails when the table is off by more than 20 %, and checks the estimate against place and route of the Tang Nano examples (within 50 %).
 - **FPGA: ШІМ-ГЕНЕРАТОР is 2.3× smaller on Gowin and 85× on Zynq.** Its threshold (duty × period / 100) is now a table worked out by the synthesiser instead of a multiplier and a divider in logic (Gowin 615 → 269 LUTs; Zynq 7442 LUTs and 2 DSP → 87 LUTs).

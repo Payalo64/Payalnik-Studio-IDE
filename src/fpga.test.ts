@@ -164,3 +164,45 @@ describe('FPGA on Xilinx Zynq-7010/7020',()=>{
   expect(parseNextpnrLog('nothing')).toBeNull();
  });
 });
+
+describe('ESP32 + FPGA hybrid: the UART link',()=>{
+ const link={transport:'uart' as const,network:7,uart:{tx:1,rx:3,baud:115200 as const}};
+ const p:Project={version:1,link,blocks:[b('r','linkRecv',{number:3}),b('al','linkAlive',{number:3,interval:150}),b('one','number',{number:1}),b('sum','add'),b('s','linkSend',{number:5,interval:100}),b('o','output')],
+  wires:[{source:'r',target:'sum',port:'a'},{source:'one',target:'sum',port:'b'},{source:'sum',target:'s',port:'a'},{source:'al',target:'o',port:'a'}]};
+ it('adds link_rx / link_tx and the blocks over the engine',()=>{
+  const v=verilogLogic(p);
+  expect(v).toContain('  input wire link_rx');
+  expect(v).toContain('  output wire link_tx');
+  expect(v).toContain('localparam integer LK_BAUD = 115200;');
+  expect(v).toContain("wire signed [31:0] v_r = lrv_3;");
+  expect(v).toContain("wire v_al = lrs_3 && (ms - lrt_3) < 32'd150;");
+  expect(v).toContain("(ms - ls_t_s) >= 32'd50");
+  expect(v).toContain("lk_fnet == 8'd7");
+  expect(v.indexOf('reg signed [31:0] lrv_3')).toBeLessThan(v.indexOf('wire signed [31:0] v_r'));
+  expect(fpgaUnsupported(p)).toEqual([]);
+ });
+ it('needs UART: ESP-NOW is radio',()=>{
+  const radio={...p,link:{transport:'espnow' as const,network:1,wifiChannel:1}};
+  expect(fpgaUnsupported(radio).map(x=>x.id)).toEqual(['r','al','s']);
+  expect(()=>verilogLogic(radio)).toThrow();
+  expect(localize('FPGA link needs the UART transport')).toContain('UART');
+ });
+ it('puts RX and TX on plain I/O pins with a pull-up on RX',()=>{
+  const cfg:FpgaConfig={board:'tangnano9k',pins:{}};
+  const pins=fpgaAutoPins(p,cfg);
+  expect(pins).toEqual({link_rx:17,link_tx:18,o:10});
+  const c={...cfg,pins};
+  expect(fpgaCst(p,c)).toContain('IO_LOC "pin_link_rx" 17;\nIO_PORT "pin_link_rx" IO_TYPE=LVCMOS33 PULL_MODE=UP;');
+  expect(verilogTop(p,c)).toContain('.link_rx(pin_link_rx)');
+  expect(verilogTop(p,c)).toContain('assign pin_link_tx = q_link_tx;');
+  expect(()=>validateFpgaPins(p,{...c,pins:{...pins,link_rx:3}})).toThrow('FPGA pin does not fit the block: link_rx');
+  expect(localize('FPGA pin does not fit the block: link_rx')).toContain('RX');
+  const z:FpgaConfig={board:'pynq_z2',pins:{o:'R14',link_rx:'Y18',link_tx:'Y19'}};
+  expect(fpgaXdc(p,z)).toContain('set_property PULLUP true [get_ports pin_link_rx]');
+  expect(()=>verilogLogic({...p,blocks:[...p.blocks,b('link_tx','input')]})).toThrow('Block name reserved on FPGA: link_tx');
+ });
+ it('runs scenario testbenches with the link idle',()=>{
+  const tb=verilogTestbench(p,{name:'idle',steps:[{op:'wait',ms:10},{op:'expect',block:'o',value:false}]});
+  expect(tb).toContain(".link_rx(1'b1)");
+ });
+});
