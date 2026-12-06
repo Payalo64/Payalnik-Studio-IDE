@@ -53,4 +53,16 @@ describe('electrical checks',()=>{
   expect(issues.find(i=>/ADC2/.test(i.message))?.level).toBe('error');
   expect(issues.filter(i=>/дільник/.test(i.message))).toHaveLength(1);
  });
+ it('knows the supply quirks of common modules',()=>{
+  // The 6-pin microSD module wants 5 V on a 3.3 V board; on a 5 V board it is fine.
+  const sd=project([block('sdlog','sd',{pins:{cs:5},interval:1000})]);
+  expect(codes(sd,'esp32dev')).toContain('sdSupply');expect(codes(sd,'uno')).not.toContain('sdSupply');
+  // An I²C LCD backpack pulls the bus up to 5 V: a warning on the ESP32 bus pins.
+  const lcd=project([],{i2c:{bus:{sda:21,scl:22,frequency:100000},devices:[{id:'lcd',model:'LCD1602',address:0x27}]}});
+  expect(electricalIssues(lcd,'esp32dev').find(i=>i.code==='i2cPullup5v')?.pins).toEqual([21,22]);
+  expect(codes(lcd,'uno')).not.toContain('i2cPullup5v');
+  // RC522 on a Nano hangs on the USB chip's 3V3.
+  const rf=project([block('rfid','rf',{pins:{cs:10,rst:9}})]);
+  expect(codes(rf,'nanoatmega328')).toContain('rail3v3');expect(codes(rf,'uno')).not.toContain('rail3v3');
+ });
 });

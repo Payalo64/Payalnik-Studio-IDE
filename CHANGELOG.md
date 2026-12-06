@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.17.0 — 2026-12-06
+
+**Boards and modules as they are, more electrical checks, calculators.** Pin orders, supply notes and bench formulas checked against the module pages of [olerast.com/tools](https://olerast.com/tools) and the Espressif user guides.
+
+- **Modules drawn as the real breakouts** in the board view and the 3D bench: HC-SR04, SG90, the 3-pin DHT module, KY-001 DS18B20, KY-040, RC522, Catalex microSD, TM1637, MAX7219, SSD1306, LCD 16×2 backpack, 4×4 keypad, joystick, PIR, HX711, ULN2003, DFPlayer, 74HC595/165, A4988, a button, an LED, a pot and a TFT. Their header pins follow the order printed on the module, with VCC and GND in their real places; pins the project leaves free are shown grey (SPI lines say they come from the SPI bus). The KiCad netlist numbers module pins the same way.
+- **Boards look like themselves:** PCB colour, the shielded module with its PCB antenna (ESP32 / S3 / C6 / C3 DevKits, NodeMCU, D1 mini) or the bare chip, the DIP ATmega on the Uno, the USB socket type and the buttons. New real header orders: ESP32-S3-DevKitC-1, ESP32-C6-DevKitC-1, ESP32-C3-DevKitM-1 and Arduino Mega 2560.
+- **Electrical check:** the 6-pin microSD module wants 5 V on a 3.3 V board; an LCD I²C backpack pulls SDA/SCL up to 5 V on a 3.3 V board; an RC522 on a Nano hangs on the USB chip's ~50 mA 3V3; servo currents named per model.
+- **Calculators** tab: LED resistor (E12/E24/E96, colour bands), voltage divider (and picking R1/R2), linear regulator heat, battery runtime with sleep and self-discharge, LED-strip supply with wire drop, battery pack S×P with BMS and charger, resistor colour bands both ways, SMD resistor codes (EIA-96 too), capacitor codes with voltage and tolerance letters, E6–E96 series, an I²C address reference of 47 modules, stepper driver Vref, gears, servo-arm torque, wheel speed.
+- **I²C panel:** the address list tells how to move a module's address.
+
 ## 0.16.0 — 2026-12-06
 
 **Board view, 3D bench and electrical check.** Ideas from Olerast's wiring editor and a board-from-above view.

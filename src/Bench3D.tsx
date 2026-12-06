@@ -43,11 +43,13 @@ export function Bench3D({vm,selected,onPick}:{vm:BoardViewModel;selected:number;
   </div>
   <div className="bench-scene" style={{width:b.width,height:b.height,transform:'translate(-50%,-50%) scale('+fit+') rotateX('+view.x+'deg) rotateZ('+view.z+'deg)'}}>
    <div className="bench-mat"/>
-   <Box r={b.board} z0={0} d={LIFT} side="#0f2a52"/>
-   {b.modules.map((m,i)=><Box key={i} r={m} z0={0} d={LIFT} side="#1d2025"/>)}
+   <Box r={b.board} z0={0} d={LIFT} side={b.pcb}/>
+   {b.modules.map((m,i)=><Box key={i} r={m} z0={0} d={LIFT} side={m.color}/>)}
    <div className="bench-drawing" style={{transform:'translateZ('+LIFT+'px)'}} onClick={onPick} dangerouslySetInnerHTML={{__html:svg}}/>
-   <Box r={b.chip} z0={LIFT} d={9} side="#868e96" top="#dee2e6" label={<span className="bench-chip">{b.chip.label}</span>}/>
-   <Box r={b.usb} z0={LIFT} d={7} side="#adb5bd" top="#ced4da"/>
+   {/* The display lies flush in the drawing; a module can, a chip or a DIP stands up from the board. */}
+   {b.chip.kind!=='display'&&<Box r={b.chip} z0={LIFT} d={b.chip.kind==='qfn'?3:b.chip.kind==='dip'?7:9} side={b.chip.kind==='shield'?'#868e96':'#0b0d10'} top={b.chip.kind==='shield'?'#c8ccd2':'#16181c'}
+    label={<span className="bench-chip" style={{color:b.chip.kind==='shield'?'#343a40':'#ced4da'}}>{b.chip.label}</span>}/>}
+   {b.usb&&<Box r={b.usb} z0={LIFT} d={b.usb.h>30?22:7} side="#adb5bd" top="#ced4da"/>}
    {b.pins.map((p,i)=><Box key={i} r={{x:p.x-6,y:p.y-6,w:12,h:12}} z0={LIFT} d={5} side="#c99a1e" top="rgba(242,201,76,.35)"/>)}
   </div>
  </div>;

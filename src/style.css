@@ -160,3 +160,28 @@ footer{position:relative}.footer-resize{position:sticky;top:-12px;margin:-12px -
 .bench-drawing{position:absolute;left:0;top:0}.bench-drawing svg{display:block}.bench-drawing .bv-wire{cursor:pointer}
 .bench-box{position:absolute;transform-style:preserve-3d;pointer-events:none}.bench-face{position:absolute;backface-visibility:visible}
 .bench-lid{display:flex;align-items:center;justify-content:center;border-radius:3px}.bench-chip{font:700 12px system-ui;color:#495057}
+/* «Калькулятори» */
+.calc{flex:1;display:flex;min-height:0;overflow:hidden}
+.calc-list{width:250px;flex:none;overflow:auto;padding:12px;border-right:1px solid var(--line,#dee2e6)}
+.calc-list h4{margin:12px 0 4px;font-size:.8em;text-transform:uppercase;opacity:.6}
+.calc-list button{display:block;width:100%;text-align:left;margin:2px 0;padding:6px 8px;border-radius:6px}
+.calc-list button.active{background:#1971c2;color:#fff;border-color:#1971c2}
+.calc-body{flex:1;overflow:auto;padding:16px 24px}
+.calc-body h3{margin-top:0}
+.calc-in{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-end;margin-bottom:12px}
+.calc-field{display:flex;flex-direction:column;gap:3px;font-size:.85em}
+.calc-field span{display:flex;align-items:center;gap:4px}
+.calc-field input{width:110px}
+.calc-field em{font-style:normal;opacity:.7}
+.calc-pair{display:flex;gap:8px}
+.calc-out{background:rgba(25,113,194,.07);border-radius:8px;padding:10px 14px;margin-bottom:14px;max-width:760px}
+.calc-out dl{margin:0;display:grid;grid-template-columns:max-content 1fr;gap:4px 18px}
+.calc-out dl>div{display:contents}
+.calc-out dt{opacity:.75}.calc-out dd{margin:0}
+.calc-warn{color:#c92a2a;margin:8px 0 0}
+.calc-note{font-size:.85em;opacity:.8;margin:8px 0 0}
+.calc-bands{vertical-align:middle}
+.calc-table{border-collapse:collapse;font-size:.88em;max-width:1000px}
+.calc-table th,.calc-table td{border-bottom:1px solid var(--line,#dee2e6);padding:4px 8px;text-align:left;vertical-align:top}
+.calc-pack{display:block;margin-top:8px;max-width:100%}
+.i2c-help{font-size:.85em;opacity:.85;margin:4px 0}

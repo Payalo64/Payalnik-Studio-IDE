@@ -4,6 +4,8 @@ import {pinName,wiringModel,WIRE_COLORS,type WireKind} from './wiring';
 import {electricalIssues} from './electrical';
 import {localize} from './messages';
 import {tr} from './i18n';
+import {moduleArt,drawArt,artBody} from './moduleArt';
+import {displayOf} from './i2cCatalog';
 
 /**
  * «Вид плати»: the board seen from above with its real header order, the modules beside it, a wire
@@ -13,6 +15,27 @@ import {tr} from './i18n';
  */
 export type HeaderPin={label:string;gpio?:number;power?:'3V3'|'5V'|'GND'|'VIN'|'VBUS'|'VCC'};
 export type BoardLayout={title:string;chip:string;width:number;left:HeaderPin[];right:HeaderPin[];usb:'top'|'bottom';note?:string};
+/** How the board looks: PCB colour, what sits in the middle (a shielded module with its antenna, a bare chip, a DIP chip, a display), the USB socket and the buttons. */
+export type BoardLook={pcb:string;mcu:'shield'|'qfn'|'dip'|'display';usb:'micro'|'c'|'b'|'none';buttons:string[]};
+const BLACK='#1b1f24',BLUE='#1c3f78',TEAL='#00727a',GREEN='#1e6b3a';
+export function boardLook(id:BoardId):BoardLook{
+ if(isLcdwiki(id))return {pcb:BLACK,mcu:'display',usb:'c',buttons:['BOOT','RST']};
+ switch(id){
+  case 'esp32dev':return {pcb:BLACK,mcu:'shield',usb:'micro',buttons:['EN','BOOT']};
+  case 'uno':return {pcb:TEAL,mcu:'dip',usb:'b',buttons:['RESET']};
+  case 'megaatmega2560':return {pcb:TEAL,mcu:'qfn',usb:'b',buttons:['RESET']};
+  case 'nanoatmega328':case 'nanoatmega328new':case 'nanoatmega168':case 'lgt8f328p':return {pcb:BLUE,mcu:'qfn',usb:'micro',buttons:['RESET']};
+  case 'rpipico':case 'rpipico2w':return {pcb:GREEN,mcu:'qfn',usb:'micro',buttons:['BOOTSEL']};
+  case 'nodemcuv2':return {pcb:BLACK,mcu:'shield',usb:'micro',buttons:['RST','FLASH']};
+  case 'd1_mini':return {pcb:BLUE,mcu:'shield',usb:'micro',buttons:['RESET']};
+  case 'esp32-c3-supermini':return {pcb:BLACK,mcu:'qfn',usb:'c',buttons:['BOOT','RST']};
+  case 'esp32-c3-devkitm-1':return {pcb:BLACK,mcu:'shield',usb:'micro',buttons:['BOOT','RESET']};
+  case 'esp32-c6-devkitc-1':case 'esp32-s3-devkitc-1':return {pcb:BLACK,mcu:'shield',usb:'c',buttons:['BOOT','RST']};
+  case 'attiny85':return {pcb:'#2b2f36',mcu:'dip',usb:'none',buttons:[]};
+  case 'esp01_1m':return {pcb:BLACK,mcu:'qfn',usb:'none',buttons:[]};
+ }
+ return {pcb:BLUE,mcu:'qfn',usb:'micro',buttons:[]};
+}
 
 const g=(gpio:number,label=String(gpio)):HeaderPin=>({label,gpio});
 const pw=(power:NonNullable<HeaderPin['power']>,label:string=power):HeaderPin=>({label,power});
@@ -46,6 +69,20 @@ export function boardLayout(id:BoardId):BoardLayout{
   case 'esp32-c3-supermini':return {title:'ESP32-C3 SuperMini',chip:'ESP32-C3',width:180,usb:'top',
    left:[pw('5V'),pw('GND','G'),pw('3V3','3.3'),g(4),g(3),g(2),g(1),g(0)],
    right:[g(5),g(6),g(7),g(8),g(9),g(10),g(20,'20 RX'),g(21,'21 TX')]};
+  case 'megaatmega2560':return {title:'Arduino Mega 2560',chip:'ATmega2560',width:270,usb:'top',note:tr('Плату показано повернутою, як Uno; подвійний роз’єм 22–53 на краю плати — продовженням правого ряду.'),
+   left:[nc('IOREF'),nc('RESET'),pw('3V3'),pw('5V'),pw('GND'),pw('GND'),pw('VIN'),...Array.from({length:16},(_,i)=>g(54+i,'A'+i))],
+   right:[nc('SCL'),nc('SDA'),nc('AREF'),pw('GND'),...[13,12,11,10,9,8,7,6,5,4,3,2].map(n=>g(n,'D'+n)),g(1,'TX0'),g(0,'RX0'),g(14,'TX3'),g(15,'RX3'),g(16,'TX2'),g(17,'RX2'),g(18,'TX1'),g(19,'RX1'),g(20,'SDA'),g(21,'SCL'),
+    pw('5V'),...Array.from({length:32},(_,i)=>g(22+i,'D'+(22+i))),pw('GND')]};
+  // Espressif DevKits: header tables from the user guides (J1 left, J3 right; antenna up, USB down).
+  case 'esp32-c3-devkitm-1':return {title:'ESP32-C3-DevKitM-1',chip:'ESP32-C3-MINI-1',width:220,usb:'bottom',
+   left:[pw('GND'),pw('3V3'),pw('3V3'),g(2,'IO2'),g(3,'IO3'),pw('GND'),nc('RST'),pw('GND'),g(0,'IO0'),g(1,'IO1'),g(10,'IO10'),pw('GND'),pw('5V'),pw('5V'),pw('GND')],
+   right:[pw('GND'),g(21,'TX'),g(20,'RX'),pw('GND'),g(9,'IO9'),g(8,'IO8'),pw('GND'),g(7,'IO7'),g(6,'IO6'),g(5,'IO5'),g(4,'IO4'),pw('GND'),g(18,'IO18'),g(19,'IO19'),pw('GND')]};
+  case 'esp32-c6-devkitc-1':return {title:'ESP32-C6-DevKitC-1',chip:'ESP32-C6-WROOM-1',width:230,usb:'bottom',note:tr('Піни 10 і 11 на платі є, але в профілі плати Payalnik їх немає — вони показані без підключення.'),
+   left:[pw('3V3'),nc('RST'),g(4),g(5),g(6),g(7),g(0),g(1),g(8),nc('10'),nc('11'),g(2),g(3),pw('5V'),pw('GND','G'),nc('NC')],
+   right:[pw('GND','G'),g(16,'TX'),g(17,'RX'),g(15),g(23),g(22),g(21),g(20),g(19),g(18),g(9),pw('GND','G'),g(13),g(12),pw('GND','G'),nc('NC')]};
+  case 'esp32-s3-devkitc-1':return {title:'ESP32-S3-DevKitC-1',chip:'ESP32-S3-WROOM-1',width:240,usb:'bottom',note:tr('Піни 35–37 на платі є, але зайняті вісімковою PSRAM модуля — у Payalnik вони недоступні.'),
+   left:[pw('3V3'),pw('3V3'),nc('RST'),g(4),g(5),g(6),g(7),g(15),g(16),g(17),g(18),g(8),g(3),g(46),g(9),g(10),g(11),g(12),g(13),g(14),pw('5V'),pw('GND','G')],
+   right:[pw('GND','G'),g(43,'TX'),g(44,'RX'),g(1),g(2),g(42),g(41),g(40),g(39),g(38),nc('37'),nc('36'),nc('35'),g(0),g(45),g(48),g(47),g(21),g(20),g(19),pw('GND','G'),pw('GND','G')]};
   case 'attiny85':return {title:'ATtiny85 (DIP-8)',chip:'ATtiny85',width:180,usb:'top',note:tr('Мікросхема зверху: ключ (виїмка) вгорі, пін 1 — ліворуч угорі.'),
    left:[nc('PB5 RST'),g(3,'PB3'),g(4,'PB4'),pw('GND')],right:[pw('VCC'),g(2,'PB2'),g(1,'PB1'),g(0,'PB0')]};
   case 'esp01_1m':return {title:'ESP-01 / ESP-01S',chip:'ESP8266',width:190,usb:'top',note:tr('Модуль антеною вгору, піни знизу; ESP-01 не має USB — живлення 3,3 В від окремого стабілізатора.'),
@@ -60,12 +97,12 @@ export function boardLayout(id:BoardId):BoardLayout{
 }
 
 export type BoardWire={from:{side:'left'|'right';row:number};module:number;line:number;color:string;kind:WireKind|'power'|'ground';info:string};
-export type BoardModule={title:string;id?:string;side:'left'|'right';lines:{label:string;kind:WireKind|'power'|'ground';note?:string}[];power:string;badge?:string};
+export type BoardModule={title:string;id?:string;side:'left'|'right';lines:{label:string;kind:WireKind|'power'|'ground'|'free';note?:string}[];power:string;badge?:string;art?:string};
 export type BoardBadge={side:'left'|'right';row:number;message:string;level:'error'|'warning'};
-export type BoardViewModel={layout:BoardLayout;modules:BoardModule[];wires:BoardWire[];badges:BoardBadge[];notes:string[]};
+export type BoardViewModel={layout:BoardLayout;look:BoardLook;modules:BoardModule[];wires:BoardWire[];badges:BoardBadge[];notes:string[]};
 
 /** Modules fed from 5 V whatever the board's logic voltage; servos and strips from their own 5 V. */
-const FIVE_V:Kind[]=['hcsr04','uln2003','max7219','dfplayer'] as Kind[];
+const FIVE_V:Kind[]=['hcsr04','uln2003','max7219','dfplayer','sdlog'] as Kind[];
 const OWN_5V:Kind[]=['servo','ws2812'] as Kind[];
 
 export function boardViewModel(p:Project,board:BoardId,label:(k:Kind)=>string):BoardViewModel{
@@ -84,6 +121,8 @@ export function boardViewModel(p:Project,board:BoardId,label:(k:Kind)=>string):B
  // LCDWiki boards carry an RGB LED on IO22 / IO16 / IO17: an output there needs no module and no wire.
  const onboard:Record<number,string>=isLcdwiki(board)?{22:tr('червоний'),16:tr('зелений'),17:tr('синій')}:{};
  const notes:string[]=[];
+ // The I²C card is drawn as its display when the bus carries one (LCD backpack first: its pin order differs).
+ const shown=(p.i2c?.devices??[]).map(d=>displayOf(d.model)?.kind),oled=shown.includes('lcd')?'lcd' as const:shown.includes('oled')?'oled' as const:undefined;let drawn=false;
  for(const c of m.cards){
   if(c.lines.length===1&&c.lines[0].kind==='out'&&onboard[c.lines[0].pin]){
    notes.push(tr('{0}: GPIO {1} — вбудований RGB-світлодіод плати ({2}, світиться при LOW), дроти не потрібні.',c.title,c.lines[0].pin,onboard[c.lines[0].pin]));
@@ -92,18 +131,32 @@ export function boardViewModel(p:Project,board:BoardId,label:(k:Kind)=>string):B
   const pins=c.lines.map(l=>where.get(l.pin)).filter(Boolean) as {side:'left'|'right'}[];
   const side=pins.filter(x=>x.side==='left').length>pins.length/2?'left':'right';
   const kind=kindOf(c.id),own=kind&&OWN_5V.includes(kind),five=kind&&FIVE_V.includes(kind)||v===5;
-  const mi=modules.length,lines:BoardModule['lines']=c.lines.map(l=>({label:l.label,kind:l.kind}));
+  const mi=modules.length,art=moduleArt(kind,c.title,c.lines,oled);
+  // Lines in the module's own header order: its signals, supply and ground where the real module has
+  // them, pins the project leaves free shown but not wired. Without a drawing: signals, then VCC, GND.
+  const lines:BoardModule['lines']=[],at=new Map<number,number>();let vccLine=-1,gndLine=-1;
+  const used=new Set<number>();
+  for(const pin of art?.pins??[]){
+   const li=pin.ref?c.lines.findIndex((l,i)=>!used.has(i)&&l.label===pin.ref):-1;
+   if(pin.ref==='VCC'&&vccLine<0){vccLine=lines.length;lines.push({label:pin.label,kind:'power',note:own?tr('окреме 5 В'):undefined});}
+   else if(pin.ref==='GND'&&gndLine<0){gndLine=lines.length;lines.push({label:pin.label,kind:'ground'});}
+   else if(li>=0){used.add(li);at.set(li,lines.length);lines.push({label:pin.label,kind:c.lines[li].kind,note:pin.hint});}
+   else lines.push({label:pin.label,kind:'free',note:pin.hint==='SPI'?tr('шина SPI'):pin.hint});
+  }
+  c.lines.forEach((l,li)=>{if(!used.has(li)){at.set(li,lines.length);lines.push({label:l.label,kind:l.kind});}});
+  if(!art){vccLine=lines.length;lines.push({label:'VCC',kind:'power',note:own?tr('окреме 5 В'):undefined});gndLine=lines.length;lines.push({label:'GND',kind:'ground'});}
   c.lines.forEach((l,li)=>{
-   const at=where.get(l.pin);if(!at)return;
+   const from=where.get(l.pin);if(!from)return;
    const dir=l.kind==='out'?tr('плата → модуль'):l.kind==='bus'?tr('шина в обидва боки'):tr('модуль → плата');
-   wires.push({from:at,module:mi,line:li,color:WIRE_COLORS[l.kind],kind:l.kind,info:tr('{0} → {1} {2} · {3}',pinInfo(l.pin),c.title,l.label,dir)});
+   wires.push({from,module:mi,line:at.get(li)!,color:WIRE_COLORS[l.kind],kind:l.kind,info:tr('{0} → {1} {2} · {3}',pinInfo(l.pin),c.title,lines[at.get(li)!].label,dir)});
   });
-  const vcc=own?null:powerPin(five?'5v':'logic',side),gnd=powerPin('gnd',side);
-  lines.push({label:'VCC',kind:'power',note:own?tr('окреме 5 В'):undefined},{label:'GND',kind:'ground'});
-  if(vcc){const h=(vcc.side==='left'?layout.left:layout.right)[vcc.row];wires.push({from:vcc,module:mi,line:lines.length-2,color:'#e03131',kind:'power',info:tr('Живлення: {0} → {1} VCC',h.label,c.title)});}
-  if(gnd)wires.push({from:gnd,module:mi,line:lines.length-1,color:'#adb5bd',kind:'ground',info:tr('Земля: GND → {0} GND',c.title)});
-  modules.push({title:c.title,id:c.id,side,lines,power:c.power});
+  const vcc=own||vccLine<0?null:powerPin(five?'5v':'logic',side),gnd=gndLine<0?null:powerPin('gnd',side);
+  if(vcc){const h=(vcc.side==='left'?layout.left:layout.right)[vcc.row];wires.push({from:vcc,module:mi,line:vccLine,color:'#e03131',kind:'power',info:tr('Живлення: {0} → {1} {2}',h.label,c.title,lines[vccLine].label)});}
+  if(gnd)wires.push({from:gnd,module:mi,line:gndLine,color:'#adb5bd',kind:'ground',info:tr('Земля: GND → {0} {1}',c.title,lines[gndLine].label)});
+  if(art)drawn=true;
+  modules.push({title:c.title,id:c.id,side,lines,power:c.power,...(art?{art:art.name}:{})});
  }
+ if(drawn)notes.push(tr('Піни модулів — у порядку, як на поширених модулях; у інших виробників порядок може відрізнятися: звіряйте з написами.'));
  // Badges: electrical issues on their pins (or the module), boot/USB pins from the board check.
  const badges:BoardBadge[]=[];
  const mark=(pin:number,message:string,level:'error'|'warning')=>{const at=where.get(pin);if(!at)return false;const old=badges.find(b=>b.side===at.side&&b.row===at.row);if(old){old.message+='\n'+message;if(level==='error')old.level='error';}else badges.push({...at,message,level});return true;};
@@ -118,11 +171,12 @@ export function boardViewModel(p:Project,board:BoardId,label:(k:Kind)=>string):B
  let warnings:string[]=[];
  try{warnings=validateBoard(p,board);}catch{/* idem */}
  for(const w of warnings){const pin=/^GPIO (\d+):/.exec(w);if(pin&&!onboard[Number(pin[1])])mark(Number(pin[1]),localize(w),'warning');}
- return {layout,modules,wires,badges,notes};
+ return {layout,look:boardLook(board),modules,wires,badges,notes};
 }
 
 const esc=(s:string)=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]!));
-const PITCH=26,MOD_W=190,MOD_LINE=20,GAP=40,CH=9;
+const PITCH=26,MOD_W=190,MOD_LINE=20,GAP=40,CH=9,ART_H=76;
+const artH=(m:BoardModule)=>m.art?ART_H:0;
 
 /** The board view as SVG (dark, like a bench mat); `selected` highlights one wire. */
 /** Where everything sits in the board view, shared by the SVG and the 3D bench. */
@@ -137,16 +191,26 @@ export function boardGeometry(vm:BoardViewModel){
  const inL=inset(L.left),inR=inset(L.right);
  const top=L.note?122:104,boardX=leftW+30,boardH=rows*PITCH+120,boardW=Math.max(L.width,Math.ceil(inL+inR+64));
  const pinY=(row:number)=>top+70+row*PITCH,pinX=(side:'left'|'right')=>side==='left'?boardX+14:boardX+boardW-14;
- const modH=(m:BoardModule)=>40+m.lines.length*MOD_LINE;
+ const modH=(m:BoardModule)=>40+artH(m)+m.lines.length*MOD_LINE;
  const place=(list:{m:BoardModule;i:number}[])=>{let y=top;const pos=new Map<number,number>();for(const x of list){pos.set(x.i,y);y+=modH(x.m)+18;}return {pos,end:y};};
  const lp=place(leftMods),rp=place(rightMods);
  const width=Math.max(boardX+boardW+30+rightW,640),height=Math.max(top+boardH+40,lp.end,rp.end)+50;
  const modX=(side:'left'|'right')=>side==='left'?20:boardX+boardW+30+rightW-MOD_W-20;
- const modPinY=(mi:number,line:number)=>((vm.modules[mi].side==='left'?lp.pos:rp.pos).get(mi)??top)+40+line*MOD_LINE-5;
- const usbY=L.usb==='top'?top-6:top+boardH-14;
- const chipY=top+(L.usb==='top'?40:20),chipH=Math.min(150,boardH/3);
+ const modPinY=(mi:number,line:number)=>((vm.modules[mi].side==='left'?lp.pos:rp.pos).get(mi)??top)+40+artH(vm.modules[mi])+line*MOD_LINE-5;
+ const look=vm.look,us={micro:{w:30,h:12},c:{w:34,h:14},b:{w:50,h:44},none:{w:0,h:0}}[look.usb];
+ const usbY=L.usb==='top'?top-(look.usb==='b'?14:6):top+boardH-us.h+(look.usb==='b'?14:6);
+ const display=look.mcu==='display';
+ const chipY=top+(display?40:L.usb==='top'?(look.usb==='b'?64:44):20),chipH=display?boardH-120:Math.min(150,boardH/3);
  const modY=(mi:number)=>(vm.modules[mi].side==='left'?lp.pos:rp.pos).get(mi)??top;
- return {L,rows,top,boardX,boardW,boardH,inL,inR,width,height,lp,rp,pinX,pinY,modX,modY,modH,modPinY,usbY,chipY,chipH};
+ return {L,look,us,rows,top,boardX,boardW,boardH,inL,inR,width,height,lp,rp,pinX,pinY,modX,modY,modH,modPinY,usbY,chipY,chipH};
+}
+/** The raised part in the middle: the shield can (without its antenna end), the chip, or the display. */
+function mcuBox(G:ReturnType<typeof boardGeometry>){
+ const x=G.boardX+G.inL,w=G.boardW-G.inL-G.inR,y=G.chipY,h=G.chipH;
+ if(G.look.mcu==='qfn'){const s=Math.min(w,h,70);return {x:x+(w-s)/2,y:y+(h-s)/2,w:s,h:s};}
+ if(G.look.mcu==='dip'){const dw=Math.min(w*0.55,46);return {x:x+(w-dw)/2,y,w:dw,h};}
+ if(G.look.mcu==='shield'){const ant=Math.min(34,h*0.25);return G.L.usb==='bottom'?{x,y:y+ant,w,h:h-ant}:{x,y,w,h:h-ant};}
+ return {x,y,w,h};
 }
 /** Boxes for the 3D bench: board, chip, USB socket, header pins and module bodies, in SVG pixels. */
 export function benchBoxes(vm:BoardViewModel){
@@ -154,26 +218,54 @@ export function benchBoxes(vm:BoardViewModel){
  const pins=[...G.L.left.map((_,row)=>({x:G.pinX('left'),y:G.pinY(row)})),...G.L.right.map((_,row)=>({x:G.pinX('right'),y:G.pinY(row)}))];
  return {width:G.width,height:G.height,
   board:{x:G.boardX,y:G.top,w:G.boardW,h:G.boardH},
-  chip:{x:G.boardX+G.inL,y:G.chipY,w:G.boardW-G.inL-G.inR,h:G.chipH,label:G.L.chip},
-  usb:{x:G.boardX+G.boardW/2-26,y:G.usbY,w:52,h:20},
+  pcb:G.look.pcb,
+  chip:{...mcuBox(G),label:G.L.chip,kind:G.look.mcu},
+  usb:G.look.usb==='none'?null:{x:G.boardX+G.boardW/2-G.us.w/2,y:G.usbY,w:G.us.w,h:G.us.h},
   pins,
-  modules:vm.modules.map((m,i)=>({x:G.modX(m.side),y:G.modY(i),w:MOD_W,h:G.modH(m),title:m.title}))};
+  modules:vm.modules.map((m,i)=>({x:G.modX(m.side),y:G.modY(i),w:MOD_W,h:G.modH(m),title:m.title,color:m.art?artBody(m.art):'#1d2025'}))};
 }
 
 /** `mat:false` leaves the background out (the 3D bench lays the drawing over its own mat). */
 export function boardViewSvg(vm:BoardViewModel,selected=-1,mat=true):string{
- const {L,top,boardX,boardW,boardH,inL,inR,width,height,lp,rp,pinX,pinY,modX,modH,modPinY,usbY,chipY,chipH}=boardGeometry(vm);
+ const G=boardGeometry(vm),{L,top,boardX,boardW,boardH,inL,inR,width,height,lp,rp,pinX,pinY,modX,modH,modPinY,usbY,chipY,chipH}=G;
  const parts:string[]=[];
  // Mat with dots
  parts.push('<defs><pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.1" fill="#2b3440"/></pattern></defs>',
   mat?'<rect width="100%" height="100%" fill="#12171e"/><rect width="100%" height="100%" fill="url(#dots)"/>':'');
- // Board
- parts.push('<g><rect x="'+boardX+'" y="'+top+'" width="'+boardW+'" height="'+boardH+'" rx="12" fill="#1c3f78" stroke="#0c2347" stroke-width="2"/>',
-  '<rect x="'+(boardX+boardW/2-26)+'" y="'+usbY+'" width="52" height="20" rx="3" fill="#ced4da" stroke="#868e96"/>',
-  // The chip sits between the two label columns, which stay readable.
-  '<rect x="'+(boardX+inL)+'" y="'+chipY+'" width="'+(boardW-inL-inR)+'" height="'+chipH+'" rx="4" fill="#dee2e6" stroke="#adb5bd"/>',
-  '<text x="'+(boardX+inL+(boardW-inL-inR)/2)+'" y="'+(chipY+chipH/2+4)+'" text-anchor="middle" font-size="'+(boardW-inL-inR<90?10:12)+'" font-weight="700" fill="#495057">'+esc(L.chip)+'</text>',
-  '<text x="'+(boardX+boardW/2)+'" y="'+(top+boardH-(L.usb==='top'?16:30))+'" text-anchor="middle" font-size="11" fill="#e9ecef">'+esc(L.title)+'</text>');
+ // Board: PCB in its colour, the MCU as it looks, USB socket and buttons.
+ const look=G.look,mcu=mcuBox(G),cx=boardX+boardW/2;
+ parts.push('<g><rect x="'+boardX+'" y="'+top+'" width="'+boardW+'" height="'+boardH+'" rx="10" fill="'+look.pcb+'" stroke="#0b0d10" stroke-width="2"/>');
+ // Mounting holes in the corners.
+ for(const [hx,hy] of [[boardX+9,top+9],[boardX+boardW-9,top+9],[boardX+9,top+boardH-9],[boardX+boardW-9,top+boardH-9]])parts.push('<circle cx="'+hx+'" cy="'+hy+'" r="4" fill="#12171e" stroke="#c9a227" stroke-width="1.5"/>');
+ if(look.usb!=='none')parts.push('<rect x="'+(cx-G.us.w/2)+'" y="'+usbY+'" width="'+G.us.w+'" height="'+G.us.h+'" rx="'+(look.usb==='c'?5:2)+'" fill="#ced4da" stroke="#868e96"/>'
+  +(look.usb==='b'?'<rect x="'+(cx-14)+'" y="'+(usbY+12)+'" width="28" height="20" rx="2" fill="#495057"/>':'<rect x="'+(cx-G.us.w/2+5)+'" y="'+(usbY+G.us.h/2-2)+'" width="'+(G.us.w-10)+'" height="4" rx="2" fill="#495057"/>'));
+ look.buttons.forEach((name,i)=>{
+  const bx=cx+(i%2?1:-1)*(G.us.w/2+22+Math.floor(i/2)*30)-7,by=L.usb==='top'?top+14:top+boardH-32;
+  parts.push('<rect x="'+bx+'" y="'+by+'" width="14" height="14" rx="2" fill="#dee2e6"/><circle cx="'+(bx+7)+'" cy="'+(by+7)+'" r="4" fill="#343a40"/>',
+   '<text x="'+(bx+7)+'" y="'+(L.usb==='top'?by+24:by-3)+'" text-anchor="middle" font-size="7" fill="#ced4da">'+esc(name)+'</text>');
+ });
+ const chipW=boardW-inL-inR,label=(x:number,y:number,fill:string,size=chipW<90?10:12)=>'<text x="'+x+'" y="'+y+'" text-anchor="middle" font-size="'+size+'" font-weight="700" fill="'+fill+'">'+esc(L.chip)+'</text>';
+ if(look.mcu==='shield'){
+  // The module: PCB antenna end (zigzag) away from the USB, metal can over the chip.
+  const ant=Math.min(34,chipH*0.25),ay=L.usb==='bottom'?chipY:chipY+chipH-ant;
+  let zig='M '+(boardX+inL+8)+' '+(ay+ant-8);for(let i=0,n=8;i<n;i++){const x0=boardX+inL+8+i*(chipW-16)/n;zig+=' V '+(ay+8)+' H '+(x0+(chipW-16)/n/2)+' V '+(ay+ant-8)+' H '+(x0+(chipW-16)/n);}
+  parts.push('<rect x="'+(boardX+inL)+'" y="'+chipY+'" width="'+chipW+'" height="'+chipH+'" rx="2" fill="#20242b" stroke="#0b0d10"/>',
+   '<path d="'+zig+'" fill="none" stroke="#c9a227" stroke-width="2"/>',
+   '<rect x="'+mcu.x+'" y="'+mcu.y+'" width="'+mcu.w+'" height="'+mcu.h+'" rx="3" fill="#c8ccd2" stroke="#868e96"/>',
+   label(mcu.x+mcu.w/2,mcu.y+mcu.h/2+4,'#343a40'));
+ }else if(look.mcu==='qfn'){
+  parts.push('<rect x="'+mcu.x+'" y="'+mcu.y+'" width="'+mcu.w+'" height="'+mcu.h+'" rx="3" fill="#16181c" stroke="#868e96" stroke-dasharray="2 2"/>',
+   '<circle cx="'+(mcu.x+7)+'" cy="'+(mcu.y+7)+'" r="2" fill="#495057"/>',label(mcu.x+mcu.w/2,mcu.y+mcu.h/2+4,'#ced4da',Math.min(10,mcu.w/7)));
+ }else if(look.mcu==='dip'){
+  for(let i=0;i<14;i++){const ly=mcu.y+8+i*(mcu.h-16)/13;parts.push('<rect x="'+(mcu.x-5)+'" y="'+(ly-2)+'" width="5" height="4" fill="#ced4da"/><rect x="'+(mcu.x+mcu.w)+'" y="'+(ly-2)+'" width="5" height="4" fill="#ced4da"/>');}
+  parts.push('<rect x="'+mcu.x+'" y="'+mcu.y+'" width="'+mcu.w+'" height="'+mcu.h+'" rx="2" fill="#16181c"/>','<path d="M '+(mcu.x+mcu.w/2-6)+' '+mcu.y+' a 6 6 0 0 0 12 0" fill="#343a40"/>',
+   '<text x="'+(mcu.x+mcu.w/2)+'" y="'+(mcu.y+mcu.h/2)+'" text-anchor="middle" font-size="9" font-weight="700" fill="#ced4da" transform="rotate(90 '+(mcu.x+mcu.w/2)+' '+(mcu.y+mcu.h/2)+')">'+esc(L.chip)+'</text>');
+ }else{
+  // Display seen through the board: glass, bezel and the active area.
+  parts.push('<rect x="'+mcu.x+'" y="'+mcu.y+'" width="'+mcu.w+'" height="'+mcu.h+'" rx="4" fill="#0b0f14" stroke="#495057" stroke-width="2"/>',
+   '<rect x="'+(mcu.x+6)+'" y="'+(mcu.y+6)+'" width="'+(mcu.w-12)+'" height="'+(mcu.h-12)+'" fill="#13243a"/>',label(mcu.x+mcu.w/2,mcu.y+mcu.h/2+4,'#74c0fc'));
+ }
+ parts.push('<text x="'+cx+'" y="'+(L.usb==='top'?top+boardH-16:top+boardH-(look.buttons.length?44:30))+'" text-anchor="middle" font-size="11" fill="#e9ecef">'+esc(L.title)+'</text>');
  const header=(list:HeaderPin[],side:'left'|'right')=>list.forEach((h,row)=>{
   const x=pinX(side),y=pinY(row),fill=h.power==='GND'?'#212529':h.power?'#c92a2a':h.gpio!==undefined?'#e9ecef':'#495057';
   parts.push('<rect x="'+(x-7)+'" y="'+(y-7)+'" width="14" height="14" rx="2" fill="#f2c94c"/><circle cx="'+x+'" cy="'+y+'" r="4" fill="'+fill+'"/>',
@@ -203,10 +295,12 @@ export function boardViewSvg(vm:BoardViewModel,selected=-1,mat=true):string{
   const x=modX(m.side),y=(m.side==='left'?lp.pos:rp.pos).get(mi)!,h=modH(m),pinSide=m.side==='left'?x+MOD_W:x;
   parts.push('<g><rect x="'+x+'" y="'+y+'" width="'+MOD_W+'" height="'+h+'" rx="8" fill="#2b2f36" stroke="#495057"/>',
    '<text x="'+(x+12)+'" y="'+(y+22)+'" font-size="12" font-weight="700" fill="#f8f9fa">'+esc(m.title.length>26?m.title.slice(0,25)+'…':m.title)+'<title>'+esc(m.title+' · '+m.power)+'</title></text>');
+  if(m.art)parts.push('<g class="bv-art">'+drawArt(m.art,x+12,y+32,MOD_W-24,ART_H-14)+'</g>');
   m.lines.forEach((l,li)=>{
-   const ly=y+40+li*MOD_LINE-5,color=l.kind==='power'?'#e03131':l.kind==='ground'?'#adb5bd':WIRE_COLORS[l.kind];
-   parts.push('<circle cx="'+pinSide+'" cy="'+ly+'" r="4.5" fill="'+color+'" stroke="#12171e"/>',
-    '<text x="'+(m.side==='left'?pinSide-10:pinSide+10)+'" y="'+(ly+4)+'" font-size="11" font-family="monospace" fill="#dee2e6" text-anchor="'+(m.side==='left'?'end':'start')+'">'+esc(l.label+(l.note?' ('+l.note+')':''))+'</text>');
+   const ly=y+40+artH(m)+li*MOD_LINE-5,color=l.kind==='power'?'#e03131':l.kind==='ground'?'#adb5bd':l.kind==='free'?'#495057':WIRE_COLORS[l.kind];
+   // Header pins as on the module: a gold pad with the wire colour in the hole.
+   parts.push(m.art?'<rect x="'+(pinSide-5.5)+'" y="'+(ly-5.5)+'" width="11" height="11" rx="1.5" fill="#f2c94c"/><circle cx="'+pinSide+'" cy="'+ly+'" r="3" fill="'+color+'"/>':'<circle cx="'+pinSide+'" cy="'+ly+'" r="4.5" fill="'+color+'" stroke="#12171e"/>',
+    '<text x="'+(m.side==='left'?pinSide-10:pinSide+10)+'" y="'+(ly+4)+'" font-size="11" font-family="monospace" fill="'+(l.kind==='free'?'#868e96':'#dee2e6')+'" text-anchor="'+(m.side==='left'?'end':'start')+'">'+esc(l.label+(l.note?' ('+l.note+')':''))+'</text>');
   });
   if(m.badge)parts.push(badge(m.side==='left'?x+MOD_W-14:x+MOD_W-14,y+14,m.badge,'warning'));
   parts.push('</g>');

@@ -5,6 +5,7 @@ import {boardLayout,boardNets,boardViewModel,boardViewSvg,connectionsCsv,kicadNe
 import {examples} from './examples';
 
 const block=(kind:Block['kind'],id:string,extra:Partial<Block>={}):Block=>({kind,id,pin:0,value:false,x:0,y:0,...extra});
+const project=(blocks:Block[],extra:Partial<Project>={}):Project=>({version:1,blocks,wires:[],...extra});
 
 describe('board view',()=>{
  it('draws every board with header pins that exist on it, each GPIO once',()=>{
@@ -63,6 +64,37 @@ describe('board view',()=>{
   expect(vm.modules).toHaveLength(1);expect(vm.notes.some(n=>n.includes('GPIO 16')&&n.includes('RGB'))).toBe(true);
   const l=boardLayout('lcdwiki-e32r40t');
   expect(vm.badges.some(b=>l[b.side][b.row].gpio===16)).toBe(false);
+ });
+ it('draws modules with their real header order',()=>{
+  const p:Project={version:1,wires:[],blocks:[block('hcsr04','us',{pins:{trig:18,echo:19},interval:100}),block('servo','sv',{pins:{sig:13}}),block('rfid','rf',{pins:{cs:5,rst:4}}),block('keypad','kp',{pins:{r1:32,r2:33,r3:14,r4:12,c1:15,c2:2,c3:16,c4:17}})]};
+  const vm=boardViewModel(p,'esp32dev',k=>k),mod=(kind:string)=>vm.modules.find(m=>m.art===kind)!;
+  expect(mod('hcsr04').lines.map(l=>l.label)).toEqual(['VCC','TRIG','ECHO','GND']);
+  // Servo lead: brown GND, red VCC, orange signal — and still no supply wire from the board.
+  expect(mod('servo').lines.map(l=>l.kind)).toEqual(['ground','power','out']);
+  // RC522: SPI pins shown in place but wired by the SPI bus card; 3.3 V last as printed.
+  const rc=mod('rfid');
+  expect(rc.lines.map(l=>l.label)).toEqual(['SDA','SCK','MOSI','MISO','IRQ','GND','RST','3.3V']);
+  expect(rc.lines.filter(l=>l.kind==='free').map(l=>l.label)).toEqual(['SCK','MOSI','MISO','IRQ']);
+  // A keypad has no supply pins, so it gets no VCC or GND wire.
+  const kp=vm.modules.indexOf(mod('keypad'));
+  expect(vm.wires.filter(w=>w.module===kp).every(w=>w.kind==='out'||w.kind==='in')).toBe(true);
+  // KY-040 as printed: GND, +, SW, DT, CLK (SW is free here — the block reads only CLK and DT).
+  const enc=boardViewModel(project([block('encoder','en',{pins:{clk:32,dt:33}})]),'esp32dev',k=>k).modules[0];
+  expect(enc.lines.map(l=>l.label)).toEqual(['GND','+','SW','DT','CLK']);expect(enc.lines[2].kind).toBe('free');
+  // A bus with a character LCD is drawn as the LCD backpack: GND, VCC, SDA, SCL.
+  const lcd=boardViewModel(project([],{i2c:{bus:{sda:21,scl:22,frequency:100000},devices:[{id:'l',address:0x27,model:'LCD1602'}]}}),'esp32dev',k=>k).modules[0];
+  expect(lcd.art).toBe('lcd');expect(lcd.lines.map(l=>l.label)).toEqual(['GND','VCC','SDA','SCL']);
+  // Every wire ends on a module pin of a matching kind.
+  for(const w of vm.wires){const l=vm.modules[w.module].lines[w.line];expect(l.kind,w.info).toBe(w.kind);}
+  const svg=boardViewSvg(vm);
+  expect(svg).toContain('class="bv-art"');expect(svg).not.toMatch(/NaN|undefined/);
+ });
+ it('follows the Espressif DevKit headers',()=>{
+  const c6=boardLayout('esp32-c6-devkitc-1'),s3=boardLayout('esp32-s3-devkitc-1'),c3=boardLayout('esp32-c3-devkitm-1');
+  expect(c6.left.map(h=>h.label).slice(0,4)).toEqual(['3V3','RST','4','5']);expect(c6.right[1]).toEqual({label:'TX',gpio:16});
+  expect(s3.right.slice(10,13).every(h=>h.gpio===undefined)).toBe(true);expect(s3.right[1]).toEqual({label:'TX',gpio:43});
+  expect(c3.right[1]).toEqual({label:'TX',gpio:21});
+  for(const l of [c6,s3,c3])expect(l.left.length).toBe(l.right.length);
  });
  it('builds a view for every example',()=>{
   for(const e of examples){
