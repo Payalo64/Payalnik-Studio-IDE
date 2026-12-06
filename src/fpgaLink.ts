@@ -61,10 +61,11 @@ export function fpgaLinkVerilog(p:Project,arg:(b:Block,port:string)=>string,iden
   "  reg [1:0] lk_sy = 2'b11;",
   "  reg [15:0] lk_rc = 16'd0; reg [3:0] lk_rb = 4'd0; reg lk_rbusy = 1'b0; reg [7:0] lk_rsh = 8'd0; reg lk_rdone = 1'b0; reg [7:0] lk_rbyte = 8'd0;",
   "  reg [3:0] lk_fn = 4'd0; reg [7:0] lk_fnet = 8'd0; reg [7:0] lk_fch = 8'd0; reg [7:0] lk_fcrc = 8'd0; reg [31:0] lk_fv = 32'd0;",
-  "  reg lk_ok = 1'b0; reg [7:0] lk_och = 8'd0; reg signed [31:0] lk_oval = 32'sd0;",
+  "  reg lk_ok = 1'b0; reg [7:0] lk_och = 8'd0; reg signed [31:0] lk_oval = 32'sd0; reg signed [31:0] lk_fi = 32'sd0;",
   ...channels.map(ch=>"  reg signed [31:0] lrv_"+ch+" = 32'sd0; reg [31:0] lrt_"+ch+" = 32'd0; reg lrs_"+ch+" = 1'b0;"),
   ...(senders.length?[
    "  reg lk_tbusy = 1'b0; reg [3:0] lk_ti = 4'd0; reg [3:0] lk_tbit = 4'd0; reg [15:0] lk_tc = 16'd0; reg [7:0] lk_tch = 8'd0; reg signed [31:0] lk_tval = 32'sd0; reg lk_txr = 1'b1;",
+   "  reg [31:0] lk_tf = 32'd0; reg [7:0] lk_tcrc = 8'd0;",
    ...senders.map(b=>"  reg ls_s_"+ident(b.id)+" = 1'b0; reg signed [31:0] ls_b_"+ident(b.id)+" = 32'sd0; reg [31:0] ls_t_"+ident(b.id)+" = 32'd0;")]:[]),
  ];
  const block=(b:Block):string[]=>{
@@ -77,8 +78,6 @@ export function fpgaLinkVerilog(p:Project,arg:(b:Block,port:string)=>string,iden
  };
  const comb:string[]=[];
  if(senders.length)comb.push(
-  '  wire [31:0] lk_tf = lk_i2f(lk_tval);',
-  '  wire [7:0] lk_tcrc = lk_crc(lk_crc(lk_crc(lk_crc(lk_crc(lk_crc(8\'d0, '+net+'), lk_tch), lk_tf[7:0]), lk_tf[15:8]), lk_tf[23:16]), lk_tf[31:24]);',
   "  wire [7:0] lk_tb = lk_ti == 4'd0 ? 8'hA5 : lk_ti == 4'd1 ? 8'h5A : lk_ti == 4'd2 ? "+net+" : lk_ti == 4'd3 ? lk_tch : lk_ti == 4'd4 ? lk_tf[7:0] : lk_ti == 4'd5 ? lk_tf[15:8] : lk_ti == 4'd6 ? lk_tf[23:16] : lk_ti == 4'd7 ? lk_tf[31:24] : lk_tcrc;",
   '  assign link_tx = lk_txr;');
  else comb.push("  assign link_tx = 1'b1;");
@@ -94,6 +93,8 @@ export function fpgaLinkVerilog(p:Project,arg:(b:Block,port:string)=>string,iden
   "      else if (lk_rb != 4'd9) begin lk_rsh <= {lk_sy[1], lk_rsh[7:1]}; lk_rb <= lk_rb + 4'd1; end",
   "      else begin lk_rbusy <= 1'b0; if (lk_sy[1]) begin lk_rdone <= 1'b1; lk_rbyte <= lk_rsh; end end",
   '    end',
+  '    // The conversion is registered (the value is complete a byte before the CRC), off the critical path.',
+  '    lk_fi <= lk_f2i(lk_fv);',
   '    // Frames: the same rules as the boards (link.ts parseLinkStream).',
   "    lk_ok <= 1'b0;",
   '    if (lk_rdone) begin',
@@ -105,13 +106,16 @@ export function fpgaLinkVerilog(p:Project,arg:(b:Block,port:string)=>string,iden
   "        if (lk_fn == 4'd2) lk_fnet <= lk_rbyte;",
   "        if (lk_fn == 4'd3) lk_fch <= lk_rbyte;",
   "        if (lk_fn >= 4'd4 && lk_fn <= 4'd7) lk_fv <= {lk_rbyte, lk_fv[31:8]};",
-  "        if (lk_fn == 4'd8 && lk_fnet == "+net+" && lk_fcrc == lk_rbyte && lk_fv[30:23] != 8'hFF) begin lk_ok <= 1'b1; lk_och <= lk_fch; lk_oval <= lk_f2i(lk_fv); end",
+  "        if (lk_fn == 4'd8 && lk_fnet == "+net+" && lk_fcrc == lk_rbyte && lk_fv[30:23] != 8'hFF) begin lk_ok <= 1'b1; lk_och <= lk_fch; lk_oval <= lk_fi; end",
   '      end',
   '    end',
   ...channels.map(ch=>"    if (lk_ok && lk_och == 8'd"+ch+") begin lrv_"+ch+" <= lk_oval; lrt_"+ch+" <= ms; lrs_"+ch+" <= 1'b1; end"),
  ];
  if(senders.length)seq.push(
-  '    // Link transmitter: one frame at a time, the first sender that is due.',
+  '    // Link transmitter: one frame at a time, the first sender that is due. The float and the CRC are',
+  '    // registered in two steps after the value is taken; they are first needed 40 bit times later.',
+  '    lk_tf <= lk_i2f(lk_tval);',
+  "    lk_tcrc <= lk_crc(lk_crc(lk_crc(lk_crc(lk_crc(lk_crc(8'd0, "+net+"), lk_tch), lk_tf[7:0]), lk_tf[15:8]), lk_tf[23:16]), lk_tf[31:24]);",
   '    if (!lk_tbusy) begin',
   ...senders.map((b,i)=>{const id=ident(b.id),v=arg(b,'a');
    return '      '+(i?'else ':'')+'if (ls_w_'+id+") begin lk_tbusy <= 1'b1; lk_ti <= 4'd0; lk_tbit <= 4'd0; lk_tc <= 16'd0; lk_tch <= 8'd"+b.number+'; lk_tval <= '+v+"; ls_s_"+id+" <= 1'b1; ls_b_"+id+' <= '+v+'; ls_t_'+id+' <= ms; end';}),

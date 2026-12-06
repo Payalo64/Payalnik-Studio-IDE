@@ -53,7 +53,8 @@ for(const e of [...examples,LINK_DEMO]){
  for(const board of Object.keys(f.fpgaBoards)){
   if(board==='zynq_custom')continue;
   const xilinx=f.fpgaBoards[board].vendor==='xilinx';
-  const cfg={board,pins:{}};cfg.pins=f.fpgaAutoPins(e.project,cfg);
+  // On Zynq the link takes header balls typed by hand (the boards list only LEDs, buttons and switches).
+  const cfg={board,pins:xilinx&&e.id==='link-hybrid'?{link_rx:'Y18',link_tx:'Y19'}:{}};cfg.pins=f.fpgaAutoPins(e.project,cfg);
   let top;try{top=f.verilogTop(e.project,cfg);}catch(err){console.log('skip '+e.id+' on '+board+': '+err.message);continue;}
   const bd=path.join(dir,board);fs.mkdirSync(bd,{recursive:true});
   fs.writeFileSync(path.join(bd,'payalnik_top.v'),top);
@@ -111,7 +112,8 @@ function linkCheck(){
   '  integer k; reg [7:0] c;',
   '  initial forever begin @(negedge tx); #'+(BIT*1.5).toFixed(3)+'; for (k = 0; k < 8; k = k + 1) begin c[k] = tx; #'+BIT.toFixed(3)+'; end $display("TX %02x", c); end',
   '  initial begin','    #2000000;',
-  ...steps.flatMap(([b])=>[...b.map(x=>'    send(8\'h'+x.toString(16).padStart(2,'0')+');'),'    #3000000;','    $display("R %0d %0d", $signed(dut.v_r), out_o);']),
+  // 60 ms apart: a sender waits 50 ms after a frame before it sends a change.
+  ...steps.flatMap(([b])=>[...b.map(x=>'    send(8\'h'+x.toString(16).padStart(2,'0')+');'),'    #3000000;','    $display("R %0d %0d", $signed(dut.v_r), out_o);','    #57000000;']),
   '    #250000000;','    $display("R %0d %0d", $signed(dut.v_r), out_o);','    $finish;','  end','endmodule'].join('\n')+'\n';
  fs.writeFileSync(path.join(dir,'tb.v'),tb);fs.writeFileSync(path.join(dir,'payalnik_logic.v'),f.verilogLogic(p));
  execFileSync('iverilog',['-g2012','-Wall','-o',path.join(dir,'tb.vvp'),path.join(dir,'tb.v'),path.join(dir,'payalnik_logic.v')],{stdio:'inherit'});
