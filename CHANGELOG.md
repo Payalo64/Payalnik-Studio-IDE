@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Calibrated ADC (from PR #15).** New blocks «ADC → %», «ADC → % INV» and «ADC CALIBRATED» (two-point calibration raw from–to → value from–to, clamped at the ends, with 0–100 % and 100–0 % presets in the properties). Generator, simulator and help; the IDE's ADC scale is 0–4095 on every board.
+- **Hardware tab: GPIO filter and jump to block (from PR #15).** Show all / free / used / ADC / PWM pins; a pin's use links to its block on the scheme, and pins shared by several uses are highlighted.
 - **FPGA: Lattice iCE40 and ECP5.** New boards on the FPGA tab, built with the same OSS CAD Suite as the Tang Nano:
   - **1BitSquared iCEBreaker (iCE40UP5K, 12 MHz):** red / green LEDs and the user button, the break-off LED1–5 and BTN1–3, PMOD 1A / 1B as I/O. Yosys → nextpnr-ice40 → icepack; openFPGALoader writes the configuration flash, so the scheme stays after power-off.
   - **Radiona ULX3S (ECP5 LFE5U-12F / 25F / 45F / 85F, 25 MHz):** eight LEDs, FIRE and direction buttons, header pins GP/GN 0–3. Yosys → nextpnr-ecp5 → ecppack; openFPGALoader writes the SRAM.

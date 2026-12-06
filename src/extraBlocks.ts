@@ -1,4 +1,5 @@
-export type ExtraKind="nand"|"nor"|"xnor"|"divide"|"modulo"|"absolute"|"minimum"|"maximum"|"sqrt"|"power"|"negate"|"floor"|"ceil"|"less"|"equal"|"notEqual"|"greaterEqual"|"lessEqual"|"boolToNumber"|"numberToBool"|"percent"|"adcToPwm"|"round"|"truncate"|"sin"|"cos"|"tan"|"log"|"log10"|"exp"|"sign"|"hypot"|"average2"|"degrees"|"radians"|"limit"|"scale";
+import {convertAnalog,analogPresets} from './analogSensors';
+export type ExtraKind="nand"|"nor"|"xnor"|"divide"|"modulo"|"absolute"|"minimum"|"maximum"|"sqrt"|"power"|"negate"|"floor"|"ceil"|"less"|"equal"|"notEqual"|"greaterEqual"|"lessEqual"|"boolToNumber"|"numberToBool"|"percent"|"adcToPwm"|"round"|"truncate"|"sin"|"cos"|"tan"|"log"|"log10"|"exp"|"sign"|"hypot"|"average2"|"degrees"|"radians"|"limit"|"scale"|"adcPercent"|"adcPercentInverse"|"analogCalibrated";
 type Signal=boolean|number;
 type Definition={label:string;arity:1|2;input:'bool'|'number';output:'bool'|'number';cpp:(a:string,b:string)=>string;evaluate:(a:Signal,b:Signal)=>Signal};
 export const extraBlocks:Record<ExtraKind,Definition>={
@@ -38,6 +39,10 @@ export const extraBlocks:Record<ExtraKind,Definition>={
  degrees:{label:"RAD→DEG",arity:1,input:'number',output:'number',cpp:(a,b)=>`${a}*(180.0/3.141592653589793)`,evaluate:(x,y)=>{const a=Number(x),b=Number(y);return a*(180/Math.PI);}},
  radians:{label:"DEG→RAD",arity:1,input:'number',output:'number',cpp:(a,b)=>`${a}*(3.141592653589793/180.0)`,evaluate:(x,y)=>{const a=Number(x),b=Number(y);return a*(Math.PI/180);}},
  limit:{label:"LIMIT ±",arity:2,input:'number',output:'number',cpp:(a,b)=>`fmin(fabs(${b}),fmax(-fabs(${b}),${a}))`,evaluate:(x,y)=>{const a=Number(x),b=Number(y);return Math.min(Math.abs(b),Math.max(-Math.abs(b),a));}},
+ adcPercent:{label:"ADC → %",arity:1,input:'number',output:'number',cpp:(a)=>`fmin(4095.0,fmax(0.0,${a}))*100.0/4095.0`,evaluate:(a)=>convertAnalog(Number(a),analogPresets.percent)},
+ adcPercentInverse:{label:"ADC → % INV",arity:1,input:'number',output:'number',cpp:(a)=>`100.0-fmin(4095.0,fmax(0.0,${a}))*100.0/4095.0`,evaluate:(a)=>convertAnalog(Number(a),analogPresets.invertedPercent)},
+ // The calibration (raw → value endpoints) is per block: core.ts and simulator.ts handle it before the table.
+ analogCalibrated:{label:"ADC CALIBRATED",arity:1,input:'number',output:'number',cpp:(a)=>a,evaluate:(a)=>Number(a)},
  scale:{label:"SCALE",arity:2,input:'number',output:'number',cpp:(a,b)=>`${a}*${b}`,evaluate:(x,y)=>{const a=Number(x),b=Number(y);return a*b;}},
 };
 export const isExtra=(kind:string):kind is ExtraKind=>Object.hasOwn(extraBlocks,kind);

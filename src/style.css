@@ -137,3 +137,4 @@ footer.collapsed{padding:4px 12px}footer.collapsed>:not(.footer-toggle):not([rol
 .fpga-report td{padding:2px 8px}.fpga-report .bar{display:inline-block;width:120px;height:8px;background:var(--panel2);border-radius:4px;vertical-align:middle}.fpga-report .bar span{display:block;height:100%;background:var(--accent);border-radius:4px}
 .fpga-log{max-height:320px;overflow:auto;font-size:11px;white-space:pre-wrap}
 .fpga-usage{margin:8px 0}.fpga-usage summary{cursor:pointer}.fpga-usage .ok{color:var(--ok)}.fpga-usage .warn{color:#c08a1e}.fpga-usage .bad{color:var(--bad)}.fpga-bar{display:inline-block;height:8px;background:var(--accent);border-radius:4px;vertical-align:middle}
+.link-button{background:none;border:none;padding:0;color:var(--accent);text-decoration:underline;cursor:pointer;font:inherit}.pin-shared td{background:rgba(255,180,0,.12)}
