@@ -54,20 +54,20 @@ const pico:Omit<BoardLayout,'title'>={chip:'RP2040',width:210,usb:'top',
 /**
  * LCDWiki ESP32-32E display boards seen from the back (the side with the module and the 1.25 mm
  * connectors), turned so that USB-C is at the top: the connectors of the long top edge become the
- * right column, those of the bottom edge the left one. Pin order of the 4.0″ (E32R40T) as printed on
- * its interface drawing on lcdwiki.com; the 3.2″ and 3.5″ boards of the same series share the
- * connector set, the 2.4″/2.8″ ones differ (SPI CS on IO27, a 3-pin expansion, the I²C pins drive touch).
+ * right column, those of the bottom edge the left one. Pin order as printed next to each connector
+ * on the lcdwiki.com interface drawings (E32R40T, E32R35T, E32R32P, E32R28T, E32R24P). The 2.4″/2.8″
+ * boards have SPI CS on IO27, an expansion connector instead of I²C (IO25/IO32 drive the touch panel)
+ * and no input connector.
  */
 function lcdwikiLayout(id:BoardId,name:string):BoardLayout{
  const large=boards[id].gpio.includes(25),onboard=[hd('RGB LED'),g(22,'R'),g(16,'G'),g(17,'B'),hd('microSD'),g(5,'CS')];
  const left=[hd('BAT'),nc('BAT−'),nc('BAT+'),hd('UART'),pw('5V'),pw('GND'),nc('TXD'),nc('RXD'),...onboard];
  const spi=(cs:number)=>[hd('SPI'),g(cs,'IO'+cs+' CS'),g(18,'IO18 SCK'),g(19,'IO19 MISO'),g(23,'IO23 MOSI')];
- return large?{title:name.replace(/ \+ .*$/,''),chip:'ESP32-32E',width:250,usb:'top',
-  note:id==='lcdwiki-e32r40t'?tr('USB угорі. Порядок контактів — з креслення на lcdwiki.com; R, G, B і microSD — на самій платі.'):tr('USB угорі. Порядок контактів — як на 4″ платі тієї ж серії: звірте з написами біля роз’ємів.'),
-  back:true,left,right:[hd('IN'),g(39,'IO39'),g(35,'IO35'),hd('SPEAK'),nc('SPK'),nc('SPK'),...spi(21),hd('I2C'),pw('GND'),g(25,'IO25 SCL'),g(32,'IO32 SDA'),pw('3V3','3.3V')]}
-  :{title:name.replace(/ \+ .*$/,''),chip:'ESP32-32E',width:250,usb:'top',
-  note:tr('USB угорі. Порядок контактів 2,4/2,8″ плат не опубліковано — звірте з написами. I²C немає: IO25/IO32 — сенсор.'),
-  back:true,left,right:[hd('IN'),g(35,'IO35'),pw('3V3','3.3V'),pw('GND'),hd('SPEAK'),nc('SPK'),nc('SPK'),...spi(27)]};
+ const base={title:name.replace(/ \+ .*$/,''),chip:'ESP32-32E',width:250,usb:'top' as const,back:true,left};
+ return large?{...base,note:tr('USB угорі. Порядок контактів — з креслення на lcdwiki.com; R, G, B і microSD — на самій платі.'),
+  right:[hd('IN'),g(39,'IO39'),g(35,'IO35'),hd('SPEAK'),nc('SPK'),nc('SPK'),...spi(21),hd('I2C'),pw('GND'),g(25,'IO25 SCL'),g(32,'IO32 SDA'),pw('3V3','3.3V')]}
+  :{...base,note:tr('USB угорі. Порядок контактів — з креслення на lcdwiki.com. I²C-роз’єму немає: IO25/IO32 — сенсор.'),
+  right:[hd('SPEAK'),nc('SPK'),nc('SPK'),...spi(27),hd('EXP'),pw('GND'),nc('NC'),g(35,'IO35'),pw('3V3','3.3V')]};
 }
 
 /** Header order as printed on the board (top view); boards without a known layout get a generic one. */
