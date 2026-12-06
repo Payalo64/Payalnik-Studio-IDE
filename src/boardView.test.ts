@@ -95,7 +95,9 @@ describe('board view',()=>{
   // As printed on lcdwiki.com: SPI CS SCK MISO MOSI; I2C GND SCL SDA 3.3V; UART 5V GND TXD RXD; inputs IO39 IO35.
   expect(names(l.right)).toEqual(['IN','IO39','IO35','SPEAK','SPK','SPK','SPI','IO21 CS','IO18 SCK','IO19 MISO','IO23 MOSI','I2C','GND','IO25 SCL','IO32 SDA','3.3V']);
   expect(names(l.left).slice(0,8)).toEqual(['BAT','BAT−','BAT+','UART','5V','GND','TXD','RXD']);
-  expect(boardLayout('lcdwiki-e32r28t').right.find(h=>h.label.endsWith('CS'))?.gpio).toBe(27);
+  // The 3.2″ and 3.5″ drawings show the same connectors; 2.4″/2.8″: SPEAK, SPI with CS on IO27, EXP (GND, –, IO35, 3.3V).
+  expect(names(boardLayout('lcdwiki-e32r35t').right)).toEqual(names(l.right));
+  expect(names(boardLayout('lcdwiki-e32r28t').right)).toEqual(['SPEAK','SPK','SPK','SPI','IO27 CS','IO18 SCK','IO19 MISO','IO23 MOSI','EXP','GND','NC','IO35','3.3V']);
   // A module wants 5 V: it goes to the UART connector's 5V, its GND to the nearest GND.
   const vm=boardViewModel(project([block('hcsr04','us',{pins:{trig:21,echo:35},interval:100})]),'lcdwiki-e32r40t',k=>k);
   const vcc=vm.wires.find(w=>w.kind==='power')!;expect(vm.layout[vcc.from.side][vcc.from.row].label).toBe('5V');
