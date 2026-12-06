@@ -656,6 +656,7 @@ export const EN:Record<string,string>={
  "Частка LUT":"LUT share",
  "Частота":"Frequency",
  "Частота та Duty Cycle оцінюються за повними циклами на заданому порозі. Точність обмежена кроком симуляції.":"Frequency and duty cycle are estimated from full cycles at the set threshold. Accuracy is limited by the simulation step.",
+ "Частота та Duty Cycle оцінюються за повними циклами на заданому порозі. Точність обмежена періодом опитування плати.":"Frequency and duty cycle are estimated over full cycles at the set threshold. Accuracy is limited by the board polling period.",
  "Частота, МГц":"Frequency, MHz",
  "Чип":"Chip",
  "Числа й математика":"Numbers and maths",
