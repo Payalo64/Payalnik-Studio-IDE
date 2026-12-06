@@ -14,6 +14,6 @@ export function appendLive(text:string,head:string,line:string):string{
  */
 export async function withLiveLog<T>(head:string,set:(f:(old:string)=>string)=>void,run:()=>Promise<T>):Promise<T>{
  let stop:(()=>void)|null=null;
- try{stop=await listen<string>('build-log',e=>set(old=>appendLive(old,head,e.payload)));}catch{/* no live log in tests or the web */}
+ try{stop=await listen<string>('build-log',e=>set(old=>appendLive(old,head,e.payload)));}catch(e){console.warn('Live build log unavailable',e);/* tests and the web have no desktop events */}
  try{return await run();}finally{stop?.();}
 }

@@ -152,7 +152,7 @@ fn compile_progress(line: &str) -> Option<String> {
 }
 /// The stored log without the compiler command lines, so it stays readable.
 fn compact_log(log: &str) -> String {
- log.lines().filter(|l| l.len() <= 400).collect::<Vec<_>>().join("\n")
+ log.lines().filter(|l| { let t = l.trim_start(); l.len() <= 400 && !t.starts_with('"') && !t.starts_with("cmd /c") && !t.contains(" -o \"") }).collect::<Vec<_>>().join("\n")
 }
 /// Writes only when the contents differ, so the file keeps its time and the build skips it.
 fn write_if_changed(path: &std::path::Path, contents: &str) -> std::io::Result<()> {
@@ -301,6 +301,7 @@ mod tools_tests {
   assert_eq!(compile_progress("  "), None);
   let log = format!("Compiling sketch...\n{}\nSketch uses 1 bytes", cmd);
   assert_eq!(compact_log(&log), "Compiling sketch...\nSketch uses 1 bytes");
+  assert_eq!(compact_log("Using core\ncmd /c if exist \"a\" COPY /y \"a\" \"b\"\n\"C:\\x\\esptool.exe\" --chip esp32c6 elf2image\nok"), "Using core\nok");
  }
  #[cfg(unix)]
  #[test]
