@@ -4,6 +4,7 @@ import type {Kind,Project} from './core';
 import type {BoardId} from './boards';
 import {wiringModel,wiringSvg,jpegPdf} from './wiring';
 import {boardViewModel,boardViewSvg,connectionsCsv,kicadNetlist} from './boardView';
+import {Bench3D} from './Bench3D';
 import {errorMessage,localize} from './messages';
 import {generate} from './core';
 import {inoSketch} from './inoExport';
@@ -36,7 +37,7 @@ async function raster(svg:string):Promise<{canvas:HTMLCanvasElement;w:number;h:n
 export function WiringPanel({project,board,label,fileName}:{project:Project;board:BoardId;label:(k:Kind)=>string;fileName:string}){
  const [error,setError]=useState('');
  const svg=useMemo(()=>wiringSvg(wiringModel(project,board,label),board,tr('Схема підключення — ')+fileName),[project,board,label,fileName]);
- const [view,setView]=useState<'board'|'scheme'>('board'),[wire,setWire]=useState(-1);
+ const [view,setView]=useState<'board'|'bench'|'scheme'>('board'),[wire,setWire]=useState(-1);
  const bv=useMemo(()=>{try{return boardViewModel(project,board,label);}catch{return null;}},[project,board,label]);
  const bvSvg=useMemo(()=>bv?boardViewSvg(bv,wire):'',[bv,wire]);
  /** A click on a wire selects it (its description shows under the view); elsewhere clears. */
@@ -73,12 +74,13 @@ export function WiringPanel({project,board,label,fileName}:{project:Project;boar
   {error&&<p role="alert">{error}</p>}
   <div className="seg" role="tablist">
    <button role="tab" aria-selected={view==='board'} className={view==='board'?'active':''} onClick={()=>setView('board')}>{tr('Вид плати')}</button>
+   <button role="tab" aria-selected={view==='bench'} className={view==='bench'?'active':''} onClick={()=>setView('bench')}>{tr('3D-стіл')}</button>
    <button role="tab" aria-selected={view==='scheme'} className={view==='scheme'?'active':''} onClick={()=>setView('scheme')}>{tr('Схема для друку')}</button>
   </div>
-  {view==='board'&&bv&&<>
+  {(view==='board'||view==='bench')&&bv&&<>
    <p className="bv-info" role="status">{wire>=0&&bv.wires[wire]?bv.wires[wire].info:tr('Клацніть дріт, щоб побачити, звідки й куди він іде; «!» — що варто перевірити (наведіть курсор).')}</p>
    {bv.notes.map((n,i)=><p key={i} className="bv-note">⚠ {n}</p>)}
-   <div className="wiring-view board-view" onClick={pick} dangerouslySetInnerHTML={{__html:bvSvg}}/>
+   {view==='bench'?<Bench3D vm={bv} selected={wire} onPick={pick}/>:<div className="wiring-view board-view" onClick={pick} dangerouslySetInnerHTML={{__html:bvSvg}}/>}
    <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:8}}>
     <button onClick={()=>saveBlob(new Blob([bvSvg],{type:'image/svg+xml;charset=utf-8'}),base+'-board.svg')}>{tr('Вид плати SVG')}</button>
     <button title={tr('Netlist для KiCad: «Імпорт netlist» у редакторі плати або як довідник з\'єднань')} onClick={()=>saveBlob(new Blob([kicadNetlist(bv,fileName||'project')],{type:'text/plain;charset=utf-8'}),(fileName||'project')+'.net')}>KiCad (.net)</button>

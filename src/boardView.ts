@@ -118,7 +118,8 @@ const esc=(s:string)=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const PITCH=26,MOD_W=190,MOD_LINE=20,GAP=40,CH=9;
 
 /** The board view as SVG (dark, like a bench mat); `selected` highlights one wire. */
-export function boardViewSvg(vm:BoardViewModel,selected=-1):string{
+/** Where everything sits in the board view, shared by the SVG and the 3D bench. */
+export function boardGeometry(vm:BoardViewModel){
  const L=vm.layout,rows=Math.max(L.left.length,L.right.length);
  const leftMods=vm.modules.map((m,i)=>({m,i})).filter(x=>x.m.side==='left'),rightMods=vm.modules.map((m,i)=>({m,i})).filter(x=>x.m.side==='right');
  // Channels: every wire gets its own vertical lane between the header and the modules.
@@ -135,13 +136,31 @@ export function boardViewSvg(vm:BoardViewModel,selected=-1):string{
  const width=Math.max(boardX+boardW+30+rightW,640),height=Math.max(top+boardH+40,lp.end,rp.end)+50;
  const modX=(side:'left'|'right')=>side==='left'?20:boardX+boardW+30+rightW-MOD_W-20;
  const modPinY=(mi:number,line:number)=>((vm.modules[mi].side==='left'?lp.pos:rp.pos).get(mi)??top)+40+line*MOD_LINE-5;
+ const usbY=L.usb==='top'?top-6:top+boardH-14;
+ const chipY=top+(L.usb==='top'?40:20),chipH=Math.min(150,boardH/3);
+ const modY=(mi:number)=>(vm.modules[mi].side==='left'?lp.pos:rp.pos).get(mi)??top;
+ return {L,rows,top,boardX,boardW,boardH,inL,inR,width,height,lp,rp,pinX,pinY,modX,modY,modH,modPinY,usbY,chipY,chipH};
+}
+/** Boxes for the 3D bench: board, chip, USB socket, header pins and module bodies, in SVG pixels. */
+export function benchBoxes(vm:BoardViewModel){
+ const G=boardGeometry(vm);
+ const pins=[...G.L.left.map((_,row)=>({x:G.pinX('left'),y:G.pinY(row)})),...G.L.right.map((_,row)=>({x:G.pinX('right'),y:G.pinY(row)}))];
+ return {width:G.width,height:G.height,
+  board:{x:G.boardX,y:G.top,w:G.boardW,h:G.boardH},
+  chip:{x:G.boardX+G.inL,y:G.chipY,w:G.boardW-G.inL-G.inR,h:G.chipH,label:G.L.chip},
+  usb:{x:G.boardX+G.boardW/2-26,y:G.usbY,w:52,h:20},
+  pins,
+  modules:vm.modules.map((m,i)=>({x:G.modX(m.side),y:G.modY(i),w:MOD_W,h:G.modH(m),title:m.title}))};
+}
+
+/** `mat:false` leaves the background out (the 3D bench lays the drawing over its own mat). */
+export function boardViewSvg(vm:BoardViewModel,selected=-1,mat=true):string{
+ const {L,top,boardX,boardW,boardH,inL,inR,width,height,lp,rp,pinX,pinY,modX,modH,modPinY,usbY,chipY,chipH}=boardGeometry(vm);
  const parts:string[]=[];
  // Mat with dots
  parts.push('<defs><pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.1" fill="#2b3440"/></pattern></defs>',
-  '<rect width="100%" height="100%" fill="#12171e"/><rect width="100%" height="100%" fill="url(#dots)"/>');
+  mat?'<rect width="100%" height="100%" fill="#12171e"/><rect width="100%" height="100%" fill="url(#dots)"/>':'');
  // Board
- const usbY=L.usb==='top'?top-6:top+boardH-14;
- const chipY=top+(L.usb==='top'?40:20),chipH=Math.min(150,boardH/3);
  parts.push('<g><rect x="'+boardX+'" y="'+top+'" width="'+boardW+'" height="'+boardH+'" rx="12" fill="#1c3f78" stroke="#0c2347" stroke-width="2"/>',
   '<rect x="'+(boardX+boardW/2-26)+'" y="'+usbY+'" width="52" height="20" rx="3" fill="#ced4da" stroke="#868e96"/>',
   // The chip sits between the two label columns, which stay readable.

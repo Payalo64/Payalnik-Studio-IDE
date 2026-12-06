@@ -1,8 +1,14 @@
 # Changelog
 
-## 0.15.6 — 2026-12-06
+## 0.16.0 — 2026-12-06
 
-Third test on the same boards with 0.15.5: debugging the ESP32-C6 through its own USB works (20 snapshots per second); the two-way ESP-NOW link was checked on the scope, the C6 receiving back the number it sent.
+**Board view, 3D bench and electrical check.** Ideas from Olerast's wiring editor and a board-from-above view.
+
+- **Board view** (hardware tab): the board seen from above with the real header order (ESP32 DevKit 30-pin, Uno, Nano, Pico, NodeMCU, D1 mini, ESP32-C3 SuperMini, ATtiny85, ESP-01; a generic order for the rest), modules beside it, a wire from every used pin to the module plus supply (3V3 or 5V/VIN per module) and GND. «!» marks pins and modules the checks flag; clicking a wire tells where it goes. Exports: SVG, KiCad netlist, connections CSV.
+- **3D bench:** the same view at an angle — the board, chip, USB socket and header pins stand up from the mat, modules have bodies; drag to turn, wheel to zoom, wires stay clickable. CSS 3D only, nothing to download.
+- **Electrical check** in «Перевірити»: an ADC2 pin on ESP32 / S3 / C3 while Wi-Fi runs is an error with the free ADC1 pins named; 5 V signals into a 3.3 V board (HC-SR04 ECHO, WS2812, MAX7219) and an RC522 on a 5 V board are warnings; servos and long LED strips need their own supply; the typical module current per supply pin is compared with what the board gives.
+
+Also from the third hardware test with 0.15.5 (debugging the ESP32-C6 through its own USB works, 20 snapshots per second; the two-way ESP-NOW link was checked on the scope): on the same boards with 0.15.5: debugging the ESP32-C6 through its own USB works (20 snapshots per second); the two-way ESP-NOW link was checked on the scope, the C6 receiving back the number it sent.
 
 - **Live build log:** the window could not listen to desktop events (Tauri 2 needs the `core:event` permission), so the live log stayed empty in 0.15.4 and 0.15.5. Fixed; the stored log also leaves out the remaining tool command lines.
 - **Compile, then flash:** with a port chosen, «Компілювати» builds with the same USB settings as «Прошити», so an ESP32-C3/C6/S3 flashed through its own USB is not rebuilt from scratch afterwards.
