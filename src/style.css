@@ -101,6 +101,7 @@
 .link{display:flex;flex-direction:column;gap:6px;margin-top:12px}
 .link .link-uart,.link .link-add{display:flex;flex-wrap:wrap;gap:6px}
 .link .hint.bad{color:var(--bad)}
+.link>label,.link .link-uart label{display:flex;align-items:center;gap:8px}.link>label>select,.link>label>input{margin-left:auto;min-width:96px}
 .modbus-points{border-collapse:collapse;font-size:.85em;width:100%}
 .modbus-points th,.modbus-points td{padding:2px 3px;text-align:left}
 .modbus-points input{width:5.5em}
@@ -145,3 +146,4 @@ footer.collapsed{padding:4px 12px}footer.collapsed>:not(.footer-toggle):not([rol
 .wire-legend{display:inline-flex;align-items:center;gap:4px;font-size:12px;opacity:.85;margin:0 6px}
 .wire-legend i{display:inline-block;width:16px;height:3px;border-radius:2px}
 .wire-legend i.wire-bool{background:var(--wire-bool)}.wire-legend i.wire-number{background:repeating-linear-gradient(90deg,var(--wire-number) 0 6px,transparent 6px 9px)}
+.dep-status{position:sticky;top:-16px;z-index:2;margin:0 -16px 8px;padding:6px 16px;background:var(--panel);border-bottom:1px solid var(--border2);font-weight:600}

@@ -10,6 +10,8 @@ import {tr} from './i18n';
 import {errorMessage} from './messages';
 import {useConfirm} from './ConfirmDialog';
 import {loadWebSecrets} from './webSecrets';
+import type {ToolsStatus} from './DependencyPanel';
+import {PORT_CHOSEN} from './boardDetect';
 
 /** Live values from the board, by block id, for the badges on the FBD canvas. */
 export type LiveValues={values:Record<string,number|boolean>;forced:Set<string>};
@@ -43,6 +45,8 @@ export function DebugPanel({project,board,label,onLive}:{project:Project;board:B
 
  async function refresh(){try{const list=await invoke<string[]>('list_ports');setPorts(list);if(!list.includes(port))setPort(list[0]??'');}catch(e){setMessage(errorMessage(e));}}
  useEffect(()=>{if(isTauri())void refresh();return ()=>{void stop();};},[]);
+ // Follow the port chosen in the build bar while no debug session is open.
+ useEffect(()=>{const follow=(e:Event)=>{const p=(e as CustomEvent<string>).detail;if(p&&!session.current){setPort(p);setPorts(l=>l.includes(p)?l:[...l,p]);}};window.addEventListener(PORT_CHOSEN,follow);return ()=>window.removeEventListener(PORT_CHOSEN,follow);},[]);
  const send=(f:Uint8Array)=>invoke('debug_write',{frame:Array.from(f)});
 
  async function stop(){
@@ -103,7 +107,10 @@ export function DebugPanel({project,board,label,onLive}:{project:Project;board:B
   setBusy(true);await stop();setMessage(tr('Збирання та запис…'));
   try{
    validateBoard(project,board);
-   const r=await invoke<{success:boolean;log:string}>('firmware_build',{board,code:generate(project,{debug:true,web:project.web||project.ble?loadWebSecrets():undefined}),port,display:false,backend:boards[board].cliOnly?'arduino-cli':'platformio',exportArtifacts:false});
+   // Same compiler choice as the build bar: PlatformIO when it is installed, otherwise Arduino CLI.
+   const tools=await invoke<ToolsStatus>('tools_status').catch(()=>null);
+   const backend=boards[board].cliOnly||(tools&&!tools.pio.version&&tools.arduino_cli.version)?'arduino-cli':'platformio';
+   const r=await invoke<{success:boolean;log:string}>('firmware_build',{board,code:generate(project,{debug:true,web:project.web||project.ble?loadWebSecrets():undefined}),port,display:false,backend,exportArtifacts:false});
    setMessage(r.success?tr('Прошивку записано. Підключіться до відладки.'):tr('Помилка')+'\n'+r.log.slice(-2000));
   }catch(e){setMessage(errorMessage(e));}finally{setBusy(false);}
  }
