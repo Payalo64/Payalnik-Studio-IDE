@@ -1,7 +1,7 @@
 import {inputType,outputType,ports,type Block,type Kind,type Project} from './core';
 import {expandMacros} from './macros';
 import type {Scenario} from './scenarios';
-import {fastVerilog,isFastKind,type FastKind} from './fastBlocks';
+import {FAST_KINDS,fastVerilog,isFastKind,type FastKind} from './fastBlocks';
 
 /**
  * FPGA target (stage 7): the same FBD scheme as Verilog for a Gowin FPGA (Sipeed Tang Nano 9K and
@@ -94,6 +94,8 @@ const STATE=new Set<Kind>(['rising','falling','sr','rs','memory','toggle','count
 /** Blocks with a hardware implementation. */
 export const fpgaSupported=(k:Kind)=>isFastKind(k)||k==='input'||k==='output'||k==='constant'||k==='number'||k==='numberToBool'||k in BOOL_LOGIC||k in NUM_MATH||k in NUM_COMPARE||STATE.has(k);
 
+/** Every block kind with a hardware implementation (for the resource table and its check). */
+export const fpgaKinds=():Kind[]=>[...FAST_KINDS,'input','output','constant','number','numberToBool',...Object.keys(BOOL_LOGIC) as Kind[],...Object.keys(NUM_MATH) as Kind[],...Object.keys(NUM_COMPARE) as Kind[],...STATE];
 /** Blocks that keep a project off the FPGA, for the editor to mark. */
 export function fpgaUnsupported(p:Project):Block[]{
  let q:Project;try{q=expandMacros(p);}catch{q=p;}

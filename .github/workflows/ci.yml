@@ -42,6 +42,7 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm run test:core
       - run: node scripts/fpga-check.cjs --require-tools
+      - run: node scripts/fpga-cost.cjs
   fpga-pnr:
     # The desktop build's toolchain end to end: the pinned OSS CAD Suite (same release and SHA-256
     # as fpga_tools.rs), then Yosys → nextpnr-himbaechel → gowin_pack for both Tang Nano boards.
