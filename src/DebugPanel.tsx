@@ -12,6 +12,7 @@ import {useConfirm} from './ConfirmDialog';
 import {loadWebSecrets} from './webSecrets';
 import type {ToolsStatus} from './DependencyPanel';
 import {PORT_CHOSEN} from './boardDetect';
+import {withLiveLog} from './buildLog';
 
 /** Live values from the board, by block id, for the badges on the FBD canvas. */
 export type LiveValues={values:Record<string,number|boolean>;forced:Set<string>};
@@ -110,7 +111,7 @@ export function DebugPanel({project,board,label,onLive}:{project:Project;board:B
    // Same compiler choice as the build bar: PlatformIO when it is installed, otherwise Arduino CLI.
    const tools=await invoke<ToolsStatus>('tools_status').catch(()=>null);
    const backend=boards[board].cliOnly||(tools&&!tools.pio.version&&tools.arduino_cli.version)?'arduino-cli':'platformio';
-   const r=await invoke<{success:boolean;log:string}>('firmware_build',{board,code:generate(project,{debug:true,web:project.web||project.ble?loadWebSecrets():undefined}),port,display:false,backend,exportArtifacts:false});
+   const r=await withLiveLog(tr('Збирання та запис…'),setMessage,()=>invoke<{success:boolean;log:string}>('firmware_build',{board,code:generate(project,{debug:true,web:project.web||project.ble?loadWebSecrets():undefined}),port,display:false,backend,exportArtifacts:false}));
    setMessage(r.success?tr('Прошивку записано. Підключіться до відладки.'):tr('Помилка')+'\n'+r.log.slice(-2000));
   }catch(e){setMessage(errorMessage(e));}finally{setBusy(false);}
  }

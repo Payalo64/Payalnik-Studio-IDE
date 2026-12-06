@@ -99,6 +99,48 @@ fn tools_dir() -> Option<std::path::PathBuf> {
  else { env_path("XDG_DATA_HOME").or_else(|| home_dir().map(|d| d.join(".local/share"))).map(|d| d.join("payalnik-studio/tools")) }
 }
 
+/// A build folder per board that stays between builds, next to the tools folder (not inside it, so
+/// the offline package does not carry it). Arduino CLI then rebuilds only what changed: the second
+/// «Компілювати» or the «Прошити» after it takes seconds instead of recompiling the libraries.
+fn build_cache_dir(fqbn: &str) -> Option<std::path::PathBuf> {
+ let name: String = fqbn.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).take(80).collect();
+ if name.is_empty() { return None; }
+ tools_dir()?.parent().map(|d| d.join("build").join(name))
+}
+/// Runs a build or upload and hands every output line to `line` as it appears (the window shows
+/// them live), returning success and the whole log. stderr is read on its own thread so neither
+/// pipe can fill up and stall the tool.
+fn run_logged(cmd: &mut std::process::Command, line: &(dyn Fn(&str) + Sync)) -> Result<(bool, String), String> {
+ use std::io::BufRead;
+ let mut child = cmd.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+ let (out, err) = (child.stdout.take(), child.stderr.take());
+ let read = |pipe: Option<Box<dyn std::io::Read + Send>>| -> String {
+  let Some(pipe) = pipe else { return String::new() };
+  let mut all = String::new();
+  // esptool redraws its progress with \r: split on both so each step shows.
+  for chunk in std::io::BufReader::new(pipe).split(b'\n') {
+   let Ok(bytes) = chunk else { break };
+   let text = String::from_utf8_lossy(&bytes);
+   for part in text.split('\r').filter(|p| !p.trim().is_empty()) { line(part); }
+   all.push_str(&text); all.push('\n');
+  }
+  all
+ };
+ let read = &read;
+ let (log_out, log_err) = std::thread::scope(|s| {
+  let e = s.spawn(move || read(err.map(|p| Box::new(p) as Box<dyn std::io::Read + Send>)));
+  let o = read(out.map(|p| Box::new(p) as Box<dyn std::io::Read + Send>));
+  (o, e.join().unwrap_or_default())
+ });
+ let status = child.wait().map_err(|e| e.to_string())?;
+ Ok((status.success(), format!("{}\n{}", log_out, log_err)))
+}
+/// Writes only when the contents differ, so the file keeps its time and the build skips it.
+fn write_if_changed(path: &std::path::Path, contents: &str) -> std::io::Result<()> {
+ if std::fs::read(path).map(|old| old == contents.as_bytes()).unwrap_or(false) { return Ok(()); }
+ std::fs::write(path, contents)
+}
+
 /// Where a tool may be, in order: the studio's tools folder, PATH, then the usual install places.
 fn tool_candidates(name: &str) -> Vec<std::path::PathBuf> {
  let mut out = Vec::new();
@@ -230,6 +272,39 @@ fn main() {}
 #[cfg(test)]
 mod tools_tests {
  use super::*;
+ #[cfg(unix)]
+ #[test]
+ fn run_logged_streams_both_pipes() {
+  let seen = std::sync::Mutex::new(Vec::<String>::new());
+  let (ok, log) = run_logged(std::process::Command::new("sh").args(["-c", "echo one; echo two >&2; printf '10%%\\r50%%\\r'; exit 3"]), &|l| seen.lock().unwrap().push(l.to_string())).unwrap();
+  assert!(!ok);
+  let seen = seen.into_inner().unwrap();
+  for want in ["one", "two", "10%", "50%"] { assert!(seen.iter().any(|l| l == want), "{} in {:?}", want, seen); }
+  assert!(log.contains("one") && log.contains("two"));
+ }
+ #[test]
+ fn build_cache_is_per_board_and_outside_tools() {
+  let (Some(a), Some(t)) = (build_cache_dir("esp32:esp32:esp32"), tools_dir()) else { return };
+  assert!(a.ends_with("build/esp32_esp32_esp32") || a.ends_with("build\\esp32_esp32_esp32"));
+  assert!(!a.starts_with(&t));
+  assert_ne!(Some(a), build_cache_dir("esp32:esp32:esp32c6"));
+  assert_eq!(build_cache_dir(""), None);
+  assert!(!build_cache_dir("../../x:y").unwrap().to_string_lossy().contains(".."));
+ }
+ #[test]
+ fn write_if_changed_keeps_the_file_time() {
+  let d = std::env::temp_dir().join(format!("wic{}", std::process::id()));
+  std::fs::create_dir_all(&d).unwrap();
+  let f = d.join("a.cpp");
+  write_if_changed(&f, "one").unwrap();
+  let t1 = std::fs::metadata(&f).unwrap().modified().unwrap();
+  std::thread::sleep(std::time::Duration::from_millis(20));
+  write_if_changed(&f, "one").unwrap();
+  assert_eq!(std::fs::metadata(&f).unwrap().modified().unwrap(), t1);
+  write_if_changed(&f, "two").unwrap();
+  assert_eq!(std::fs::read_to_string(&f).unwrap(), "two");
+  let _ = std::fs::remove_dir_all(&d);
+ }
  #[test]
  fn sha256_matches_known_vectors() {
   assert_eq!(sha256_hex(b""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
