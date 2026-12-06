@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.17.1 — 2026-12-07
+
+**Layout fix from the test of 0.17.0.**
+
+- **Calculators:** the inputs no longer sit in a narrow column between the title and the result with large gaps — title, inputs and result stack from the top as intended.
+- **Board tester:** its description, port and buttons no longer squeeze into one row.
+
 ## 0.17.0 — 2026-12-06
 
 **Boards and modules as they are, more electrical checks, calculators.** Pin orders, supply notes and bench formulas checked against the module pages of [olerast.com/tools](https://olerast.com/tools) and the Espressif user guides.
