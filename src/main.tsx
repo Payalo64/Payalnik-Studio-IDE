@@ -11,7 +11,7 @@ import {boards,validateBoard,digitalPins,type BoardId} from './boards';
 import {statefulBlocks,isStateful} from './statefulBlocks';
 import {DependencyPanel} from './DependencyPanel';
 import {CalcPanel} from './CalcPanel';
-import {BoardTester} from './BoardTester';
+import {BoardTester} from './TesterPanel';
 import {BlePanelEditor} from './BlePanelEditor';
 import {BleRemote} from './BleRemote';
 import {MacroPanel} from './MacroPanel';
