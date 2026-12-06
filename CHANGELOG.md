@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **FPGA: resource estimate per block.** The FPGA tab shows LUTs, flip-flops and multipliers of the scheme against the board before any synthesis, with the heaviest blocks first (a macro is one row); when the scheme probably does not fit, it says so and each row jumps to its block on the canvas.
+  - **Where the numbers come from:** a per-block table measured with the desktop build's own Yosys (OSS CAD Suite for Gowin, openXC7 for Zynq). CI re-measures every block kind and fails when the table is off by more than 20 %, and checks the estimate against place and route of the Tang Nano examples (within 50 %).
+- **FPGA: ШІМ-ГЕНЕРАТОР is 2.3× smaller on Gowin and 85× on Zynq.** Its threshold (duty × period / 100) is now a table worked out by the synthesiser instead of a multiplier and a divider in logic (Gowin 615 → 269 LUTs; Zynq 7442 LUTs and 2 DSP → 87 LUTs).
 - **FPGA: Xilinx Zynq-7010 and Zynq-7020 (programmable logic only, the processor is not used).**
   - **Boards:** Digilent Arty Z7-10/20 and Zybo Z7-10/20, TUL PYNQ-Z2 (125 MHz clock, LEDs, buttons and switches placed automatically), and «Інша плата Zynq-7010 / 7020» with your own part (xc7z010clg400, xc7z020clg400 or clg484), PL clock pin and frequency, I/O standard and openFPGALoader cable.
   - **Clock:** the 32-bit logic does not settle at 125 MHz on a Zynq -1, so on Xilinx it runs on the board clock halved through a global buffer to at most 65 MHz (62.5 MHz on the listed boards); timing is checked in CI and constrained for Vivado.
