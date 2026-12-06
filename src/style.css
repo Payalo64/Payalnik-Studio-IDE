@@ -149,3 +149,4 @@ footer.collapsed{padding:4px 12px}footer.collapsed>:not(.footer-toggle):not([rol
 .dep-status{position:sticky;top:-16px;z-index:2;margin:0 -16px 8px;padding:6px 16px;background:var(--panel);border-bottom:1px solid var(--border2);font-weight:600}
 .recent-select{max-width:150px}
 .dep-ok{color:var(--ok);font-size:.9em}
+footer{position:relative}.footer-resize{position:sticky;top:-12px;margin:-12px -12px 6px;height:8px;cursor:ns-resize;background:linear-gradient(var(--border2),var(--border2)) center/48px 2px no-repeat;z-index:3}.footer-resize:hover,.footer-resize:focus-visible{background-color:var(--panel2);outline:none}
