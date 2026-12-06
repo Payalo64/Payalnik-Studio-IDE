@@ -47,7 +47,7 @@ function powerOf(kind:string,board:number):string{
   default:return supply(board)+', GND';
  }
 }
-const roleKind=(mode:'in'|'out'):WireKind=>mode==='in'?'in':'out';
+const roleKind=(mode:'in'|'out'|'adc'):WireKind=>mode==='adc'?'analog':mode==='in'?'in':'out';
 
 export function wiringModel(p:Project,board:BoardId,label:(k:Kind)=>string):WiringModel{
  const b=boards[board],cards:Card[]=[];
