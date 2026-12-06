@@ -1,0 +1,66 @@
+import {describe,expect,it} from 'vitest';
+import {type Block,type Project} from './core';
+import {boards,type BoardId} from './boards';
+import {boardLayout,boardNets,boardViewModel,boardViewSvg,connectionsCsv,kicadNetlist} from './boardView';
+import {examples} from './examples';
+
+const block=(kind:Block['kind'],id:string,extra:Partial<Block>={}):Block=>({kind,id,pin:0,value:false,x:0,y:0,...extra});
+
+describe('board view',()=>{
+ it('draws every board with header pins that exist on it, each GPIO once',()=>{
+  for(const id of Object.keys(boards) as BoardId[]){
+   const l=boardLayout(id),gpios=[...l.left,...l.right].flatMap(h=>h.gpio===undefined?[]:[h.gpio]);
+   for(const g of gpios)expect(boards[id].gpio.includes(g),id+' GPIO '+g).toBe(true);
+   expect(new Set(gpios).size,id).toBe(gpios.length);
+   expect([...l.left,...l.right].some(h=>h.power==='GND'),id).toBe(true);
+  }
+  // The ESP32 DevKit follows the printed 30-pin header: EN at the top left, 3V3 at the bottom right.
+  const esp=boardLayout('esp32dev');
+  expect(esp.left[0].label).toBe('EN');expect(esp.right.at(-1)!.power).toBe('3V3');expect(esp.right[2]).toEqual({label:'TX0',gpio:1});
+ });
+ it('wires signals, supply and ground, and marks what the checks found',()=>{
+  const p:Project={version:1,wires:[],link:{transport:'espnow',network:1,wifiChannel:1},
+   blocks:[block('adc','pot',{pin:26}),block('linkSend','tx',{number:0,interval:1000}),block('hcsr04','us',{pins:{trig:18,echo:19},interval:100}),block('servo','sv',{pins:{sig:13}})]};
+  const vm=boardViewModel(p,'esp32dev',k=>k);
+  const sonar=vm.modules.findIndex(m=>m.title.startsWith('HC-SR04'));
+  const toSonar=vm.wires.filter(w=>w.module===sonar);
+  expect(toSonar.map(w=>w.kind).sort()).toEqual(['ground','in','out','power']);
+  // HC-SR04 runs from 5 V: its supply wire starts at VIN, not 3V3.
+  const vin=toSonar.find(w=>w.kind==='power')!;
+  expect(boardLayout('esp32dev')[vin.from.side][vin.from.row].power).toBe('VIN');
+  // Servos get no supply wire from the board, only ground.
+  const servo=vm.modules.findIndex(m=>m.title.includes('СЕРВО')||m.title.includes('SERVO')||m.title==='servo');
+  expect(vm.wires.filter(w=>w.module===servo).map(w=>w.kind).sort()).toEqual(['ground','out']);
+  const badgeAt=(pin:number)=>{const l=boardLayout('esp32dev');return vm.badges.find(b=>l[b.side][b.row].gpio===pin);};
+  expect(badgeAt(26)?.level).toBe('error');expect(badgeAt(26)?.message).toContain('ADC2');
+  expect(badgeAt(19)?.message).toContain('ECHO');
+  const svg=boardViewSvg(vm,0);
+  expect(svg.startsWith('<svg')).toBe(true);
+  expect((svg.match(/data-wire="/g)??[]).length).toBe(vm.wires.length);
+  expect(svg).toContain('ESP-WROOM-32');expect(svg).not.toContain('undefined');expect(svg).not.toContain('NaN');
+ });
+ it('exports the connections as nets, a KiCad netlist and a table',()=>{
+  const p:Project={version:1,wires:[],blocks:[block('input','btn',{pin:4}),block('output','led',{pin:2}),block('hcsr04','us',{pins:{trig:18,echo:19},interval:100})]};
+  const vm=boardViewModel(p,'esp32dev',k=>k);
+  const nets=boardNets(vm),byName=Object.fromEntries(nets.map(n=>[n.name,n]));
+  expect(Object.keys(byName).sort()).toEqual(['+3V3','+5V','GND','GPIO18','GPIO19','GPIO2','GPIO4']);
+  // One board GND node for all modules; each module's ground pin on it.
+  expect(byName.GND.nodes.filter(n=>n.ref==='U1')).toHaveLength(1);
+  expect(byName.GND.nodes.filter(n=>n.ref!=='U1')).toHaveLength(3);
+  expect(byName['+5V'].nodes[0]).toEqual({ref:'U1',pin:'L15',name:'VIN'});
+  expect(byName.GPIO19.nodes.map(n=>n.name)).toEqual(['D19','ECHO']);
+  const net=kicadNetlist(vm,'demo');
+  expect(net.startsWith('(export (version "E")')).toBe(true);
+  expect(net).toContain('(net (code "1")');expect(net).toContain('(node (ref "U1") (pin "R6") (pinfunction "D19"))');
+  expect(net.split('(').length).toBe(net.split(')').length);
+  const csv=connectionsCsv(vm).split('\r\n');
+  expect(csv[0]).toBe('Net;Board pin;Module;Module pin');
+  expect(csv).toContain('GPIO19;D19;HC-SR04 см;ECHO');
+ });
+ it('builds a view for every example',()=>{
+  for(const e of examples){
+   const vm=boardViewModel(e.project as Project,e.board as BoardId,k=>k);
+   expect(boardViewSvg(vm)).not.toMatch(/NaN|undefined/);
+  }
+ });
+});
