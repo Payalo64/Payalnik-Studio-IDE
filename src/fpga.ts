@@ -19,12 +19,17 @@ import {FPGA_LINK_PINS,fpgaLinkConfig,fpgaLinkVerilog} from './fpgaLink';
  * that adds the clock pin and the active-low LEDs and buttons; a .cst constraints file; build
  * scripts.
  */
-export type FpgaBoardId='tangnano9k'|'tangnano20k'|'arty_z7_10'|'arty_z7_20'|'pynq_z2'|'zybo_z7_10'|'zybo_z7_20'|'zynq_custom';
-/** A package pin: a number on Gowin QFN parts, a ball like "H16" on Xilinx BGA parts. */
+export type FpgaBoardId='tangnano9k'|'tangnano20k'|'icebreaker'|'ulx3s_12f'|'ulx3s_25f'|'ulx3s_45f'|'ulx3s_85f'|'arty_z7_10'|'arty_z7_20'|'pynq_z2'|'zybo_z7_10'|'zybo_z7_20'|'zynq_custom';
+/** A package pin: a number on QFN parts (Gowin, iCE40), a ball like "H16" on BGA parts (Xilinx, ECP5). */
 export type FpgaPinName=number|string;
 export type FpgaPin={pin:FpgaPinName;name:string;kind:'led'|'button'|'io';activeLow:boolean;ioType:string};
-export type FpgaBoard={name:string;vendor:'gowin'|'xilinx';device:string;family:string;loader:string;clockPin:FpgaPinName;clockHz:number;clockIo:string;pins:FpgaPin[];luts:number;ffs:number;
- /** Multipliers for a 32×32 product: MULT36X36 on Gowin, DSP48E1 on Xilinx (three per product). */
+export type FpgaVendor='gowin'|'xilinx'|'lattice';
+export type FpgaBoard={name:string;vendor:FpgaVendor;device:string;
+ /** Gowin: GW1N-9C / GW2A-18C; Xilinx: zynq7; Lattice: ice40 / ecp5. */ family:string;
+ /** nextpnr-ice40 / nextpnr-ecp5 part and package. */ pnr?:string[];
+ /** openFPGALoader writes the configuration flash (kept after power-off), not the SRAM. */ flash?:boolean;
+ loader:string;clockPin:FpgaPinName;clockHz:number;clockIo:string;pins:FpgaPin[];luts:number;ffs:number;
+ /** Multiplier blocks: MULT36X36 on Gowin, DSP48E1 on Xilinx, SB_MAC16 on iCE40, MULT18X18D on ECP5. */
  dsps:number;
  /** Xilinx boards accept any ball of the package typed by hand (Pmod and header pins). */ freePins?:boolean};
 const io=(pins:number[],ioType='LVCMOS33'):FpgaPin[]=>pins.map(pin=>({pin,name:'IO '+pin,kind:'io',activeLow:false,ioType}));
@@ -35,6 +40,13 @@ const arty=(part:string,name:string,loader:string,luts:number,ffs:number):FpgaBo
  pins:[...leds(['R14','P14','N16','M14']),...btns(['D19','D20','L20','L19']),...btns(['M20','M19'],'SW')]});
 const zybo=(part:string,name:string,loader:string,luts:number,ffs:number):FpgaBoard=>({name,vendor:'xilinx',device:part,family:'zynq7',loader,clockPin:'K17',clockHz:125_000_000,clockIo:'LVCMOS33',luts,ffs,dsps:luts>20000?220:80,freePins:true,
  pins:[...leds(['M14','M15','G14','D18']),...btns(['K18','P16','K19','Y16']),...btns(['G15','P15','W13','T16'],'SW')]});
+// Radiona ULX3S (ECP5 in CABGA381, 25 MHz on G2): LEDs active high, FIRE / direction buttons active
+// high with pull-downs (the power button is left out), header pins GP/GN 0–3 (radiona ulx3s_v20.lpf).
+const ulx3s=(size:12|25|45|85,dsps:number,luts:number):FpgaBoard=>({name:'Radiona ULX3S (LFE5U-'+size+'F)',vendor:'lattice',device:'LFE5U-'+size+'F-6BG381C',family:'ecp5',pnr:['--'+size+'k','--package','CABGA381'],
+ loader:'ulx3s',clockPin:'G2',clockHz:25_000_000,clockIo:'LVCMOS33',luts,ffs:luts,dsps,pins:[
+  ...['B2','C2','C1','D2','D1','E2','E1','H3'].map((pin,i)=>({pin,name:'LED'+i+' · '+pin,kind:'led' as const,activeLow:false,ioType:'LVCMOS33'})),
+  ...[['R1','FIRE1'],['T1','FIRE2'],['R18','UP'],['V1','DOWN'],['U1','LEFT'],['H16','RIGHT']].map(([pin,n])=>({pin,name:n+' · '+pin,kind:'button' as const,activeLow:false,ioType:'LVCMOS33'})),
+  ...[['B11','GP0'],['C11','GN0'],['A10','GP1'],['A11','GN1'],['A9','GP2'],['B10','GN2'],['B9','GP3'],['C10','GN3']].map(([pin,n])=>({pin,name:n+' · '+pin,kind:'io' as const,activeLow:false,ioType:'LVCMOS33'}))]});
 export const fpgaBoards:Record<FpgaBoardId,FpgaBoard>={
  tangnano9k:{name:'Sipeed Tang Nano 9K',vendor:'gowin',device:'GW1NR-LV9QN88PC6/I5',family:'GW1N-9C',loader:'tangnano9k',clockPin:52,clockHz:27_000_000,clockIo:'LVCMOS33',luts:8640,ffs:6480,dsps:5,pins:[
   ...[10,11,13,14,15,16].map((pin,i)=>({pin,name:'LED'+i,kind:'led' as const,activeLow:true,ioType:'LVCMOS18'})),
@@ -44,6 +56,20 @@ export const fpgaBoards:Record<FpgaBoardId,FpgaBoard>={
   ...[15,16,17,18,19,20].map((pin,i)=>({pin,name:'LED'+i,kind:'led' as const,activeLow:true,ioType:'LVCMOS33'})),
   {pin:88,name:'Кнопка S1 (пін 88)',kind:'button',activeLow:false,ioType:'LVCMOS33'},{pin:87,name:'Кнопка S2 (пін 87)',kind:'button',activeLow:false,ioType:'LVCMOS33'},
   ...io([25,26,27,28,29,52,53,71,72])]},
+ // 1BitSquared iCEBreaker (iCE40UP5K-SG48, 12 MHz on 35; icebreaker.pcf): red / green LEDs and the user
+ // button active low, the break-off LED1–5 and BTN1–3 active high, PMOD1A / PMOD1B as I/O.
+ icebreaker:{name:'1BitSquared iCEBreaker (iCE40UP5K)',vendor:'lattice',device:'iCE40UP5K-SG48',family:'ice40',pnr:['--up5k','--package','sg48'],flash:true,
+  loader:'ice40_generic',clockPin:35,clockHz:12_000_000,clockIo:'LVCMOS33',luts:5280,ffs:5280,dsps:8,pins:[
+  {pin:11,name:'LEDR_N · 11',kind:'led',activeLow:true,ioType:'LVCMOS33'},{pin:37,name:'LEDG_N · 37',kind:'led',activeLow:true,ioType:'LVCMOS33'},
+  ...[26,27,25,23,21].map((pin,i)=>({pin,name:'LED'+(i+1)+' · '+pin,kind:'led' as const,activeLow:false,ioType:'LVCMOS33'})),
+  {pin:10,name:'BTN_N · 10',kind:'button',activeLow:true,ioType:'LVCMOS33'},
+  ...[20,19,18].map((pin,i)=>({pin,name:'BTN'+(i+1)+' · '+pin,kind:'button' as const,activeLow:false,ioType:'LVCMOS33'})),
+  ...[[4,'P1A1'],[2,'P1A2'],[47,'P1A3'],[45,'P1A4'],[3,'P1A7'],[48,'P1A8'],[46,'P1A9'],[44,'P1A10'],[43,'P1B1'],[38,'P1B2'],[34,'P1B3'],[31,'P1B4'],[42,'P1B7'],[36,'P1B8'],[32,'P1B9'],[28,'P1B10']]
+   .map(([pin,n])=>({pin,name:n+' · '+pin,kind:'io' as const,activeLow:false,ioType:'LVCMOS33'}))]},
+ ulx3s_12f:ulx3s(12,28,12288),
+ ulx3s_25f:ulx3s(25,28,24288),
+ ulx3s_45f:ulx3s(45,72,43848),
+ ulx3s_85f:ulx3s(85,156,83640),
  arty_z7_10:arty('xc7z010clg400-1','Digilent Arty Z7-10 (Zynq-7010)','arty_z7_10',17600,35200),
  arty_z7_20:arty('xc7z020clg400-1','Digilent Arty Z7-20 (Zynq-7020)','arty_z7_20',53200,106400),
  pynq_z2:arty('xc7z020clg400-1','TUL PYNQ-Z2 (Zynq-7020)','pynq_z2',53200,106400),
@@ -326,6 +352,54 @@ export function fpgaCst(p:Project,cfg:FpgaConfig):string{
    return line(x.port,r.pin,'IO_TYPE='+r.ioType+(x.dir==='in'?(r.activeLow||x.link?' PULL_MODE=UP':' PULL_MODE=DOWN'):' PULL_MODE=UP DRIVE=8'));})].join('\n')+'\n';
 }
 
+/** iCE40 constraints (.pcf): pins; pull-ups for active-low buttons and the link RX (iCE40 has no pull-downs). */
+export function fpgaPcf(p:Project,cfg:FpgaConfig):string{
+ validateFpgaPins(p,cfg);
+ const board=boardOf(cfg),q=fpgaProject(p);
+ if(board.family!=='ice40')throw Error('Invalid FPGA settings');
+ return ['# '+board.name+': constraints generated by Payalnik Studio','set_io clk '+board.clockPin,
+  ...fpgaIo(q).map(x=>{const r=resolvePin(board,cfg.pins[x.key],board.clockIo)!;return 'set_io '+(x.dir==='in'&&(r.activeLow||x.link)?'-pullup yes ':'')+x.port+' '+r.pin;})].join('\n')+'\n';
+}
+/** ECP5 constraints (.lpf): pins, I/O standard, pull-up / pull-down as the board's buttons need. */
+export function fpgaLpf(p:Project,cfg:FpgaConfig):string{
+ validateFpgaPins(p,cfg);
+ const board=boardOf(cfg),q=fpgaProject(p);
+ if(board.family!=='ecp5')throw Error('Invalid FPGA settings');
+ const pin=(name:string,site:FpgaPinName,attrs:string)=>'LOCATE COMP "'+name+'" SITE "'+site+'";\nIOBUF PORT "'+name+'" '+attrs+';';
+ return ['# '+board.name+': constraints generated by Payalnik Studio',pin('clk',board.clockPin,'IO_TYPE='+board.clockIo+' PULLMODE=NONE'),
+  'FREQUENCY PORT "clk" '+board.clockHz/1e6+' MHZ;',
+  ...fpgaIo(q).map(x=>{const r=resolvePin(board,cfg.pins[x.key],board.clockIo)!;
+   return pin(x.port,r.pin,'IO_TYPE='+r.ioType+(x.dir==='in'?(r.activeLow||x.link?' PULLMODE=UP':' PULLMODE=DOWN'):' PULLMODE=NONE DRIVE=4'));})].join('\n')+'\n';
+}
+/** The board's constraints file for the open flow. */
+export function fpgaConstraints(p:Project,cfg:FpgaConfig):{name:string;data:string}{
+ const b=boardOf(cfg);
+ if(b.vendor==='xilinx')return {name:'payalnik.xdc',data:fpgaXdc(p,cfg)};
+ if(b.family==='ice40')return {name:'payalnik.pcf',data:fpgaPcf(p,cfg)};
+ if(b.family==='ecp5')return {name:'payalnik.lpf',data:fpgaLpf(p,cfg)};
+ return {name:'payalnik.cst',data:fpgaCst(p,cfg)};
+}
+/**
+ * The open flow for Gowin and Lattice boards (OSS CAD Suite), run in the design folder: the same
+ * steps and arguments as the desktop build (fpga_tools.rs) and CI. The bitstream is the last file.
+ */
+export function fpgaOpenSteps(cfg:FpgaConfig,load:boolean):{tool:string;args:string[];out?:string}[]{
+ const b=boardOf(cfg),mhz=String(b.clockHz/1e6);
+ const yosys=(synth:string)=>({tool:'yosys',args:['-q','-l','yosys.log','-p','read_verilog payalnik_logic.v payalnik_top.v; '+synth+' -top payalnik_top -json payalnik.json; tee -o stat.txt stat']});
+ let steps:{tool:string;args:string[];out?:string}[],bit:string;
+ if(b.family==='ice40'){bit='payalnik.bin';steps=[yosys('synth_ice40 -dsp'),
+  {tool:'nextpnr-ice40',args:[...b.pnr!,'--json','payalnik.json','--pcf','payalnik.pcf','--asc','payalnik.asc','--freq',mhz,'--report','report.json']},
+  {tool:'icepack',args:['payalnik.asc',bit],out:bit}];}
+ else if(b.family==='ecp5'){bit='payalnik.bit';steps=[yosys('synth_ecp5'),
+  {tool:'nextpnr-ecp5',args:[...b.pnr!,'--json','payalnik.json','--lpf','payalnik.lpf','--textcfg','payalnik.config','--freq',mhz,'--report','report.json']},
+  {tool:'ecppack',args:['--compress','payalnik.config',bit],out:bit}];}
+ else if(b.vendor==='gowin'){bit='payalnik.fs';steps=[yosys('synth_gowin'),
+  {tool:'nextpnr-himbaechel',args:['--json','payalnik.json','--write','payalnik_pnr.json','--device',b.device,'--vopt','family='+b.family,'--vopt','cst=payalnik.cst','--freq',mhz,'--report','report.json']},
+  {tool:'gowin_pack',args:['-d',b.family,'-o',bit,'payalnik_pnr.json'],out:bit}];}
+ else throw Error('Invalid FPGA settings');
+ return load?[...steps,{tool:'openFPGALoader',args:['-b',b.loader,bit]}]:steps;
+}
+
 /**
  * Xilinx constraints (.xdc): pins and I/O standards. `timing` adds the clock for Vivado; the open
  * flow (nextpnr-xilinx) reads only pins and takes the frequency from --freq.
@@ -382,10 +456,8 @@ export function fpgaBuildScript(cfg:FpgaConfig,windows=false):string{
   return windows?['@echo off','rem Payalnik Studio: open Zynq flow (openXC7 in Docker) for '+b.name,run+' || exit /b 1',load+' || exit /b 1'].join('\r\n')+'\r\n'
    :['#!/bin/sh','# Payalnik Studio: open Zynq flow (openXC7 in Docker) for '+b.name,'set -e',run,load].join('\n')+'\n';
  }
- const cmds=['yosys -q -p "read_verilog payalnik_logic.v payalnik_top.v; synth_gowin -top payalnik_top -json payalnik.json"',
-  'nextpnr-himbaechel --json payalnik.json --write payalnik_pnr.json --device '+b.device+' --vopt family='+b.family+' --vopt cst=payalnik.cst',
-  'gowin_pack -d '+b.family+' -o payalnik.fs payalnik_pnr.json',
-  'openFPGALoader -b '+b.loader+' payalnik.fs'];
+ const q=(a:string)=>/^[A-Za-z0-9_.=\/+-]+$/.test(a)?a:'"'+a+'"';
+ const cmds=fpgaOpenSteps(cfg,true).map(s=>[s.tool,...s.args.map(q)].join(' '));
  return windows?['@echo off','rem Payalnik Studio: build and load for '+b.name+' (OSS CAD Suite on PATH)',...cmds.map(c=>c+' || exit /b 1')].join('\r\n')+'\r\n'
   :['#!/bin/sh','# Payalnik Studio: build and load for '+b.name+' (OSS CAD Suite on PATH)','set -e',...cmds].join('\n')+'\n';
 }
@@ -445,7 +517,8 @@ export function fpgaFiles(p:Project,cfg:FpgaConfig):{files:{name:string;data:str
  return {warnings,files:[
   {name:'payalnik_logic.v',data:verilogLogic(p)},
   {name:'payalnik_top.v',data:verilogTop(p,cfg)},
-  ...(x?[{name:'payalnik.xdc',data:fpgaXdc(p,cfg)},{name:'payalnik_vivado.xdc',data:fpgaXdc(p,cfg,true)},{name:'build_vivado.tcl',data:vivadoTcl(cfg,true)}]:[{name:'payalnik.cst',data:fpgaCst(p,cfg)}]),
+  fpgaConstraints(p,cfg),
+  ...(x?[{name:'payalnik_vivado.xdc',data:fpgaXdc(p,cfg,true)},{name:'build_vivado.tcl',data:vivadoTcl(cfg,true)}]:[]),
   {name:'build.sh',data:fpgaBuildScript(cfg)},
   {name:'build.bat',data:fpgaBuildScript(cfg,true)},
   ...tests,
@@ -457,12 +530,13 @@ export function fpgaFiles(p:Project,cfg:FpgaConfig):{files:{name:string;data:str
      'The first build makes the chip database for the part (several minutes), kept in chipdb/.','',
      'Or AMD Vivado (free WebPACK covers the 7010 and 7020): vivado -mode batch -source build_vivado.tcl','',
      'Zynq: the PL is loaded over JTAG; set the boot jumper to JTAG so the processor does not reload it.']
-    :['Build and load with the open toolchain (OSS CAD Suite: yosys, nextpnr-himbaechel, gowin_pack, openFPGALoader on PATH):',
-     '  Linux/macOS: sh build.sh        Windows: build.bat']),'',
+    :['Build and load with the open toolchain (OSS CAD Suite: '+fpgaOpenSteps(cfg,true).map(s=>s.tool).join(', ')+' on PATH):',
+     '  Linux/macOS: sh build.sh        Windows: build.bat',
+     ...(b.flash?['openFPGALoader writes the configuration flash: the design stays after power-off.']:['openFPGALoader writes the SRAM: the design runs until power-off.'])]),'',
    ...(p.link?.transport==='uart'&&fpgaIo(fpgaProject(p)).some(x=>x.link)?['Link with a board (ESP32 and others): UART '+p.link.uart!.baud+' baud 8N1, network '+p.link.network+', the boards\' LINK frames.',
     '  Board TX -> pin_link_rx, pin_link_tx -> board RX, common ground, 3.3 V levels. Numbers on the FPGA are whole (a received fraction is dropped).','']:[]),
    'Scenario tests (Icarus Verilog): sh test/run.sh — every line must print PASS.','',
-   'Files: payalnik_logic.v (the scheme), payalnik_top.v (board pins and clock), '+(x?'payalnik.xdc (pins), payalnik_vivado.xdc (pins and clock)':'payalnik.cst (pin constraints)')+'.',
+   'Files: payalnik_logic.v (the scheme), payalnik_top.v (board pins and clock), '+(x?'payalnik.xdc (pins), payalnik_vivado.xdc (pins and clock)':fpgaConstraints(p,cfg).name+' (pin constraints)')+'.',
   ].join('\n')+'\n'},
  ]};
 }
@@ -498,7 +572,7 @@ export function parseNextpnrReport(text:string|null|undefined):FpgaReport|null{
 }
 /** Files the desktop build sends to the toolchain. */
 export const fpgaBuildFiles=(p:Project,cfg:FpgaConfig):[string,string][]=>[['payalnik_logic.v',verilogLogic(p)],['payalnik_top.v',verilogTop(p,cfg)],
- boardOf(cfg).vendor==='xilinx'?['payalnik.xdc',fpgaXdc(p,cfg)]:['payalnik.cst',fpgaCst(p,cfg)]];
+ (({name,data})=>[name,data] as [string,string])(fpgaConstraints(p,cfg))];
 /** nextpnr's text log (nextpnr-xilinx has no JSON report): device utilisation and the clock's maximum frequency. */
 export function parseNextpnrLog(text:string|null|undefined):FpgaReport|null{
  if(!text)return null;

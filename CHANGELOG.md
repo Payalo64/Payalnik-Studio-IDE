@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **FPGA: Lattice iCE40 and ECP5.** New boards on the FPGA tab, built with the same OSS CAD Suite as the Tang Nano:
+  - **1BitSquared iCEBreaker (iCE40UP5K, 12 MHz):** red / green LEDs and the user button, the break-off LED1–5 and BTN1–3, PMOD 1A / 1B as I/O. Yosys → nextpnr-ice40 → icepack; openFPGALoader writes the configuration flash, so the scheme stays after power-off.
+  - **Radiona ULX3S (ECP5 LFE5U-12F / 25F / 45F / 85F, 25 MHz):** eight LEDs, FIRE and direction buttons, header pins GP/GN 0–3. Yosys → nextpnr-ecp5 → ecppack; openFPGALoader writes the SRAM.
+  - **Constraints** `.pcf` / `.lpf` with pull-ups for active-low buttons and the link RX; the ESP32 + FPGA link works on both. One list of build steps (`fpgaOpenSteps`) is used by the archive scripts and CI and matches the desktop build, which tests the same commands.
+  - **CI:** every example is synthesised for both families, placed and routed for the iCEBreaker and the ULX3S-12F, and the resource table now has iCE40 and ECP5 columns checked against Yosys.
 - **ESP32 + FPGA hybrid (stage 7).** The FPGA joins the boards' UART link as one more board: the same «ЗВ'ЯЗОК ◂ / ▸» blocks, channels and frames, so an ESP32 keeps Wi-Fi, the web panel and the screen and exchanges numbers with the fast logic on the FPGA. Works with any board that has the UART link, not only ESP32.
   - **On the FPGA:** a UART receiver and transmitter (8N1, the link's baud), frame check (network, CRC-8), float32 → integer (fraction dropped, saturating) and integer → nearest float32; senders repeat every period and on a change, as the boards do. The FPGA tab adds RX and TX pins (plain I/O only; RX pulled up) and the wiring note.
   - **Checked in CI:** on Icarus, bit by bit at 115200 baud: frames from a board (bad CRC, other network and a stray byte ignored; fractions, ±3·10⁹ and 2²⁴+1 converted) and the frames the FPGA sends, parsed by the boards' own rules. The design is also placed and routed for both Tang Nano boards, and its cost is in the resource table.

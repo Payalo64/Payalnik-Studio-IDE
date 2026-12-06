@@ -24,7 +24,8 @@ const PNR_EXAMPLES=new Set(['ton-relay','blink','two-motors','parts-counter','fa
 // the desktop build; the chip databases are kept in that folder between runs.
 const xcAt=process.argv.indexOf('--openxc7'),xcdb=xcAt>0?path.resolve(process.argv[xcAt+1]):null;
 const XC_BOARDS=new Set(['zybo_z7_10','pynq_z2']),XC_EXAMPLES=new Set(['blink','fast-blocks']);
-const BOARDS={tangnano9k:['GW1NR-LV9QN88PC6/I5','GW1N-9C'],tangnano20k:['GW2AR-LV18QN88C8/I7','GW2A-18C']};
+// Placed and routed with the suite: both Tang Nano boards, the iCEBreaker and the smallest ULX3S.
+const PNR_BOARDS=new Set(['tangnano9k','tangnano20k','icebreaker','ulx3s_12f']);
 const has=t=>spawnSync(t,['-V'],{stdio:'ignore'}).status!==null||spawnSync(t,['--version'],{stdio:'ignore'}).status!==null;
 const iverilog=has('iverilog'),yosys=has('yosys');
 if(require_tools&&(!iverilog||!yosys)){console.error('iverilog and yosys are required');process.exit(1);}
@@ -58,8 +59,7 @@ for(const e of [...examples,LINK_DEMO]){
   let top;try{top=f.verilogTop(e.project,cfg);}catch(err){console.log('skip '+e.id+' on '+board+': '+err.message);continue;}
   const bd=path.join(dir,board);fs.mkdirSync(bd,{recursive:true});
   fs.writeFileSync(path.join(bd,'payalnik_top.v'),top);
-  if(xilinx)fs.writeFileSync(path.join(bd,'payalnik.xdc'),f.fpgaXdc(e.project,cfg));
-  else fs.writeFileSync(path.join(bd,'payalnik.cst'),f.fpgaCst(e.project,cfg));
+  const con=f.fpgaConstraints(e.project,cfg);fs.writeFileSync(path.join(bd,con.name),con.data);
   fs.copyFileSync(path.join(dir,'payalnik_logic.v'),path.join(bd,'payalnik_logic.v'));
   if(xilinx&&xcdb&&XC_BOARDS.has(board)&&XC_EXAMPLES.has(e.id)){
    const b=f.fpgaBoards[board];
@@ -71,26 +71,26 @@ for(const e of [...examples,LINK_DEMO]){
    console.log('xc7  '+e.id+' on '+board+': '+rep.utilization.map(u=>u.name+' '+u.used+'/'+u.available).join(', ')+'; fmax '+rep.fmax.map(x=>x.achieved.toFixed(1)).join(', ')+' MHz; bitstream '+size+' B; estimate '+est.lut+' LUT, '+est.ff+' FF');
    continue;
   }
-  if(!xilinx&&suite&&PNR_EXAMPLES.has(e.id)){
+  if(suite&&PNR_BOARDS.has(board)&&PNR_EXAMPLES.has(e.id)){
    // The same steps and arguments as the desktop build.
    const env={...process.env,PATH:path.join(suite,'bin')+path.delimiter+path.join(suite,'lib')+path.delimiter+process.env.PATH,YOSYSHQ_ROOT:suite};
    const run=(tool,args)=>execFileSync(path.join(suite,'bin',tool),args,{cwd:bd,env,encoding:'utf8',stdio:['ignore','pipe','pipe']});
-   const [device,family]=BOARDS[board];
-   run('yosys',['-q','-l','yosys.log','-p','read_verilog payalnik_logic.v payalnik_top.v; synth_gowin -top payalnik_top -json payalnik.json; tee -o stat.txt stat']);
-   run('nextpnr-himbaechel',['--json','payalnik.json','--write','payalnik_pnr.json','--device',device,'--vopt','family='+family,'--vopt','cst=payalnik.cst','--freq','27','--report','report.json']);
-   run('gowin_pack',['-d',family,'-o','payalnik.fs','payalnik_pnr.json']);
+   const steps=f.fpgaOpenSteps(cfg,false);
+   for(const st of steps)run(st.tool,st.args);
    const r=f.parseNextpnrReport(fs.readFileSync(path.join(bd,'report.json'),'utf8'));
-   const size=fs.statSync(path.join(bd,'payalnik.fs')).size;
+   const size=fs.statSync(path.join(bd,steps.at(-1).out)).size;
    if(!r||!r.utilization.length||!r.fmax.length||r.fmax.some(x=>x.achieved<x.constraint)||size<1000){console.error('FAIL pnr '+e.id+' on '+board);failures++;continue;}
    // The resource estimate (fpgaCost.ts) against place and route: LUT4 + ALU and flip-flops within 50 %.
    const est=fpgaEstimate(e.project,f.fpgaBoards[board]).total,used=n=>r.utilization.filter(u=>n.includes(u.name)).reduce((s,u)=>s+u.used,0);
    const lut=used(['LUT4','ALU']),ff=used(['DFF']),far=(a,b)=>Math.abs(a-b)>0.5*b;
    console.log('pnr  '+e.id+' on '+board+': '+r.utilization.map(u=>u.name+' '+u.used+'/'+u.available).join(', ')+'; fmax '+r.fmax.map(x=>x.achieved.toFixed(1)).join(', ')+' MHz; bitstream '+size+' B; estimate '+est.lut+'/'+lut+' LUT, '+est.ff+'/'+ff+' FF');
-   if(far(est.lut,lut)||far(est.ff,ff)){console.error('FAIL estimate '+e.id+' on '+board);failures++;}
+   // Lattice reports logic cells (a LUT and a flip-flop each), not LUTs: printed, not compared.
+   if(f.fpgaBoards[board].vendor==='gowin'&&(far(est.lut,lut)||far(est.ff,ff))){console.error('FAIL estimate '+e.id+' on '+board);failures++;}
    continue;
   }
   if(!yosys||xcdb||suite)continue;
-  const synth=xilinx?'synth_xilinx -flatten -arch xc7 -top payalnik_top':'synth_gowin -top payalnik_top';
+  const fam=f.fpgaBoards[board].family;
+  const synth=xilinx?'synth_xilinx -flatten -arch xc7 -top payalnik_top':fam==='ice40'?'synth_ice40 -dsp -top payalnik_top':fam==='ecp5'?'synth_ecp5 -top payalnik_top':'synth_gowin -top payalnik_top';
   execFileSync('yosys',['-q','-p','read_verilog '+path.join(dir,'payalnik_logic.v')+' '+path.join(bd,'payalnik_top.v')+'; '+synth+'; write_json '+path.join(bd,'payalnik.json')],{encoding:'utf8'});
   console.log('synth '+e.id+' on '+board);
  }
