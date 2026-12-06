@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.15.3 — 2026-12-06
 
 - **Editor:** wires coloured by signal type (BOOL solid green, NUM dashed blue) with a legend; **recent projects** in the desktop app (the 8 newest, kept by the app; the page can open only a path from that list); the scheme exports to **PDF** as well as PNG and SVG (landscape A4 for a wide scheme).
 - **UI Designer on variables:** a label, bar, arc or chart can show a project variable, and a switch or slider can write one (then it is the variable's only writer; checked when generating).
