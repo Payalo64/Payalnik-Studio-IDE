@@ -93,13 +93,13 @@ write(id+'-sensors',sensorCode,sensorBlocks.length);
 // Peripherals (buzzer, HC-SR04, KY-040, STEP/DIR, PIR, HX711, ULN2003, 74HC595, DFPlayer) with fresh pins. What
 // does not fit goes into further projects (-peripherals2, -peripherals3, …) so every kind is compiled
 // on every board that can host it at all; kinds that need more pins than the board has are reported.
-let pending=['buzzer','hcsr04','encoder','stepper','pir','hx711','uln2003','hc595','dfplayer','keypad','hc165'];
+let pending=['buzzer','hcsr04','encoder','stepper','pir','hx711','uln2003','hc595','dfplayer','keypad','hc165','joystick'];
 const tooBig=[];
 for(let round=1;pending.length;round++){
  const periphBlocks=[],periphWires=[],periphUsed=new Set(),skipped=[];
  periphBlocks.push({id:'go',kind:'constant',pin:0,value:true,x:0,y:0},{id:'target',kind:'number',pin:0,value:false,number:200,x:0,y:0});
  for(const kind of pending){
-  const pins=autoPins(kind,{gpio:digitalPins(board),inputOnly:board.inputOnly,caution:board.caution},periphUsed);
+  const pins=autoPins(kind,{gpio:digitalPins(board),inputOnly:board.inputOnly,caution:board.caution,adc:board.adc},periphUsed);
   if(Object.keys(pins).length!==peripherals[kind].roles.length){skipped.push(kind);continue;}
   Object.values(pins).forEach(p=>periphUsed.add(p));
   const prm=peripherals[kind].param;

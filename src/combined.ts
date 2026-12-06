@@ -1,4 +1,5 @@
 import {generate,outputType,type Project} from './core';
+import {store} from './variables';
 import {generateLVGL,validateUI,type UIProject} from './uiCore';
 import {boards,type BoardId} from './boards';
 export type StudioProject={version:2;board:BoardId;logic:Project;display:UIProject};
@@ -11,6 +12,27 @@ export function generateCombined(logic:Project,display:UIProject):string{
  const updates:string[]=[];
  const uiInputs:Record<string,string>=Object.create(null);
  for(const b of logic.blocks){if(b.kind!=='uiBool'&&b.kind!=='uiNumber')continue;const w=display.screens.flatMap(s=>s.widgets).find(w=>w.id===b.widget);if(!w||w.signal||(b.kind==='uiBool'?w.kind!=='switch':w.kind!=='slider'))throw Error('Invalid UI input widget: '+b.id);uiInputs[b.id]=b.kind==='uiBool'?'lv_obj_has_state('+w.id+', LV_STATE_CHECKED)':'lv_slider_get_value('+w.id+')';}
+ // Widgets bound to project variables: a label / bar / arc / chart shows one, a switch / slider writes one
+ // (and is then the variable's only writer, so no SET block may write it too).
+ const vars=new Map((logic.variables??[]).map(v=>[v.name,v])),writes:string[]=[];
+ for(const s of display.screens)for(const w of s.widgets){
+  if(!w.variable)continue;
+  const v=vars.get(w.variable);
+  if(!v)throw Error('Unknown variable: '+w.variable);
+  const x=store(v.name),num=v.type!=='bool';
+  if(w.kind==='switch'||w.kind==='slider'){
+   if((w.kind==='switch')===num)throw Error('Variable type does not fit the widget: '+w.id);
+   if(logic.blocks.some(b=>(b.kind==='setBool'||b.kind==='setNumber')&&b.variable===v.name)||writes.includes(v.name))throw Error('Variable written twice: '+v.name);
+   if(logic.blocks.some(b=>(b.kind==='uiBool'||b.kind==='uiNumber')&&b.widget===w.id))throw Error('Invalid UI input widget: '+w.id);
+   writes.push(v.name);
+   updates.push('  '+x+' = '+(w.kind==='switch'?'lv_obj_has_state('+w.id+', LV_STATE_CHECKED)':v.type==='int'?'(int32_t)lv_slider_get_value('+w.id+')':'(double)lv_slider_get_value('+w.id+')')+';');
+  }else if(w.kind==='label')updates.push(num?'  lv_label_set_text_fmt('+w.id+', "'+(v.type==='int'?'%ld':'%.2f')+'", '+(v.type==='int'?'(long)':'(double)')+x+');':'  lv_label_set_text('+w.id+', '+x+' ? "ON" : "OFF");');
+  else if(w.kind==='bar'||w.kind==='arc'||w.kind==='chart'){
+   if(!num)throw Error('Numeric signal required: '+w.id);
+   const value='(int)constrain((double)'+x+', 0.0, 100.0)';
+   updates.push(w.kind==='chart'?'  lv_chart_set_next_value('+w.id+', series_'+w.id+', '+value+');':'  lv_'+w.kind+'_set_value('+w.id+', '+value+(w.kind==='arc'?'':', LV_ANIM_OFF')+');');
+  }else throw Error('Unsupported signal binding: '+w.id);
+ }
  for(const s of display.screens)for(const w of s.widgets){
   if(!w.signal)continue;
   const b=logic.blocks.find(b=>b.id===w.signal);
