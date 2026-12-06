@@ -48,9 +48,11 @@ async fn list_ports() -> Result<Vec<String>, String> {
  tauri::async_runtime::spawn_blocking(|| serialport::available_ports().map(|p|p.into_iter().map(|v|v.port_name).collect()).map_err(|e|e.to_string())).await.map_err(|e|e.to_string())?
 }
 #[tauri::command]
-async fn firmware_build(board: String, code: String, port: Option<String>, display: Option<bool>, backend: Option<String>, export_artifacts:Option<bool>, ota_host:Option<String>, ota_password:Option<String>) -> Result<FirmwareResult,String> {
+async fn firmware_build(app: tauri::AppHandle, board: String, code: String, port: Option<String>, display: Option<bool>, backend: Option<String>, export_artifacts:Option<bool>, ota_host:Option<String>, ota_password:Option<String>) -> Result<FirmwareResult,String> {
  tauri::async_runtime::spawn_blocking(move || {
   let _guard=device_lock()?;
+  // Every tool line goes to the window as it appears («build-log» event), not only at the end.
+  let emit=|l:&str|{use tauri::Emitter;let _=app.emit("build-log",l);};
   let bt=board_target(&board).ok_or("Unsupported board")?;
   let (platform,target,fqbn)=(bt.platform,bt.board,bt.fqbn);
   let with_display=display.unwrap_or(false);
@@ -77,23 +79,24 @@ async fn firmware_build(board: String, code: String, port: Option<String>, displ
   for lib in module_libraries(&code)? { if !sensor_deps.contains(&lib) { sensor_deps.push(lib); } }
   if backend=="arduino-cli"&&!sensor_deps.is_empty(){return Err("Projects with sensor or peripheral libraries currently require PlatformIO".into());}
   if backend=="arduino-cli" {
-   let dir=tempfile::tempdir().map_err(|e|e.to_string())?;
-   let sketch=dir.path().join("StudioSketch");
-   let build=dir.path().join("build");
-   fs::create_dir(&sketch).map_err(|e|e.to_string())?;
+   // A kept folder per board (see build_cache_dir); a temporary one when there is no place for it.
+   let tmp=tempfile::tempdir().map_err(|e|e.to_string())?;
+   let root=build_cache_dir(fqbn).filter(|d|fs::create_dir_all(d).is_ok()).unwrap_or_else(||tmp.path().to_path_buf());
+   let sketch=root.join("StudioSketch");
+   let build=root.join("build");
+   fs::create_dir_all(&sketch).map_err(|e|e.to_string())?;
    // The generated code goes into a .cpp file: Arduino's .ino preprocessing would insert function
    // prototypes above the struct types they use (e.g. StudioSignal) and break the build.
-   fs::write(sketch.join("StudioSketch.ino"),"// Payalnik Studio: firmware is in studio_main.cpp\n").map_err(|e|e.to_string())?;
-   fs::write(sketch.join("studio_main.cpp"),&code).map_err(|e|e.to_string())?;
-   let out=tool_command("arduino-cli")?.args(["compile","--fqbn",fqbn,"--build-path"]).arg(&build).arg(&sketch).stdin(Stdio::null()).output().map_err(|e|format!("arduino-cli: {}",e))?;
-   let mut log=format!("{}\n{}",String::from_utf8_lossy(&out.stdout),String::from_utf8_lossy(&out.stderr));
-   if !out.status.success(){return Ok(FirmwareResult{success:false,log,artifacts:vec![]});}
+   write_if_changed(&sketch.join("StudioSketch.ino"),"// Payalnik Studio: firmware is in studio_main.cpp\n").map_err(|e|e.to_string())?;
+   write_if_changed(&sketch.join("studio_main.cpp"),&code).map_err(|e|e.to_string())?;
+   let (ok,mut log)=run_logged(tool_command("arduino-cli")?.args(["compile","--fqbn",fqbn,"--build-path"]).arg(&build).arg(&sketch).stdin(Stdio::null()),&emit).map_err(|e|format!("arduino-cli: {}",e))?;
+   if !ok{return Ok(FirmwareResult{success:false,log,artifacts:vec![]});}
    if let Some(name)=port {
     let mut upload=tool_command("arduino-cli")?;upload.args(["upload","--fqbn",fqbn,"--port"]).arg(name);
     if isp_upload(fqbn){upload.args(["--programmer","arduinoasisp"]);}
-    let upload=upload.arg("--input-dir").arg(&build).arg(&sketch).stdin(Stdio::null()).output().map_err(|e|e.to_string())?;
-    log.push_str(&format!("\n{}\n{}",String::from_utf8_lossy(&upload.stdout),String::from_utf8_lossy(&upload.stderr)));
-    return Ok(FirmwareResult{success:upload.status.success(),log,artifacts:if export&&upload.status.success(){store_firmware(collect_firmware(&build)?)}else{vec![]}});
+    let (uploaded,upload_log)=run_logged(upload.arg("--input-dir").arg(&build).arg(&sketch).stdin(Stdio::null()),&emit)?;
+    log.push('\n');log.push_str(&upload_log);
+    return Ok(FirmwareResult{success:uploaded,log,artifacts:if export&&uploaded{store_firmware(collect_firmware(&build)?)}else{vec![]}});
    }
    return Ok(FirmwareResult{success:true,log,artifacts:if export{store_firmware(collect_firmware(&build)?)}else{vec![]}});
   }
@@ -110,8 +113,8 @@ async fn firmware_build(board: String, code: String, port: Option<String>, displ
   if let Some(name)=port {cmd.args(["-t","upload","--upload-port"]).arg(name);}
   // The password goes through the environment, never into a file in the build folder.
   if let (Some(host),Some(pw))=(&ota_host,&ota_password) {cmd.args(["-t","upload","--upload-port"]).arg(host).env("PLATFORMIO_UPLOAD_FLAGS",format!("--auth={}",pw));}
-  let out=cmd.output().map_err(|e|format!("pio: {}",e))?;
-  Ok(FirmwareResult{success:out.status.success(),log:format!("{}\n{}",String::from_utf8_lossy(&out.stdout),String::from_utf8_lossy(&out.stderr)),artifacts:if export&&out.status.success(){store_firmware(collect_firmware(&dir.path().join(".pio/build/target"))?)}else{vec![]}})
+  let (ok,log)=run_logged(&mut cmd,&emit).map_err(|e|format!("pio: {}",e))?;
+  Ok(FirmwareResult{success:ok,log,artifacts:if export&&ok{store_firmware(collect_firmware(&dir.path().join(".pio/build/target"))?)}else{vec![]}})
  }).await.map_err(|e|e.to_string())?
 }
 #[tauri::command]

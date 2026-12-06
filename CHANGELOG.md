@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.15.4 — 2026-12-06
+
+Fixes from a test on Windows with two boards (ESP32-C6 and an LCDWiki ESP32-32E): Arduino CLI and the ESP32 core installed from the Libraries tab, both boards built and flashed from the studio, the ESP-NOW link between them checked with its link-alive output.
+
+- **Builds:** Arduino CLI keeps a build folder per board, so a repeat compile or the «Прошити» after «Компілювати» rebuilds only what changed; compiler and esptool output is shown live; the build bar switches to the compiler that is installed (also after installing one); board warnings already accepted are not asked before every build.
+- **Debug tab:** builds the debug firmware with Arduino CLI when PlatformIO is not installed (it always required PlatformIO) and follows the port chosen in the build bar.
+- **Ports:** the list names the adapter or the identified chip («COM22 · CH340/CH9102»); identifying a bare ESP32 names two boards and counts the rest.
+- **Libraries tab:** confirmations inside the app instead of «tauri.localhost» browser dialogs (also for OSS CAD Suite); Arduino CLI actions wait until Arduino CLI is installed, with a hint; the running step stays at the top with the time spent; short tool versions.
+- **Editor:** «Нещодавні…» is filled on the first open; an opened project is fitted into view; the check result scrolls into view and counts warnings.
+- **Messages:** UI project and serial write errors in Ukrainian, naming the bad id; UI Designer property labels translated; link tab labels no longer overlap.
+
 ## 0.15.3 — 2026-12-06
 
 - **Editor:** wires coloured by signal type (BOOL solid green, NUM dashed blue) with a legend; **recent projects** in the desktop app (the 8 newest, kept by the app; the page can open only a path from that list); the scheme exports to **PDF** as well as PNG and SVG (landscape A4 for a wide scheme).
