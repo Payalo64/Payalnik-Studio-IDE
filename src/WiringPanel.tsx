@@ -63,7 +63,7 @@ export function WiringPanel({project,board,label,fileName}:{project:Project;boar
  }
  return <section className="wiring-panel" style={{display:'block'}}>
   <h3>{tr('Схема підключення')}</h3>
-  <p>{tr('Будується з проєкту: піни плати ліворуч, модулі праворуч, колір дроту — напрямок сигналу. Перед підключенням звірте живлення кожного модуля.')}</p>
+  <p>{tr('Будується з проєкту. «Вид плати» і «3D-стіл» — плата згори з модулями, дротами сигналів, живлення й GND; «Схема для друку» — картки модулів на світлому тлі. Колір дроту — напрямок сигналу. Перед підключенням звірте живлення кожного модуля.')}</p>
   <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
    <button onClick={()=>saveBlob(new Blob([svg],{type:'image/svg+xml;charset=utf-8'}),base+'.svg')}>SVG</button>
    <button onClick={()=>void png()}>PNG</button>
