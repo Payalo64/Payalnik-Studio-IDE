@@ -89,6 +89,18 @@ describe('board view',()=>{
   const svg=boardViewSvg(vm);
   expect(svg).toContain('class="bv-art"');expect(svg).not.toMatch(/NaN|undefined/);
  });
+ it('draws LCDWiki boards from the connector side',()=>{
+  const l=boardLayout('lcdwiki-e32r40t'),names=(list:typeof l.left)=>list.map(h=>h.label);
+  expect(l.back).toBe(true);expect(l.usb).toBe('top');
+  // As printed on lcdwiki.com: SPI CS SCK MISO MOSI; I2C GND SCL SDA 3.3V; UART 5V GND TXD RXD; inputs IO39 IO35.
+  expect(names(l.right)).toEqual(['IN','IO39','IO35','SPEAK','SPK','SPK','SPI','IO21 CS','IO18 SCK','IO19 MISO','IO23 MOSI','I2C','GND','IO25 SCL','IO32 SDA','3.3V']);
+  expect(names(l.left).slice(0,8)).toEqual(['BAT','BAT−','BAT+','UART','5V','GND','TXD','RXD']);
+  expect(boardLayout('lcdwiki-e32r28t').right.find(h=>h.label.endsWith('CS'))?.gpio).toBe(27);
+  // A module wants 5 V: it goes to the UART connector's 5V, its GND to the nearest GND.
+  const vm=boardViewModel(project([block('hcsr04','us',{pins:{trig:21,echo:35},interval:100})]),'lcdwiki-e32r40t',k=>k);
+  const vcc=vm.wires.find(w=>w.kind==='power')!;expect(vm.layout[vcc.from.side][vcc.from.row].label).toBe('5V');
+  expect(boardViewSvg(vm)).toContain('>SPI<');
+ });
  it('follows the Espressif DevKit headers',()=>{
   const c6=boardLayout('esp32-c6-devkitc-1'),s3=boardLayout('esp32-s3-devkitc-1'),c3=boardLayout('esp32-c3-devkitm-1');
   expect(c6.left.map(h=>h.label).slice(0,4)).toEqual(['3V3','RST','4','5']);expect(c6.right[1]).toEqual({label:'TX',gpio:16});

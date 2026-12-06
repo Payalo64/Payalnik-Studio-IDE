@@ -13,13 +13,15 @@ import {displayOf} from './i2cCatalog';
  * modules that need attention (electrical check, boot/USB pins). Drawn as SVG like the wiring
  * diagram; every wire carries a description the panel shows when it is clicked.
  */
-export type HeaderPin={label:string;gpio?:number;power?:'3V3'|'5V'|'GND'|'VIN'|'VBUS'|'VCC'};
-export type BoardLayout={title:string;chip:string;width:number;left:HeaderPin[];right:HeaderPin[];usb:'top'|'bottom';note?:string};
+export type HeaderPin={label:string;gpio?:number;power?:'3V3'|'5V'|'GND'|'VIN'|'VBUS'|'VCC';heading?:boolean};
+export type BoardLayout={title:string;chip:string;width:number;left:HeaderPin[];right:HeaderPin[];usb:'top'|'bottom';note?:string;
+ /** Drawn from the back (display boards: the connectors are there), with the module at the far end from USB. */
+ back?:boolean};
 /** How the board looks: PCB colour, what sits in the middle (a shielded module with its antenna, a bare chip, a DIP chip, a display), the USB socket and the buttons. */
 export type BoardLook={pcb:string;mcu:'shield'|'qfn'|'dip'|'display';usb:'micro'|'c'|'b'|'none';buttons:string[]};
 const BLACK='#1b1f24',BLUE='#1c3f78',TEAL='#00727a',GREEN='#1e6b3a';
 export function boardLook(id:BoardId):BoardLook{
- if(isLcdwiki(id))return {pcb:BLACK,mcu:'display',usb:'c',buttons:['BOOT','RST']};
+ if(isLcdwiki(id))return {pcb:BLACK,mcu:'shield',usb:'c',buttons:['RST','BOOT']};
  switch(id){
   case 'esp32dev':return {pcb:BLACK,mcu:'shield',usb:'micro',buttons:['EN','BOOT']};
   case 'uno':return {pcb:TEAL,mcu:'dip',usb:'b',buttons:['RESET']};
@@ -40,6 +42,8 @@ export function boardLook(id:BoardId):BoardLook{
 const g=(gpio:number,label=String(gpio)):HeaderPin=>({label,gpio});
 const pw=(power:NonNullable<HeaderPin['power']>,label:string=power):HeaderPin=>({label,power});
 const nc=(label:string):HeaderPin=>({label});
+/** A connector's name: a row without a pin; the pins up to the next heading sit in one housing. */
+const hd=(label:string):HeaderPin=>({label,heading:true});
 const nano:Omit<BoardLayout,'title'>={chip:'ATmega328P',width:180,usb:'top',
  left:[g(13,'D13'),pw('3V3'),nc('REF'),g(14,'A0'),g(15,'A1'),g(16,'A2'),g(17,'A3'),g(18,'A4'),g(19,'A5'),g(20,'A6'),g(21,'A7'),pw('5V'),nc('RST'),pw('GND'),pw('VIN')],
  right:[g(12,'D12'),g(11,'D11'),g(10,'D10'),g(9,'D9'),g(8,'D8'),g(7,'D7'),g(6,'D6'),g(5,'D5'),g(4,'D4'),g(3,'D3'),g(2,'D2'),pw('GND'),nc('RST'),g(0,'RX0'),g(1,'TX1')]};
@@ -47,9 +51,29 @@ const pico:Omit<BoardLayout,'title'>={chip:'RP2040',width:210,usb:'top',
  left:[g(0,'GP0'),g(1,'GP1'),pw('GND'),g(2,'GP2'),g(3,'GP3'),g(4,'GP4'),g(5,'GP5'),pw('GND'),g(6,'GP6'),g(7,'GP7'),g(8,'GP8'),g(9,'GP9'),pw('GND'),g(10,'GP10'),g(11,'GP11'),g(12,'GP12'),g(13,'GP13'),pw('GND'),g(14,'GP14'),g(15,'GP15')],
  right:[pw('VBUS'),nc('VSYS'),pw('GND'),nc('3V3_EN'),pw('3V3','3V3 OUT'),nc('ADC_VREF'),g(28,'GP28'),pw('GND','AGND'),g(27,'GP27'),g(26,'GP26'),nc('RUN'),g(22,'GP22'),pw('GND'),g(21,'GP21'),g(20,'GP20'),g(19,'GP19'),g(18,'GP18'),pw('GND'),g(17,'GP17'),g(16,'GP16')]};
 
+/**
+ * LCDWiki ESP32-32E display boards seen from the back (the side with the module and the 1.25 mm
+ * connectors), turned so that USB-C is at the top: the connectors of the long top edge become the
+ * right column, those of the bottom edge the left one. Pin order of the 4.0″ (E32R40T) as printed on
+ * its interface drawing on lcdwiki.com; the 3.2″ and 3.5″ boards of the same series share the
+ * connector set, the 2.4″/2.8″ ones differ (SPI CS on IO27, a 3-pin expansion, the I²C pins drive touch).
+ */
+function lcdwikiLayout(id:BoardId,name:string):BoardLayout{
+ const large=boards[id].gpio.includes(25),onboard=[hd('RGB LED'),g(22,'R'),g(16,'G'),g(17,'B'),hd('microSD'),g(5,'CS')];
+ const left=[hd('BAT'),nc('BAT−'),nc('BAT+'),hd('UART'),pw('5V'),pw('GND'),nc('TXD'),nc('RXD'),...onboard];
+ const spi=(cs:number)=>[hd('SPI'),g(cs,'IO'+cs+' CS'),g(18,'IO18 SCK'),g(19,'IO19 MISO'),g(23,'IO23 MOSI')];
+ return large?{title:name.replace(/ \+ .*$/,''),chip:'ESP32-32E',width:250,usb:'top',
+  note:id==='lcdwiki-e32r40t'?tr('USB угорі. Порядок контактів — з креслення на lcdwiki.com; R, G, B і microSD — на самій платі.'):tr('USB угорі. Порядок контактів — як на 4″ платі тієї ж серії: звірте з написами біля роз’ємів.'),
+  back:true,left,right:[hd('IN'),g(39,'IO39'),g(35,'IO35'),hd('SPEAK'),nc('SPK'),nc('SPK'),...spi(21),hd('I2C'),pw('GND'),g(25,'IO25 SCL'),g(32,'IO32 SDA'),pw('3V3','3.3V')]}
+  :{title:name.replace(/ \+ .*$/,''),chip:'ESP32-32E',width:250,usb:'top',
+  note:tr('USB угорі. Порядок контактів 2,4/2,8″ плат не опубліковано — звірте з написами. I²C немає: IO25/IO32 — сенсор.'),
+  back:true,left,right:[hd('IN'),g(35,'IO35'),pw('3V3','3.3V'),pw('GND'),hd('SPEAK'),nc('SPK'),nc('SPK'),...spi(27)]};
+}
+
 /** Header order as printed on the board (top view); boards without a known layout get a generic one. */
 export function boardLayout(id:BoardId):BoardLayout{
  const name=boards[id].name;
+ if(isLcdwiki(id))return lcdwikiLayout(id,name);
  switch(id){
   case 'esp32dev':return {title:'ESP32 DevKit (30 pin)',chip:'ESP-WROOM-32',width:240,usb:'bottom',
    left:[nc('EN'),g(36,'VP'),g(39,'VN'),g(34,'D34'),g(35,'D35'),g(32,'D32'),g(33,'D33'),g(25,'D25'),g(26,'D26'),g(27,'D27'),g(14,'D14'),g(12,'D12'),g(13,'D13'),pw('GND'),pw('VIN')],
@@ -200,7 +224,7 @@ export function boardGeometry(vm:BoardViewModel){
  const look=vm.look,us={micro:{w:30,h:12},c:{w:34,h:14},b:{w:50,h:44},none:{w:0,h:0}}[look.usb];
  const usbY=L.usb==='top'?top-(look.usb==='b'?14:6):top+boardH-us.h+(look.usb==='b'?14:6);
  const display=look.mcu==='display';
- const chipY=top+(display?40:L.usb==='top'?(look.usb==='b'?64:44):20),chipH=display?boardH-120:Math.min(150,boardH/3);
+ const chipH=display?boardH-120:Math.min(150,boardH/3),chipY=L.back?top+boardH-chipH-34:top+(display?40:L.usb==='top'?(look.usb==='b'?64:44):20);
  const modY=(mi:number)=>(vm.modules[mi].side==='left'?lp.pos:rp.pos).get(mi)??top;
  return {L,look,us,rows,top,boardX,boardW,boardH,inL,inR,width,height,lp,rp,pinX,pinY,modX,modY,modH,modPinY,usbY,chipY,chipH};
 }
@@ -267,7 +291,15 @@ export function boardViewSvg(vm:BoardViewModel,selected=-1,mat=true):string{
  }
  parts.push('<text x="'+cx+'" y="'+(L.usb==='top'?top+boardH-16:top+boardH-(look.buttons.length?44:30))+'" text-anchor="middle" font-size="11" fill="#e9ecef">'+esc(L.title)+'</text>');
  const header=(list:HeaderPin[],side:'left'|'right')=>list.forEach((h,row)=>{
-  const x=pinX(side),y=pinY(row),fill=h.power==='GND'?'#212529':h.power?'#c92a2a':h.gpio!==undefined?'#e9ecef':'#495057';
+  const x=pinX(side),y=pinY(row);
+  if(h.heading){
+   // Connector: its name and a white 1.25 mm housing around its pins.
+   let n=0;while(list[row+1+n]&&!list[row+1+n].heading)n++;
+   parts.push('<rect x="'+(x-10)+'" y="'+(y+PITCH/2-6)+'" width="20" height="'+(n*PITCH+6)+'" rx="3" fill="#f1f3f5" stroke="#ced4da"/>',
+    '<text x="'+(side==='left'?x-6:x+6)+'" y="'+(y+4)+'" font-size="9" font-weight="700" fill="#ffd43b" text-anchor="'+(side==='left'?'start':'end')+'">'+esc(h.label)+'</text>');
+   return;
+  }
+  const fill=h.power==='GND'?'#212529':h.power?'#c92a2a':h.gpio!==undefined?'#e9ecef':'#495057';
   parts.push('<rect x="'+(x-7)+'" y="'+(y-7)+'" width="14" height="14" rx="2" fill="#f2c94c"/><circle cx="'+x+'" cy="'+y+'" r="4" fill="'+fill+'"/>',
    '<text x="'+(side==='left'?x+12:x-12)+'" y="'+(y+4)+'" font-size="10" font-family="monospace" fill="#f8f9fa" text-anchor="'+(side==='left'?'start':'end')+'">'+esc(h.label)+'</text>');
  });
@@ -307,7 +339,7 @@ export function boardViewSvg(vm:BoardViewModel,selected=-1,mat=true):string{
  });
  for(const b of vm.badges)parts.push(badge(b.side==='left'?pinX('left')-22:pinX('right')+22,pinY(b.row),b.message,b.level));
  const head='<text x="20" y="30" font-size="17" font-weight="700" fill="#f8f9fa">'+esc(L.title)+'</text>'
-  +'<text x="20" y="50" font-size="11" fill="#adb5bd">'+esc(tr('Вид згори · червоний — живлення, сірий — GND · клацніть дріт, щоб прочитати, куди він іде'))+'</text>'
+  +'<text x="20" y="50" font-size="11" fill="#adb5bd">'+esc(L.back?tr('Вид ззаду, з боку роз’ємів · червоний — живлення, сірий — GND · клацніть дріт, щоб прочитати, куди він іде'):tr('Вид згори · червоний — живлення, сірий — GND · клацніть дріт, щоб прочитати, куди він іде'))+'</text>'
   +(L.note?'<text x="20" y="68" font-size="11" fill="#adb5bd">'+esc(L.note)+'</text>':'');
  return '<svg xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 '+width+' '+height+'" font-family="Segoe UI, Roboto, Arial, sans-serif">'+parts.join('')+head+'</svg>';
 }
