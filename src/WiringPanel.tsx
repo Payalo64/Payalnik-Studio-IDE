@@ -5,6 +5,7 @@ import type {BoardId} from './boards';
 import {wiringModel,wiringSvg,jpegPdf} from './wiring';
 import {boardViewModel,boardViewSvg,connectionsCsv,kicadNetlist} from './boardView';
 import {Bench3D} from './Bench3D';
+import {breadboardSvg} from './breadboard';
 import {errorMessage,localize} from './messages';
 import {generate} from './core';
 import {inoSketch} from './inoExport';
@@ -37,9 +38,10 @@ async function raster(svg:string):Promise<{canvas:HTMLCanvasElement;w:number;h:n
 export function WiringPanel({project,board,label,fileName}:{project:Project;board:BoardId;label:(k:Kind)=>string;fileName:string}){
  const [error,setError]=useState('');
  const svg=useMemo(()=>wiringSvg(wiringModel(project,board,label),board,tr('Схема підключення — ')+fileName),[project,board,label,fileName]);
- const [view,setView]=useState<'board'|'bench'|'scheme'>('board'),[wire,setWire]=useState(-1);
+ const [view,setView]=useState<'board'|'bench'|'bread'|'scheme'>('board'),[wire,setWire]=useState(-1);
  const bv=useMemo(()=>{try{return boardViewModel(project,board,label);}catch{return null;}},[project,board,label]);
  const bvSvg=useMemo(()=>bv?boardViewSvg(bv,wire):'',[bv,wire]);
+ const bb=useMemo(()=>{if(view!=='bread'||!bv)return null;try{return breadboardSvg(bv,board);}catch{return null;}},[view,bv,board]);
  /** A click on a wire selects it (its description shows under the view); elsewhere clears. */
  function pick(e:{target:EventTarget}){const g=(e.target as Element).closest('[data-wire]');setWire(g?Number(g.getAttribute('data-wire')):-1);}
  const base=(fileName||'project')+'-wiring';
@@ -63,7 +65,7 @@ export function WiringPanel({project,board,label,fileName}:{project:Project;boar
  }
  return <section className="wiring-panel" style={{display:'block'}}>
   <h3>{tr('Схема підключення')}</h3>
-  <p>{tr('Будується з проєкту. «Вид плати» і «3D-стіл» — плата згори з модулями, дротами сигналів, живлення й GND; «Схема для друку» — картки модулів на світлому тлі. Колір дроту — напрямок сигналу. Перед підключенням звірте живлення кожного модуля.')}</p>
+  <p>{tr('Будується з проєкту. «Вид плати» і «3D-стіл» — плата згори з модулями, дротами сигналів, живлення й GND; «Макетка» — як зібрати це на макетній платі; «Схема для друку» — картки модулів на світлому тлі. Колір дроту — напрямок сигналу. Перед підключенням звірте живлення кожного модуля.')}</p>
   <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
    <button onClick={()=>saveBlob(new Blob([svg],{type:'image/svg+xml;charset=utf-8'}),base+'.svg')}>SVG</button>
    <button onClick={()=>void png()}>PNG</button>
@@ -75,6 +77,7 @@ export function WiringPanel({project,board,label,fileName}:{project:Project;boar
   <div className="seg" role="tablist">
    <button role="tab" aria-selected={view==='board'} className={view==='board'?'active':''} onClick={()=>setView('board')}>{tr('Вид плати')}</button>
    <button role="tab" aria-selected={view==='bench'} className={view==='bench'?'active':''} onClick={()=>setView('bench')}>{tr('3D-стіл')}</button>
+   <button role="tab" aria-selected={view==='bread'} className={view==='bread'?'active':''} onClick={()=>setView('bread')}>{tr('Макетка')}</button>
    <button role="tab" aria-selected={view==='scheme'} className={view==='scheme'?'active':''} onClick={()=>setView('scheme')}>{tr('Схема для друку')}</button>
   </div>
   {(view==='board'||view==='bench')&&bv&&<>
@@ -86,6 +89,12 @@ export function WiringPanel({project,board,label,fileName}:{project:Project;boar
     <button title={tr('Netlist для KiCad: «Імпорт netlist» у редакторі плати або як довідник з\'єднань')} onClick={()=>saveBlob(new Blob([kicadNetlist(bv,fileName||'project')],{type:'text/plain;charset=utf-8'}),(fileName||'project')+'.net')}>KiCad (.net)</button>
     <button title={tr('Таблиця з\'єднань: мережа, пін плати, модуль, пін модуля')} onClick={()=>saveBlob(new Blob(['\ufeff'+connectionsCsv(bv)],{type:'text/csv;charset=utf-8'}),(fileName||'project')+'-connections.csv')}>{tr('З\'єднання CSV')}</button>
    </div>
+  </>}
+  {view==='bread'&&bb&&bv&&<>
+   <p className="bv-info" role="status">{wire>=0&&bv.wires[wire]?bv.wires[wire].info:tr('Як зібрати на макетній платі: модулі вставлено в ряд a (або j), перемички йдуть від вільного отвору тієї ж п’ятірки. Клацніть перемичку, щоб прочитати, куди вона йде.')}</p>
+   {[...bv.notes,...bb.notes].map((n,i)=><p key={i} className="bv-note">⚠ {n}</p>)}
+   <div className="wiring-view board-view" onClick={pick} dangerouslySetInnerHTML={{__html:bb.svg}}/>
+   <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:8}}><button onClick={()=>saveBlob(new Blob([bb.svg],{type:'image/svg+xml;charset=utf-8'}),base+'-breadboard.svg')}>{tr('Макетка SVG')}</button></div>
   </>}
   {view==='scheme'&&<div className="wiring-view" dangerouslySetInnerHTML={{__html:svg}}/>}
  </section>;

@@ -1,9 +1,10 @@
 # Changelog
 
-## 0.17.1 — 2026-12-07
+## 0.18.0 — 2026-12-11
 
-**Layout fix from the test of 0.17.0.**
+**Breadboard view, and a layout fix from the test of 0.17.0.**
 
+- **Breadboard** tab in the wiring panel: the project on a full-size breadboard (63 columns, rows a–j, two power rails each side), as you would build it on the bench. Nano, Pico, ESP32-C3 SuperMini and the ATtiny85 DIP straddle the centre channel with free holes left on both sides; wider boards stand beside it and are wired with jumpers. Modules are plugged into row a (row j when the top half is full) with their pins in the printed order, each jumper starts from a free hole of the same five-hole strip, supply and ground go through the rails (the board's own logic voltage on the top rail, the other one on the bottom, both minus rails bridged), servos and strips get a separate 5 V supply with a common ground. Click a jumper to read where it goes; export as SVG.
 - **Calculators:** the inputs no longer sit in a narrow column between the title and the result with large gaps — title, inputs and result stack from the top as intended.
 - **Board tester:** its description, port and buttons no longer squeeze into one row.
 
